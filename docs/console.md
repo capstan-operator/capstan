@@ -126,7 +126,7 @@ var All = []operator.Command{
 }
 ```
 
-The built-in commands need no entry. Two commands belong to the `capstan` CLI and not to your binary: `capstan new` and `capstan dev`. To run a command of your project that has one of these names, write `capstan -- <command>`.
+The built-in commands need no entry. Three commands belong to the `capstan` CLI and not to your binary: `capstan new`, `capstan dev` and `capstan self-update`. To run a command of your project that has one of these names, write `capstan -- <command>`.
 
 <a name="writing-output"></a>
 ## Writing output

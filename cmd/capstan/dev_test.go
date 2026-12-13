@@ -61,6 +61,9 @@ func TestAirGetsThePortFlagsForRunAndReappliesTheCRDsAfterEachBuild(t *testing.T
 	if i < 0 || args[i+1] != "run,--local,--metrics-port=9000,--health-port=0,--webhook-port=0,--debug-port=7000" {
 		t.Fatalf("args = %v", args)
 	}
+	if k := slices.Index(args, "--misc.startup_banner"); k < 0 || args[k+1] != "" {
+		t.Fatalf("air prints its banner: %v", args)
+	}
 	j := slices.Index(args, "--build.cmd")
 	if j < 0 || !strings.HasSuffix(args[j+1], "&& bin/air/operator install") {
 		t.Fatalf("args = %v", args)

@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	binary       string
-	repoRoot     string
+	binary   string
+	repoRoot string
 )
 
 func TestMain(m *testing.M) {
@@ -166,13 +166,6 @@ func TestDoubleDashIsStrippedBeforeForwarding(t *testing.T) {
 	}
 }
 
-func TestNewFailsWhenTheSourceIsUnset(t *testing.T) {
-	out, code := operatorIn(t, t.TempDir(), []string{"OPERATOR_CLI_SOURCE="}, "new", "demo")
-	if code != 1 || !strings.Contains(out, "OPERATOR_CLI_SOURCE") {
-		t.Fatalf("got %d: %s", code, out)
-	}
-}
-
 func TestNewFailsWhenTheSourceIsWrong(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), []string{"OPERATOR_CLI_SOURCE=/nonexistent"}, "new", "demo")
 	if code != 1 || !strings.Contains(out, "OPERATOR_CLI_SOURCE") {
@@ -208,10 +201,38 @@ func TestHelpListsNew(t *testing.T) {
 	}
 }
 
+func TestHelpListsSelfUpdateAndTheProjectCommands(t *testing.T) {
+	out, _ := operatorIn(t, t.TempDir(), nil, "--help")
+
+	for _, want := range []string{"capstan self-update", "make:resource", "about", "build", "migrate"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help has no %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestNewPrintsOneLinePerStep(t *testing.T) {
+	src := fakeSource(t)
+
+	out, code := operatorIn(t, t.TempDir(), []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	last := -1
+	for _, want := range []string{"Copying starter", "Resolving modules", "Building", "Set Name and Group in bootstrap/app.go", "make:resource", "kind create cluster --name demo", "capstan dev"} {
+		i := strings.Index(out, want)
+		if i < last {
+			t.Fatalf("%q is missing or out of order in:\n%s", want, out)
+		}
+		last = i
+	}
+}
+
 func TestHelpListsExplain(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "-h")
 
-	if code != 0 || !strings.Contains(out, "capstan explain [<kind>/<name>]") {
+	if code != 0 || !strings.Contains(out, "explain [<kind>/<name>]") {
 		t.Fatalf("got %d: %s", code, out)
 	}
 }

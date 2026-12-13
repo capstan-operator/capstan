@@ -68,6 +68,22 @@ func NewResourceWithVersion(kind, group, apiVersion, short string) (Resource, er
 // Lower is the lowercase kind, used as package and file name.
 func (r Resource) Lower() string { return strings.ToLower(r.Kind) }
 
+var takenNames = map[string]bool{
+	"operator": true, "operatortest": true, "appsv1": true, "corev1": true, "metav1": true,
+	"factory": true, "tests": true, "testing": true, "outcome": true, "sts": true,
+	"labels": true, "cluster": true, "modify": true, "new": true,
+}
+
+// Var is the kind as a variable name, or "subject" when the name is already used in the stubs.
+func (r Resource) Var() string {
+	name := strings.ToLower(r.Kind[:1]) + r.Kind[1:]
+	if takenNames[name] || name == r.Version || token.IsKeyword(name) || len(name) == 1 {
+		return "subject"
+	}
+
+	return name
+}
+
 // Words is the kind as lowercase words, for doc comments.
 func (r Resource) Words() string {
 	var words []string

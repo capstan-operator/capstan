@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
 - [Creating an operator](#creating-an-operator)
     - [Installing the CLI](#installing-the-cli)
+    - [Updating the CLI](#updating-the-cli)
     - [Creating your operator](#creating-your-operator)
     - [Adding your first resource](#adding-your-first-resource)
     - [Running the operator](#running-the-operator)
@@ -47,20 +48,44 @@ The script downloads the release for your system (macOS or Linux, `amd64` or `ar
 curl -fsSL https://capstan-operator.github.io/install.sh | CAPSTAN_VERSION=v0.1.0 sh
 ```
 
-You can also install it with Go, or build it from `./cmd/capstan` in a local checkout:
+You can also install it with Go:
 
 ```shell
 go install github.com/capstan-operator/capstan/cmd/capstan@latest
-# Or from a local checkout of the framework:
-go build -o ~/.local/bin/capstan ./cmd/capstan
 ```
 
-When using a local checkout, `capstan new` reads `OPERATOR_CLI_SOURCE` from the folder that holds `framework/` and `operator/`. Run `capstan --help` to check the install:
+Run `capstan --help` to check the install.
+
+> [!NOTE]
+> `OPERATOR_CLI_SOURCE` is only for developing the framework itself. When it names a folder that holds `framework/` and `operator/`, `capstan new` copies the starter from that folder and points `go.mod` at the local framework. Leave it unset to use the latest starter and the latest release.
+
+<a name="updating-the-cli"></a>
+### Updating the CLI
+
+Once a day, `capstan` checks for a newer release. When there is one, it prints a line on stderr, in yellow when stderr is a terminal:
+
+```text
+Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+```
+
+The check never slows a command. It reads a cache in your user cache folder, and it asks GitHub at most once every 24 hours, for no longer than one second. A failed check prints nothing.
+
+Run `capstan self-update` to install the latest release:
 
 ```shell
-export OPERATOR_CLI_SOURCE=~/src/go-operator
-capstan --help
+capstan self-update
 ```
+
+A binary installed with `go install` updates with `go install`. Any other binary downloads the archive for your system from the latest release, checks its sha256 sum and replaces itself. The folder of the binary must be writable. The command says so when the binary is already up to date.
+
+Two environment variables switch the notice off:
+
+| Variable | Effect |
+| --- | --- |
+| `CAPSTAN_NO_UPDATE_CHECK` | When set, `capstan` never checks for a release. |
+| `CI` | When set, `capstan` never checks for a release. |
+
+Set `NO_COLOR` to print the notice without colour.
 
 <a name="creating-your-operator"></a>
 ### Creating your operator
@@ -72,7 +97,7 @@ capstan new website-operator
 cd website-operator
 ```
 
-The CLI copies the starter into the new folder, points `go.mod` at the framework in `OPERATOR_CLI_SOURCE`, runs `go mod tidy` and builds the project. The folder must not exist, or it must be empty.
+The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
 
 The starter module is named `app`, so imports of your own packages start with `app/`. Set `Name` and `Group` in `bootstrap/app.go` to your own values. See [Configuration](configuration.md#describing-the-operator).
 
@@ -102,7 +127,7 @@ You run this command once for each kind. Then you edit the spec and the reconcil
 `capstan dev` installs your CRDs in a cluster and runs the operator against it. It rebuilds when you save a Go file. It does not make a cluster. The starter holds a `kind.yaml` for that:
 
 ```shell
-kind create cluster --config kind.yaml --kubeconfig bin/kubeconfig
+kind create cluster --name website-operator --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
@@ -130,7 +155,7 @@ The CLI only forwards a command to your own binary. When it is not installed, ca
 go run . about
 ```
 
-Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new` and `dev` are the exception. They belong to the CLI.
+Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev` and `self-update` are the exception. They belong to the CLI.
 
 <a name="compared-with-other-frameworks"></a>
 ## Compared with other frameworks

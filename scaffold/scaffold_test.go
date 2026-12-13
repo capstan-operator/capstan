@@ -373,3 +373,22 @@ func TestNewResourceWithVersionValidatesAndGeneratesIntoVersionedDir(t *testing.
 		}
 	}
 }
+
+func TestVarIsTheKindUnlessTheStubsUseTheName(t *testing.T) {
+	tests := map[string]string{
+		"Database":  "database",
+		"BackupJob": "backupJob",
+		"Operator":  "subject",
+		"Outcome":   "subject",
+		"New":       "subject",
+		"X":         "subject",
+	}
+
+	for kind, want := range tests {
+		r := Resource{Kind: kind, Version: "v1"}
+
+		if got := r.Var(); got != want {
+			t.Errorf("Resource{Kind: %q}.Var() = %q, want %q", kind, got, want)
+		}
+	}
+}

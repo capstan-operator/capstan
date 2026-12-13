@@ -33,7 +33,7 @@ jobs:
             stage="dist/stage-${GOOS}-${GOARCH}"
             mkdir -p "$stage"
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
-              go build -trimpath -ldflags="-s -w" -o "$stage/capstan" ./cmd/capstan
+              go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$stage/capstan" ./cmd/capstan
             cp LICENSE.md LICENSE.laravel.md "$stage/"
             tar -C "$stage" -czf "dist/capstan_${VERSION}_${GOOS}_${GOARCH}.tar.gz" capstan LICENSE.md LICENSE.laravel.md
             rm -rf "$stage"

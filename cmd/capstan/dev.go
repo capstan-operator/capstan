@@ -287,6 +287,7 @@ func airArgs(opts devOptions) []string {
 		"run", airPackage,
 		"--build.cmd", "go build -o bin/air/operator . && " + install,
 		"--build.args_bin", strings.Join(run, ","),
+		"--misc.startup_banner", "",
 	}
 }
 
