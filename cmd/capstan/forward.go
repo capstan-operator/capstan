@@ -2,7 +2,7 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,9 +10,13 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"golang.org/x/mod/modfile"
 )
 
 const frameworkModule = "github.com/capstan-operator/capstan"
+
+var errNoProject = errors.New("not in a capstan project (no go.mod with " + frameworkModule + " found); run \"capstan new <name>\" first")
 
 func forward(args []string) int {
 	root, err := findRoot()
@@ -44,7 +48,7 @@ func findRoot() (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("not inside an operator project")
+			return "", errNoProject
 		}
 		dir = parent
 	}
@@ -96,30 +100,47 @@ func workspaceUsesOperator(dir string) bool {
 }
 
 func workspaceModules(dir string) []string {
-	cmd := exec.Command("go", "env", "GOWORK")
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	work := strings.TrimSpace(string(out))
-	if err != nil || work == "" || work == "off" {
+	work := workFile(dir)
+	if work == "" {
 		return nil
 	}
-	out, err = exec.Command("go", "work", "edit", "-json", work).Output()
+	data, err := os.ReadFile(work)
 	if err != nil {
 		return nil
 	}
-	var file struct{ Use []struct{ DiskPath string } }
-	if json.Unmarshal(out, &file) != nil {
+	file, err := modfile.ParseWork(work, data, nil)
+	if err != nil {
 		return nil
 	}
 	var modules []string
 	for _, use := range file.Use {
-		module := use.DiskPath
+		module := use.Path
 		if !filepath.IsAbs(module) {
 			module = filepath.Join(filepath.Dir(work), module)
 		}
 		modules = append(modules, filepath.Clean(module))
 	}
 	return modules
+}
+
+func workFile(dir string) string {
+	if env := os.Getenv("GOWORK"); env != "" {
+		if env == "off" {
+			return ""
+		}
+		return env
+	}
+	for {
+		candidate := filepath.Join(dir, "go.work")
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 func modulePath(gomod string) string {

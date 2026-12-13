@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	appsPath        = "k8s.io/api/apps/v1"
 	frameworkImport = "github.com/capstan-operator/capstan"
 	frameworkPkg    = "operator"
 )
@@ -45,13 +44,13 @@ func AddController(src []byte, r Resource) ([]byte, error) {
 	if slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == pkgPath }) {
 		return nil, fmt.Errorf("%s already imports %s", controllersFile, pkgPath)
 	}
-	for _, want := range []importSpec{{"", frameworkImport}, {"appsv1", appsPath}, {"", pkgPath}} {
+	for _, want := range []importSpec{{"", frameworkImport}, {"", pkgPath}} {
 		if !slices.Contains(imports, want) && !slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == want.path }) {
 			imports = append(imports, want)
 		}
 	}
 
-	line := fmt.Sprintf("c.Reconcile(%s.Reconcile).Owns[appsv1.StatefulSet]()", r.Lower())
+	line := fmt.Sprintf("c.Reconcile(%s.Reconcile)", r.Lower())
 	edits := []edit{bodyEdit(fset, src, fn, line), importEdit(fset, file, imports, r.Module)}
 	sort.Slice(edits, func(i, j int) bool { return edits[i].from > edits[j].from })
 

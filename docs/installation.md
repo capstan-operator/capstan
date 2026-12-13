@@ -6,7 +6,9 @@
     - [Updating the CLI](#updating-the-cli)
     - [Creating your operator](#creating-your-operator)
     - [Adding your first resource](#adding-your-first-resource)
+    - [Making it greet](#making-it-greet)
     - [Running the operator](#running-the-operator)
+    - [Changing the greeting](#changing-the-greeting)
 - [Running without the CLI](#running-without-the-cli)
 - [Compared with other frameworks](#compared-with-other-frameworks)
 - [Next steps](#next-steps)
@@ -54,7 +56,7 @@ You can also install it with Go:
 go install github.com/capstan-operator/capstan/cmd/capstan@latest
 ```
 
-Run `capstan --help` to check the install.
+Run `capstan version` to check the install.
 
 > [!NOTE]
 > `OPERATOR_CLI_SOURCE` is only for developing the framework itself. When it names a folder that holds `framework/` and `operator/`, `capstan new` copies the starter from that folder and points `go.mod` at the local framework. Leave it unset to use the latest starter and the latest release.
@@ -65,7 +67,7 @@ Run `capstan --help` to check the install.
 Once a day, `capstan` checks for a newer release. When there is one, it prints a line on stderr, in yellow when stderr is a terminal:
 
 ```text
-Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+Update available: v0.1.1 -> v0.1.2. Run "capstan self-update".
 ```
 
 The check never slows a command. It reads a cache in your user cache folder, and it asks GitHub at most once every 24 hours, for no longer than one second. A failed check prints nothing.
@@ -93,13 +95,19 @@ Set `NO_COLOR` to print the notice without colour.
 Run `capstan new` with the name of your project:
 
 ```shell
-capstan new website-operator
-cd website-operator
+capstan new hello-operator
+cd hello-operator
 ```
 
 The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
 
-The starter module is named `app`, so imports of your own packages start with `app/`. Set `Name` and `Group` in `bootstrap/app.go` to your own values. See [Configuration](configuration.md#describing-the-operator).
+The starter module is named `app`, so imports of your own packages start with `app/`. Set `Name` and `Group` in `bootstrap/app.go`. See [Configuration](configuration.md#describing-the-operator).
+
+```go
+// bootstrap/app.go
+Name:  "hello-operator",
+Group: "hello.example.com",
+```
 
 The starter has no resource, but its tests pass. Run them to check your setup:
 
@@ -112,14 +120,59 @@ The starter also holds `AGENTS.md` and a `.agents/skills` directory for your AI 
 <a name="adding-your-first-resource"></a>
 ### Adding your first resource
 
+The operator you build here greets people. A `Greeting` has a name in `spec.greet`, and the operator writes `Hello <name>` in `status.message`.
+
 `capstan make:resource` writes a kind, a reconcile function, a factory and two tests. It adds one line to `controllers/controllers.go`:
 
 ```shell
-capstan make:resource Website --group=web.acme.io --short=site
-go test ./...
+capstan make:resource Greeting --group=hello.example.com --short=greet --version=v1alpha1 --field=greet
 ```
 
-You run this command once for each kind. Then you edit the spec and the reconcile. See [Resources](resources.md) and [Reconciling](reconciling.md).
+```text
+wrote api/v1alpha1/groupversion.go
+wrote api/v1alpha1/greeting.go
+wrote controllers/greeting/reconcile.go
+wrote controllers/greeting/reconcile_test.go
+wrote tests/factory/greeting.go
+wrote tests/feature/greeting_test.go
+wrote controllers/controllers.go
+```
+
+`--field` names the spec field. The reconcile copies it into `status.message`, sets `Ready`, and `kubectl get` shows the message in a column. It applies no object, so it pulls no image. You run this command once for each kind. See [Resources](resources.md) and [Reconciling](reconciling.md).
+
+<a name="making-it-greet"></a>
+### Making it greet
+
+Open `controllers/greeting/reconcile.go`. The reconcile copies the spec field as it is. Make it write a greeting:
+
+```go
+// controllers/greeting/reconcile.go
+func Reconcile(r *operator.Request, greeting *v1alpha1.Greeting) *operator.Result {
+	greeting.Status.Message = "Hello " + greeting.Spec.Greet
+
+	return operator.Apply().Ready("Reconciled", "the message is in the status")
+}
+```
+
+The reconcile changes the status in memory. The framework writes it when it differs from what it read. `operator.Apply()` with no objects applies nothing, and `Ready` says the greeting is done.
+
+The tests still expect the old message. The factory gives `spec.greet` the value `world`, so change what they expect:
+
+```go
+// controllers/greeting/reconcile_test.go
+if subject.Status.Message != "Hello world" || ready == nil || !ready.Ready {
+	t.Errorf("Status.Message = %q, Readiness() = %+v, want Hello world and ready", subject.Status.Message, ready)
+}
+```
+
+```go
+// tests/feature/greeting_test.go
+return o.Status.Message == "Hello world"
+```
+
+```shell
+go test ./...
+```
 
 <a name="running-the-operator"></a>
 ### Running the operator
@@ -127,24 +180,85 @@ You run this command once for each kind. Then you edit the spec and the reconcil
 `capstan dev` installs your CRDs in a cluster and runs the operator against it. It rebuilds when you save a Go file. It does not make a cluster. The starter holds a `kind.yaml` for that:
 
 ```shell
-kind create cluster --name website-operator --config kind.yaml --kubeconfig bin/kubeconfig
+kind create cluster --name hello-operator --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
-Open a second terminal and apply an object:
+Open a second terminal and apply a greeting:
 
 ```shell
 kubectl --kubeconfig bin/kubeconfig apply -f - <<'YAML'
-apiVersion: web.acme.io/v1
-kind: Website
+apiVersion: hello.example.com/v1alpha1
+kind: Greeting
 metadata:
-  name: docs
+  name: jing
 spec:
-  replicas: 1
+  greet: Jing Yang
 YAML
 ```
 
-Press Ctrl-C to stop the operator. The cluster stays. See [Development](development.md#running-your-operator-locally).
+```shell
+kubectl --kubeconfig bin/kubeconfig get greetings
+```
+
+```text
+NAME   READY   MESSAGE           AGE
+jing   True    Hello Jing Yang   4s
+```
+
+`kubectl describe` shows the status that the framework wrote:
+
+```shell
+kubectl --kubeconfig bin/kubeconfig describe greeting jing
+```
+
+```text
+Spec:
+  Greet:  Jing Yang
+Status:
+  Conditions:
+    Last Transition Time:  2026-12-13T19:35:41Z
+    Message:               the message is in the status
+    Observed Generation:   1
+    Reason:                Reconciled
+    Status:                True
+    Type:                  Ready
+  Message:                 Hello Jing Yang
+  Observed Generation:     1
+```
+
+<a name="changing-the-greeting"></a>
+### Changing the greeting
+
+Change `greet`. The operator runs again and updates the message:
+
+```shell
+kubectl --kubeconfig bin/kubeconfig patch greeting jing --type=merge -p '{"spec":{"greet":"Ada Lovelace"}}'
+kubectl --kubeconfig bin/kubeconfig get greetings
+```
+
+```text
+NAME   READY   MESSAGE              AGE
+jing   True    Hello Ada Lovelace   7s
+```
+
+Ask the operator why an object is in its state with `capstan explain`:
+
+```shell
+KUBECONFIG=bin/kubeconfig capstan explain greeting/jing
+```
+
+```text
+source: the local operator of the dev command, on localhost:57272
+Greeting default/jing                        Ready=True  Reconciled  (9s ago)
+  generation 2, observed 2, last reconcile 4s ago, took 11ms, next on the next change
+Ready
+  Reconciled: the message is in the status, set by the handler (kstatus said Ready)
+Errors
+  none in the last 2 reconciles
+```
+
+Press Ctrl-C to stop the operator. The cluster stays. Delete it with `kind delete cluster --name hello-operator`. See [Development](development.md#running-your-operator-locally).
 
 <a name="running-without-the-cli"></a>
 ## Running without the CLI
@@ -155,7 +269,7 @@ The CLI only forwards a command to your own binary. When it is not installed, ca
 go run . about
 ```
 
-Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev` and `self-update` are the exception. They belong to the CLI.
+Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev`, `version` and `self-update` are the exception. They belong to the CLI.
 
 <a name="compared-with-other-frameworks"></a>
 ## Compared with other frameworks

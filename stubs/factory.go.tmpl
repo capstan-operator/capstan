@@ -6,7 +6,7 @@ import [[.Version]] "[[.Module]]/api/[[.Version]]"
 func [[.Kind]](modify ...func(*[[.Version]].[[.Kind]])) *[[.Version]].[[.Kind]] {
 	[[.Var]] := &[[.Version]].[[.Kind]]{
 		Name: "orders",
-		Spec: [[.Version]].[[.Kind]]Spec{Replicas: 1},
+		Spec: [[.Version]].[[.Kind]]Spec{[[.FieldName]]: "world"},
 	}
 
 	for _, m := range modify {

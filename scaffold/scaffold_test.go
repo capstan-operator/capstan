@@ -374,12 +374,23 @@ func TestNewResourceWithVersionValidatesAndGeneratesIntoVersionedDir(t *testing.
 	}
 }
 
-func TestVarIsTheKindUnlessTheStubsUseTheName(t *testing.T) {
+func TestTestVarNeverEqualsTheImportedPackage(t *testing.T) {
+	for kind, want := range map[string]string{"Database": "subject", "Subject": "item", "Item": "subject"} {
+		r := Resource{Kind: kind, Version: "v1"}
+
+		if got := r.TestVar(); got != want {
+			t.Errorf("Resource{Kind: %q}.TestVar() = %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestVarNeverEqualsAGeneratedName(t *testing.T) {
 	tests := map[string]string{
 		"Database":  "database",
 		"BackupJob": "backupJob",
-		"Operator":  "subject",
+		"Subject":   "subject",
 		"Outcome":   "subject",
+		"Ready":     "subject",
 		"New":       "subject",
 		"X":         "subject",
 	}
@@ -389,6 +400,73 @@ func TestVarIsTheKindUnlessTheStubsUseTheName(t *testing.T) {
 
 		if got := r.Var(); got != want {
 			t.Errorf("Resource{Kind: %q}.Var() = %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestNewResourceRefusesAKindWhosePackageNameIsAlreadyImported(t *testing.T) {
+	for _, kind := range []string{"Operator", "Operatortest", "Factory", "V1"} {
+		_, err := NewResource(kind, "db.acme.io", "")
+
+		if err == nil || !strings.Contains(err.Error(), "already import") {
+			t.Errorf("NewResource(%q) error = %v, want it to contain %q", kind, err, "already import")
+		}
+	}
+}
+
+func TestWithFieldNamesTheSpecFieldInTheGoAndJSONForms(t *testing.T) {
+	r, err := database(t).WithField("greetName")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := r.render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]string{}
+	for _, f := range files {
+		byPath[f.path] = string(f.content)
+	}
+	for path, wants := range map[string][]string{
+		"api/v1/database.go":                     {"GreetName string `json:\"greetName\"`", "schema.Field(&s.GreetName,", `JSONPath: ".status.message"`},
+		"controllers/database/reconcile.go":      {"database.Status.Message = database.Spec.GreetName"},
+		"tests/factory/database.go":              {`DatabaseSpec{GreetName: "world"}`},
+		"controllers/database/reconcile_test.go": {"o.Spec.GreetName = "},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(byPath[path], want) {
+				t.Errorf("%s lacks %q:\n%s", path, want, byPath[path])
+			}
+		}
+	}
+}
+
+func TestWithFieldKeepsMessageWhenNoneIsGiven(t *testing.T) {
+	r, err := database(t).WithField("")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if r.FieldJSON() != "message" || r.FieldName() != "Message" {
+		t.Errorf("FieldJSON() = %q, FieldName() = %q, want message and Message", r.FieldJSON(), r.FieldName())
+	}
+}
+
+func TestWithFieldRefusesNamesThatAreNotLowerCamelGoIdentifiers(t *testing.T) {
+	for name, want := range map[string]string{
+		"Greet":    "lowercase letter",
+		"my-field": "lowercase letter",
+		"1st":      "lowercase letter",
+		"greet.x":  "lowercase letter",
+		"type":     "Go keyword",
+		"range":    "Go keyword",
+		"rules":    "Rules method",
+	} {
+		_, err := database(t).WithField(name)
+
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("WithField(%q) error = %v, want it to contain %q", name, err, want)
 		}
 	}
 }

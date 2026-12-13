@@ -18,6 +18,9 @@ func run(args []string) int {
 		fmt.Print(help)
 		return 0
 	}
+	if args[0] == "version" || args[0] == "--version" {
+		return printVersion()
+	}
 	if args[0] == "new" {
 		return newProject(args[1:])
 	}
@@ -39,6 +42,7 @@ Usage:
   capstan new <name>      Create a new operator project
   capstan dev             Run the operator against a cluster from your kubeconfig and rebuild on change
   capstan self-update     Update capstan to the latest release
+  capstan version         Print the CLI version
   capstan <command> ...   Run a command of the current project
 
 Project commands:
@@ -51,6 +55,6 @@ Project commands:
   run                     Run the operator
   explain [<kind>/<name>] Say why an object is in its state
 
-Every command other than "new", "dev" and "self-update" goes to the project's own binary.
+Every command other than "new", "dev", "self-update" and "version" goes to the project's own binary.
 Run "capstan about" inside a project for its details.
 `

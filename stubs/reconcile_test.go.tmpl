@@ -3,8 +3,6 @@ package [[.Lower]]_test
 import (
 	"testing"
 
-	appsv1 "k8s.io/api/apps/v1"
-
 	"github.com/capstan-operator/capstan/operatortest"
 
 	[[.Version]] "[[.Module]]/api/[[.Version]]"
@@ -12,13 +10,13 @@ import (
 	"[[.Module]]/tests/factory"
 )
 
-func TestItAppliesAStatefulSetWithTheRequestedReplicas(t *testing.T) {
-	[[.Var]] := factory.[[.Kind]](func(d *[[.Version]].[[.Kind]]) { d.Spec.Replicas = 3 })
+func TestItSetsTheStatusMessageAndIsReady(t *testing.T) {
+	[[.TestVar]] := factory.[[.Kind]](func(o *[[.Version]].[[.Kind]]) { o.Spec.[[.FieldName]] = "world" })
 
-	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, [[.Var]])
+	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, [[.TestVar]])
 
-	sts := outcome.Applied[appsv1.StatefulSet]("orders")
-	if *sts.Spec.Replicas != 3 {
-		t.Errorf("sts.Spec.Replicas = %d, want 3", *sts.Spec.Replicas)
+	ready := outcome.Result.Readiness()
+	if [[.TestVar]].Status.Message != "world" || ready == nil || !ready.Ready {
+		t.Errorf("Status.Message = %q, Readiness() = %+v, want world and ready", [[.TestVar]].Status.Message, ready)
 	}
 }

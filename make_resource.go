@@ -22,7 +22,7 @@ func (makeResource) Description() string {
 }
 
 func (makeResource) Run(ctx context.Context, c *console.Console) error {
-	kind, group, version, short, err := parseResourceArgs(c.Args)
+	kind, group, version, short, field, err := parseResourceArgs(c.Args)
 	if err != nil {
 		return err
 	}
@@ -38,6 +38,9 @@ func (makeResource) Run(ctx context.Context, c *console.Console) error {
 
 	resource, err := scaffold.NewResourceWithVersion(kind, group, version, short)
 	if err != nil {
+		return err
+	}
+	if resource, err = resource.WithField(field); err != nil {
 		return err
 	}
 	if resource.Module, err = scaffold.ModulePath(root); err != nil {
@@ -70,18 +73,19 @@ func resolveGroup(ctx context.Context, c *console.Console, root, version string)
 	return c.Ask(ctx, "API group, such as db.acme.io", console.Required())
 }
 
-func parseResourceArgs(args []string) (kind, group, version, short string, err error) {
-	const usage = "usage: make:resource NAME [--group=GROUP] [--version=VERSION] [--short=SHORT]"
+func parseResourceArgs(args []string) (kind, group, version, short, field string, err error) {
+	const usage = "usage: make:resource NAME [--group=GROUP] [--version=VERSION] [--short=SHORT] [--field=FIELD]"
 	fs := flag.NewFlagSet("make:resource", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go, else asked")
 	fs.StringVar(&version, "version", "v1", "API version, such as v1 or v1alpha1")
 	fs.StringVar(&short, "short", "", "short name for kubectl")
+	fs.StringVar(&field, "field", "", "name of the spec field that the reconcile copies into the status, default message")
 
 	var positional []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
-			return "", "", "", "", fmt.Errorf("%w\n%s", err, usage)
+			return "", "", "", "", "", fmt.Errorf("%w\n%s", err, usage)
 		}
 		args = fs.Args()
 		if len(args) > 0 {
@@ -91,10 +95,10 @@ func parseResourceArgs(args []string) (kind, group, version, short string, err e
 	}
 
 	if len(positional) != 1 {
-		return "", "", "", "", errors.New(usage)
+		return "", "", "", "", "", errors.New(usage)
 	}
 
-	return positional[0], group, version, short, nil
+	return positional[0], group, version, short, field, nil
 }
 
 type makeSettings struct{}
