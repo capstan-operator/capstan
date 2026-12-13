@@ -1,6 +1,9 @@
 package main
 
-import "runtime/debug"
+import (
+	"fmt"
+	"runtime/debug"
+)
 
 var version = "dev"
 
@@ -19,4 +22,14 @@ func buildInfoVersion() string {
 	}
 
 	return info.Main.Version
+}
+
+func printVersion() int {
+	current := installedVersion()
+	if current == "" {
+		current = "dev"
+	}
+	fmt.Println("capstan", current)
+
+	return 0
 }

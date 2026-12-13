@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var (
@@ -161,7 +162,7 @@ func TestDoubleDashIsStrippedBeforeForwarding(t *testing.T) {
 	project, _ := scaffold(t)
 
 	out, code := operatorIn(t, project, nil, "--", "about")
-	if code != 0 || strings.Contains(out, "not inside") {
+	if code != 0 || strings.Contains(out, "not in a capstan project") {
 		t.Fatalf("forward failed (%d): %s", code, out)
 	}
 }
@@ -187,7 +188,7 @@ func TestNewRefusesANonEmptyTarget(t *testing.T) {
 
 func TestForwardingOutsideAProjectFails(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "about")
-	if code != 1 || !strings.Contains(out, "not inside an operator project") {
+	if code != 1 || !strings.Contains(out, "not in a capstan project") {
 		t.Fatalf("got %d: %s", code, out)
 	}
 }
@@ -278,5 +279,42 @@ func TestForwardingFindsAWorkspaceModuleThatUsesTheFramework(t *testing.T) {
 	out, code := operatorIn(t, filepath.Join(appDir, "controllers"), []string{"GOWORK=" + filepath.Join(workspace, "go.work")}, "about")
 	if code != 0 {
 		t.Fatalf("about failed (%d): %s", code, out)
+	}
+}
+
+func TestForwardingOutsideAProjectFailsFastWhenGoHangs(t *testing.T) {
+	shim := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shim, "go"), []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "about")
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), "PATH="+shim+string(os.PathListSeparator)+os.Getenv("PATH"), "GOWORK=")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		cmd.Process.Kill()
+		t.Fatalf("capstan about outside a project did not return, output: %q", out.String())
+	}
+	if !strings.Contains(out.String(), `run "capstan new <name>" first`) {
+		t.Errorf("output = %q, want the hint to run capstan new", out.String())
+	}
+}
+
+func TestVersionCommandsPrintTheVersionOutsideAProject(t *testing.T) {
+	for _, arg := range []string{"version", "--version"} {
+		out, code := operatorIn(t, t.TempDir(), nil, arg)
+
+		if code != 0 || !strings.HasPrefix(out, "capstan ") {
+			t.Errorf("capstan %s = %d, %q, want exit 0 and a line starting with %q", arg, code, out, "capstan ")
+		}
 	}
 }

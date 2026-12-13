@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"go/token"
@@ -25,7 +26,41 @@ type Resource struct {
 	Version string
 	Short   string
 	Module  string
+	Field   string
 }
+
+const defaultField = "message"
+
+var fieldName = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
+
+var specMembers = map[string]bool{"Rules": true}
+
+// WithField names the spec field that the reconcile copies into the status. The default is message.
+func (r Resource) WithField(name string) (Resource, error) {
+	if name == "" {
+		return r, nil
+	}
+	if !fieldName.MatchString(name) {
+		return Resource{}, fmt.Errorf("field %q must start with a lowercase letter and hold only letters and digits, such as greet", name)
+	}
+	if token.IsKeyword(name) {
+		return Resource{}, fmt.Errorf("field %q is a Go keyword", name)
+	}
+	if specMembers[exported(name)] {
+		return Resource{}, fmt.Errorf("field %q clashes with the %s method of the generated spec", name, exported(name))
+	}
+	r.Field = name
+
+	return r, nil
+}
+
+func exported(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
+
+// FieldJSON is the JSON name of the spec field.
+func (r Resource) FieldJSON() string { return cmp.Or(r.Field, defaultField) }
+
+// FieldName is the Go name of the spec field.
+func (r Resource) FieldName() string { return exported(r.FieldJSON()) }
 
 // NewResource validates the names and derives the rest using version v1. The caller sets Module.
 func NewResource(kind, group, short string) (Resource, error) {
@@ -58,6 +93,9 @@ func NewResourceWithVersion(kind, group, apiVersion, short string) (Resource, er
 	if token.IsKeyword(lower) {
 		return Resource{}, fmt.Errorf("kind %q gives the Go keyword %q as package name", kind, lower)
 	}
+	if importedPackages[lower] || lower == apiVersion {
+		return Resource{}, fmt.Errorf("kind %q gives the package name %q, which the generated files already import", kind, lower)
+	}
 	if short == lower {
 		return Resource{}, fmt.Errorf("short name %q equals the lowercase kind, so it adds nothing", short)
 	}
@@ -69,19 +107,28 @@ func NewResourceWithVersion(kind, group, apiVersion, short string) (Resource, er
 func (r Resource) Lower() string { return strings.ToLower(r.Kind) }
 
 var takenNames = map[string]bool{
-	"operator": true, "operatortest": true, "appsv1": true, "corev1": true, "metav1": true,
-	"factory": true, "tests": true, "testing": true, "outcome": true, "sts": true,
-	"labels": true, "cluster": true, "modify": true, "new": true,
+	"operator": true, "operatortest": true, "factory": true, "tests": true, "testing": true,
+	"outcome": true, "ready": true, "cluster": true, "modify": true, "new": true,
 }
 
-// Var is the kind as a variable name, or "subject" when the name is already used in the stubs.
+var importedPackages = map[string]bool{"operator": true, "operatortest": true, "factory": true}
+
+// Var is the kind as a variable name, or "subject" when the name is already used in the generated files.
 func (r Resource) Var() string {
-	name := strings.ToLower(r.Kind[:1]) + r.Kind[1:]
-	if takenNames[name] || name == r.Version || token.IsKeyword(name) || len(name) == 1 {
-		return "subject"
+	return r.variable("", strings.ToLower(r.Kind[:1])+r.Kind[1:], "subject", "item")
+}
+
+// TestVar is a variable name for the reconcile test, which also imports the package named after the lowercase kind.
+func (r Resource) TestVar() string { return r.variable(r.Lower(), "subject", "item") }
+
+func (r Resource) variable(avoid string, candidates ...string) string {
+	for _, candidate := range candidates {
+		if !takenNames[candidate] && candidate != avoid && candidate != r.Version && !token.IsKeyword(candidate) && len(candidate) > 1 {
+			return candidate
+		}
 	}
 
-	return name
+	return "obj"
 }
 
 // Words is the kind as lowercase words, for doc comments.

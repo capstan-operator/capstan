@@ -52,11 +52,10 @@ func Controllers(c *operator.Router, cfg *operator.Config) {
 
 	for _, want := range []string{
 		`corev1 "k8s.io/api/core/v1"`,
-		`appsv1 "k8s.io/api/apps/v1"`,
 		`"app/controllers/cache"`,
 		`"app/controllers/database"`,
 		"c.Reconcile(cache.Reconcile).Owns[corev1.Service]()",
-		"c.Reconcile(database.Reconcile).Owns[appsv1.StatefulSet]()",
+		"c.Reconcile(database.Reconcile)\n",
 		"// Controllers lists the controllers.",
 	} {
 		if !strings.Contains(string(got), want) {

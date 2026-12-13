@@ -57,6 +57,8 @@ Run `make:resource` to write the files of a new resource. The command asks for t
 capstan make:resource Bucket --group=storage.acme.io --short=bkt
 ```
 
+Pass `--version` for another API version, such as `v1alpha1`. Pass `--field` to name the spec field, which is `message` by default. The reconcile copies it into `status.message`.
+
 The command writes the API types, a controller, a factory and two tests. It adds one line to `controllers/controllers.go`. It never edits another file, and it refuses to overwrite a file that exists. To learn about the controller, read [Controllers](controllers.md).
 
 <a name="the-group-and-version"></a>

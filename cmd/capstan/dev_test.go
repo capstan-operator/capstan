@@ -273,3 +273,19 @@ func TestTheFreePortCanBeListenedOn(t *testing.T) {
 	}
 	l.Close()
 }
+
+func TestAirShutdownLinesAreHiddenOnlyAfterShutdownStarts(t *testing.T) {
+	var out bytes.Buffer
+	filter := &airShutdownFilter{out: &out}
+	lines := "deleting a.txt\nsee you again~\nreconciled\n"
+	shutdown := "\x1b[33m[12:00:01] cleaning...\x1b[0m\ndeleting /tmp/x/bin/air\nsee you again~\ndeleting the stale pod\nreconciled\n"
+
+	filter.Write([]byte(lines))
+	filter.hideShutdown()
+	filter.Write([]byte(shutdown))
+
+	want := lines + "deleting the stale pod\nreconciled\n"
+	if out.String() != want {
+		t.Errorf("filtered output = %q, want %q", out.String(), want)
+	}
+}

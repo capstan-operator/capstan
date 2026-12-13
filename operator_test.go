@@ -236,6 +236,10 @@ func TestMakeResourceRefusesBadArguments(t *testing.T) {
 		"short equals kind": {[]string{"make:resource", "Database", "--group=db.acme.io", "--short=database"}, "equals the lowercase kind"},
 		"flags before name": {[]string{"make:resource", "--group=db.acme.io", "--short=database", "Database"}, "equals the lowercase kind"},
 		"outside a project": {[]string{"make:resource", "Database", "--group=db.acme.io"}, "go.mod"},
+		"uppercase field":   {[]string{"make:resource", "Database", "--group=db.acme.io", "--field=Greet"}, "must start with a lowercase letter"},
+		"field with a dash": {[]string{"make:resource", "Database", "--group=db.acme.io", "--field=my-field"}, "must start with a lowercase letter"},
+		"keyword field":     {[]string{"make:resource", "Database", "--group=db.acme.io", "--field=type"}, "Go keyword"},
+		"field named rules": {[]string{"make:resource", "Database", "--group=db.acme.io", "--field=rules"}, "clashes with the Rules method"},
 	}
 
 	for name, tt := range tests {

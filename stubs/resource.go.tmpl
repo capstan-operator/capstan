@@ -19,19 +19,26 @@ func ([[.Receiver]] *[[.Kind]]) DeepCopyObject() runtime.Object { return operato
 
 // [[.Kind]]Spec is the desired state of [[.Article]] [[.Kind]].
 type [[.Kind]]Spec struct {
-	// Replicas is the number of [[.Words]] pods.
-	Replicas int32 `json:"replicas"`
+	// [[.FieldName]] is copied into the status message.
+	[[.FieldName]] string `json:"[[.FieldJSON]]"`
 }
 
 // [[.Kind]]Status is the observed state of [[.Article]] [[.Kind]].
 type [[.Kind]]Status struct {
 	operator.Status
+
+	// Message is the message the operator last copied from the spec.
+	Message string `json:"message,omitempty"`
 }
 
 func (s *[[.Kind]]Spec) Rules() schema.Rules {
 	return schema.For(s,
-		schema.Field(&s.Replicas, schema.Min(0), schema.Default(1)),
+		schema.Field(&s.[[.FieldName]], schema.Required(), schema.Min(1)),
 	)
+}
+
+func ([[.Receiver]] *[[.Kind]]) Columns() []operator.Column {
+	return []operator.Column{{Name: "Message", JSONPath: ".status.message"}}
 }
 
 [[if .Short]]func ([[.Receiver]] *[[.Kind]]) ShortNames() []string { return []string{"[[.Short]]"} }

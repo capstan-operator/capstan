@@ -129,16 +129,19 @@ func (r Resource) renderStubs(list []stub) ([]file, error) {
 
 type data struct {
 	Resource
-	Lower    string
-	Words    string
-	Article  string
-	Receiver string
+	Lower     string
+	Words     string
+	Article   string
+	Receiver  string
+	TestVar   string
+	FieldName string
+	FieldJSON string
 }
 
 func (r Resource) data() data {
 	r.Version = cmp.Or(r.Version, defaultVersion)
 
-	return data{Resource: r, Lower: r.Lower(), Words: r.Words(), Article: r.Article(), Receiver: r.Lower()[:1]}
+	return data{Resource: r, Lower: r.Lower(), Words: r.Words(), Article: r.Article(), Receiver: r.Lower()[:1], TestVar: r.TestVar(), FieldName: r.FieldName(), FieldJSON: r.FieldJSON()}
 }
 
 func refuseExisting(root string, files []file) error {

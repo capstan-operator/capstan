@@ -2,37 +2,14 @@
 package [[.Lower]]
 
 import (
-	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	"github.com/capstan-operator/capstan"
 
 	[[.Version]] "[[.Module]]/api/[[.Version]]"
 )
 
-// Reconcile applies the StatefulSet for [[.Article]] [[.Kind]].
+// Reconcile copies the [[.FieldJSON]] of [[.Article]] [[.Kind]] into its status.
 func Reconcile(r *operator.Request, [[.Var]] *[[.Version]].[[.Kind]]) *operator.Result {
-	return operator.Apply(statefulSet([[.Var]]))
-}
+	[[.Var]].Status.Message = [[.Var]].Spec.[[.FieldName]]
 
-func statefulSet([[.Var]] *[[.Version]].[[.Kind]]) *appsv1.StatefulSet {
-	labels := operator.Labels([[.Var]])
-
-	return &appsv1.StatefulSet{
-		Spec: appsv1.StatefulSetSpec{
-			Replicas:    new([[.Var]].Spec.Replicas),
-			ServiceName: [[.Var]].Name,
-			Selector:    &metav1.LabelSelector{MatchLabels: labels},
-			Template: corev1.PodTemplateSpec{
-				Labels: labels,
-				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{{
-						Name:  "[[.Lower]]",
-						Image: "registry.k8s.io/pause:3.10",
-					}},
-				},
-			},
-		},
-	}
+	return operator.Apply().Ready("Reconciled", "the message is in the status")
 }

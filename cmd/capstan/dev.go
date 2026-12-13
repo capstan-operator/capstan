@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,9 +13,11 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"golang.org/x/term"
@@ -120,9 +123,6 @@ func runDev(opts devOptions) error {
 		if err := setUpWebhooks(&opts, target, binary, root); err != nil {
 			return err
 		}
-	}
-	if err := execIn(root, env, binary, append([]string{"install"}, opts.webhookArgs()...)...); err != nil {
-		return fmt.Errorf("cannot install the CRDs: %w", err)
 	}
 	if opts.webhookURL != "" {
 		defer execIn(root, env, binary, "install", "--remove-webhooks")
@@ -302,7 +302,8 @@ func execIn(dir string, env []string, name string, args ...string) error {
 func runAir(root string, env []string, args []string) error {
 	cmd := exec.Command("go", args...)
 	cmd.Dir, cmd.Env = root, env
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	quiet := &airShutdownFilter{out: os.Stderr}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, quiet
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -317,6 +318,7 @@ func runAir(root string, env []string, args []string) error {
 		select {
 		case sig := <-signals:
 			stopped = true
+			quiet.hideShutdown()
 			syscall.Kill(-cmd.Process.Pid, sig.(syscall.Signal))
 		case err := <-done:
 			if stopped {
@@ -324,5 +326,42 @@ func runAir(root string, env []string, args []string) error {
 			}
 			return err
 		}
+	}
+}
+
+var airShutdownLine = regexp.MustCompile(`^(?:\x1b\[[0-9;]*m|\[[0-9:]+\]|\s)*(?:cleaning\.\.\.|deleting \S+|see you again~)(?:\x1b\[[0-9;]*m)*\s*$`)
+
+type airShutdownFilter struct {
+	out    io.Writer
+	mu     sync.Mutex
+	hiding bool
+	line   []byte
+}
+
+func (f *airShutdownFilter) hideShutdown() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hiding = true
+}
+
+func (f *airShutdownFilter) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.hiding {
+		return f.out.Write(p)
+	}
+	f.line = append(f.line, p...)
+	for {
+		i := bytes.IndexByte(f.line, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		line := f.line[:i+1]
+		if !airShutdownLine.Match(line[:i]) {
+			if _, err := f.out.Write(line); err != nil {
+				return 0, err
+			}
+		}
+		f.line = f.line[i+1:]
 	}
 }
