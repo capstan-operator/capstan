@@ -1,0 +1,54 @@
+
+[TestAssertYAMLRendersAKubernetesObjectCleanly - 1]
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: orders
+  namespace: db
+spec:
+  replicas: 2
+  selector: null
+  serviceName: orders
+  template:
+    metadata: {}
+    spec:
+      containers:
+      - image: postgres:17
+        name: postgres
+        resources: {}
+  updateStrategy: {}
+---
+
+[TestOutcomeAssertSnapshotCapturesAllAppliedObjects - 1]
+apiVersion: v1
+data:
+  mode: prod
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/instance: web
+    app.kubernetes.io/name: cache
+  name: web
+  namespace: apps
+
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/instance: web
+    app.kubernetes.io/name: cache
+  name: web
+  namespace: apps
+spec:
+  clusterIP: None
+---
+
+[TestOutputAssertSnapshotCapturesMultiLineStdout - 1]
+orders-operator ready
+2 controllers registered
+
+---
+
+[TestAssertSnapshotFailsWhenOutputDiffers - 1]
+expected output
+---

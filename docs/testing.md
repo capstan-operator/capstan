@@ -18,6 +18,7 @@
     - [Faking pod logs](#faking-pod-logs)
     - [Moving the clock](#moving-the-clock)
     - [Asserting metrics](#asserting-metrics)
+- [Snapshot testing](#snapshot-testing)
 - [Available assertions](#available-assertions)
 - [Available options](#available-options)
 
@@ -204,6 +205,7 @@ The outcome answers the questions a result can ask:
 | `outcome.RequeueAfter()` | The delay the result asked for, or zero |
 | `outcome.Released()` | Whether a finalizer asked to remove the finalizer |
 | `outcome.Events()` | The events recorded on the result |
+| `outcome.AssertSnapshot()` | Matches every applied object as YAML against the test snapshot |
 | `outcome.Result` | The result itself, with `Applied()`, `Readiness()` and more |
 
 To give the reconcile objects that exist, use `operatortest.WithOwned` for the objects the subject owns and `operatortest.WithObjects` for the objects it reads. See [testing results](results.md#testing-results) and [testing reads](reading.md#testing-reads).
@@ -320,6 +322,48 @@ A request that no pattern matches fails with `httpclient.ErrNotFaked`, so a test
 
 `cluster.Operator().AssertMetric(name, value)` waits until a metric that you registered reaches a value. See [testing metrics](metrics.md#testing-metrics).
 
+<a name="snapshot-testing"></a>
+## Snapshot testing
+
+Snapshot assertions check rendered Kubernetes manifests and terminal output against saved `.snap` files under `__snapshots__`, powered by `go-snaps`.
+
+Use `operatortest.AssertYAML` to snapshot one or more Kubernetes objects from a reconcile test. It fills `apiVersion` and `kind` from the scheme and strips empty `creationTimestamp` and `status` fields:
+
+```go
+// controllers/staticsite/reconcile_test.go
+func TestItRendersTheDeployment(t *testing.T) {
+	outcome := reconcile(t, factory.StaticSite())
+
+	deploy := outcome.Applied[appsv1.Deployment]("docs")
+	operatortest.AssertYAML(t, deploy)
+}
+```
+
+Use `outcome.AssertSnapshot()` to snapshot every object that `operator.Apply` produced in one call:
+
+```go
+func TestItAppliesAllObjects(t *testing.T) {
+	outcome := reconcile(t, factory.StaticSite())
+
+	outcome.AssertSnapshot()
+}
+```
+
+Use `output.AssertSnapshot()` or `operatortest.AssertSnapshot` for multi-line command output and text:
+
+```go
+tests.New(t).Operator().Command("about").AssertSuccess().AssertSnapshot()
+```
+
+Run `go test` with `UPDATE_SNAPS=true` after an intentional change, then review the diff in `__snapshots__`:
+
+```shell
+UPDATE_SNAPS=true go test ./...
+git diff __snapshots__
+```
+
+Keep snapshots for deterministic outputs such as rendered manifests and console tables. Avoid snapshotting live objects read back from the API server, because fields like `uid`, `resourceVersion` and timestamps change on every run.
+
 <a name="available-assertions"></a>
 ## Available assertions
 
@@ -336,6 +380,9 @@ A request that no pattern matches fails with `httpclient.ErrNotFaked`, so a test
 | `cluster.AssertUpdateRejected[T](name, text, change)` | The API server refuses the change |
 | `output.AssertSuccess()` | The command exited with status 0 |
 | `output.AssertRow(key, value)` | A table row holds the key and the value |
+| `output.AssertSnapshot()` | The command stdout matches the saved snapshot |
+| `operatortest.AssertSnapshot(t, values...)` | The values match the saved snapshot |
+| `operatortest.AssertYAML(t, objs...)` | The rendered Kubernetes YAML matches the saved snapshot |
 | `operatortest.AssertRoundTrip[Hub](t, obj)` | The object survives a [conversion](versions.md#testing-versions) to the hub version and back |
 | `cluster.Member(name)` | Returns a handle for a registered member cluster with the same assertions |
 
