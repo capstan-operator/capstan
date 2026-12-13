@@ -1,0 +1,112 @@
+package operator
+
+import (
+	"bytes"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"go.opentelemetry.io/otel/trace"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func logged(t *testing.T, level slog.Level, run func(logger *slog.Logger)) string {
+	t.Helper()
+	var buf bytes.Buffer
+	run(newLogger(&buf, level))
+
+	return buf.String()
+}
+
+func sessionsConfigMap() *corev1.ConfigMap {
+	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "sessions", Namespace: "cache"}}
+}
+
+func TestALineLoggedWithTheRequestCarriesTheKindTheNamespaceAndTheName(t *testing.T) {
+	r := NewRequest(sessionsConfigMap())
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(r, "synced", "keys", 3) })
+
+	for _, want := range []string{"kind=ConfigMap", "namespace=cache", "name=sessions", "keys=3", "msg=synced"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("%q is missing from %q", want, out)
+		}
+	}
+}
+
+func TestALineLoggedWithoutARequestGetsNoSubjectFields(t *testing.T) {
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(t.Context(), "starting") })
+
+	if strings.Contains(out, "kind=") || strings.Contains(out, "name=") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestALineCarriesTheTraceIDWhenTheContextHasASpan(t *testing.T) {
+	traceID, _ := trace.TraceIDFromHex("0102030405060708090a0b0c0d0e0f10")
+	spanID, _ := trace.SpanIDFromHex("0102030405060708")
+	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID}))
+	r := NewRequestWithContext(ctx, sessionsConfigMap())
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(r, "synced") })
+
+	if !strings.Contains(out, "trace_id=0102030405060708090a0b0c0d0e0f10") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestTheLevelDecidesWhichLinesAreWritten(t *testing.T) {
+	r := NewRequest(sessionsConfigMap())
+
+	info := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.DebugContext(r, "detail") })
+	debug := logged(t, slog.LevelDebug, func(l *slog.Logger) { l.DebugContext(r, "detail") })
+
+	if info != "" || !strings.Contains(debug, "detail") {
+		t.Fatalf("info = %q, debug = %q", info, debug)
+	}
+}
+
+func TestLogLinesOfARunHideTheSecretValuesItRead(t *testing.T) {
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "cache"}, Data: map[string][]byte{"token": []byte("s3cret-token")}}
+	r := NewRequest(sessionsConfigMap()).Reading(secret)
+	if _, err := r.Get[corev1.Secret]("creds"); err != nil {
+		t.Fatal(err)
+	}
+	Redact(r, "extra-value")
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) {
+		l.InfoContext(r, "login with s3cret-token", "token", "s3cret-token", "other", "extra-value", "err", errors.New("rejected s3cret-token"), slog.Group("g", "inner", "s3cret-token"))
+	})
+
+	if strings.Contains(out, "s3cret-token") || strings.Contains(out, "extra-value") || strings.Count(out, "[redacted]") < 5 {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestAShortValueIsNotRedactedInTheLogs(t *testing.T) {
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "cache"}, Data: map[string][]byte{"pin": []byte("123")}}
+	r := NewRequest(sessionsConfigMap()).Reading(secret)
+	if _, err := r.Get[corev1.Secret]("creds"); err != nil {
+		t.Fatal(err)
+	}
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(r, "pin 123") })
+
+	if !strings.Contains(out, "pin 123") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestTheLinesOfAnotherRunKeepTheirValues(t *testing.T) {
+	first := NewRequest(sessionsConfigMap())
+	Redact(first, "only-in-first")
+	second := NewRequest(sessionsConfigMap())
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(second, "only-in-first") })
+
+	if !strings.Contains(out, "only-in-first") {
+		t.Fatalf("out = %q", out)
+	}
+}

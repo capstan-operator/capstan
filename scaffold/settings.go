@@ -1,0 +1,72 @@
+package scaffold
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const settingsSuffix = "Settings"
+
+var settingsFiles = []stub{
+	{"groupversion.go.tmpl", func(r Resource) string { return r.apiDir() + "/groupversion.go" }},
+	{"settings.go.tmpl", func(r Resource) string { return r.apiDir() + "/" + r.Lower() + ".go" }},
+}
+
+// NewSettings validates the names of a settings kind. An empty group is read from the groupversion.go under root.
+func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
+	if !strings.HasSuffix(kind, settingsSuffix) || kind == settingsSuffix {
+		return Resource{}, fmt.Errorf("kind %q must end in %s and name what it configures, such as Postgres%s", kind, settingsSuffix, settingsSuffix)
+	}
+	if group == "" {
+		known, err := GroupOf(root, apiVersion)
+		if err != nil {
+			return Resource{}, err
+		}
+		group = known
+	}
+
+	return NewResourceWithVersion(kind, group, apiVersion, "")
+}
+
+var ErrNoGroupVersion = errors.New("groupversion.go does not exist")
+
+// GroupOf reads the group declared in the groupversion.go of apiVersion under root. A missing file gives ErrNoGroupVersion.
+func GroupOf(root, apiVersion string) (string, error) {
+	path := Resource{Version: apiVersion}.apiDir() + "/groupversion.go"
+	src, err := os.ReadFile(filepath.Join(root, path))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%s does not exist: pass --group, or create a resource first with make:resource: %w", path, ErrNoGroupVersion)
+	}
+	if err != nil {
+		return "", err
+	}
+	m := groupDeclaration.FindSubmatch(src)
+	if m == nil {
+		return "", fmt.Errorf("%s declares no group, pass --group", path)
+	}
+
+	return string(m[1]), nil
+}
+
+// GenerateSettings writes the API file of the settings kind under root and returns the paths it wrote, relative to root.
+func (r Resource) GenerateSettings(root string) ([]string, error) {
+	files, err := r.renderStubs(settingsFiles)
+	if err != nil {
+		return nil, err
+	}
+	if files, err = r.keepGroupVersion(root, files); err != nil {
+		return nil, err
+	}
+	if err := refuseExisting(root, files); err != nil {
+		return nil, err
+	}
+	written, err := writeAll(root, files)
+	if err != nil {
+		return nil, errors.Join(err, remove(root, written))
+	}
+
+	return written, nil
+}

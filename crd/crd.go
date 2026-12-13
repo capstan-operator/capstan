@@ -1,0 +1,366 @@
+// Package crd builds CustomResourceDefinitions from Go types.
+package crd
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/yaml"
+
+	ruleschema "github.com/capstan-operator/capstan/schema"
+)
+
+const immutableRule = "self == oldSelf"
+
+type shortNamer interface{ ShortNames() []string }
+
+type columner interface{ Columns() []Column }
+
+type scoper interface{ Scope() Scope }
+
+type annotator interface{ CRDAnnotations() map[string]string }
+
+type deprecator interface{ Deprecated() string }
+
+// Scope tells whether the objects of a kind live in a namespace or in the whole cluster.
+type Scope = apiextensionsv1.ResourceScope
+
+const (
+	Namespaced = apiextensionsv1.NamespaceScoped
+	Cluster    = apiextensionsv1.ClusterScoped
+)
+
+// ScopeOf returns the scope that obj declares with a Scope method, Namespaced by default.
+func ScopeOf(obj any) Scope {
+	if s, ok := obj.(scoper); ok {
+		return s.Scope()
+	}
+
+	return Namespaced
+}
+
+type singleton interface{ Singleton() string }
+
+// SingletonOf returns the only name a kind allows, from its Singleton method.
+func SingletonOf(obj any) (string, bool) {
+	if s, ok := obj.(singleton); ok {
+		return s.Singleton(), true
+	}
+
+	return "", false
+}
+
+type ruler interface{ Rules() ruleschema.Rules }
+
+type schemer interface {
+	Schema(*apiextensionsv1.JSONSchemaProps)
+}
+
+// Column is an extra column of kubectl get. An empty Type means string.
+type Column struct {
+	Name     string
+	Type     string
+	JSONPath string
+}
+
+// Option changes how For builds a CRD.
+type Option func(*builder)
+
+// WithDocs puts the doc comments of the Go types into the schema descriptions.
+func WithDocs(docs *Docs) Option {
+	return func(b *builder) { b.docs = docs }
+}
+
+// For builds the CRD of the kind that obj has in the group version.
+func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextensionsv1.CustomResourceDefinition, error) {
+	t := reflect.TypeOf(obj)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("%T is not a struct", obj)
+	}
+
+	b := &builder{visiting: map[reflect.Type]bool{}}
+	for _, apply := range with {
+		apply(b)
+	}
+	root, err := b.schemaOf(t)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", t.Name(), err)
+	}
+	if root.Description == "" {
+		root.Description = b.docs.typeDoc(t)
+	}
+
+	kind := t.Name()
+	plural := Resource(kind)
+	names := apiextensionsv1.CustomResourceDefinitionNames{
+		Kind:     kind,
+		ListKind: kind + "List",
+		Plural:   plural,
+		Singular: strings.ToLower(kind),
+	}
+	sample := reflect.New(t).Interface()
+	if name, ok := SingletonOf(sample); ok {
+		if ScopeOf(sample) != Cluster {
+			return nil, fmt.Errorf("%s has a Singleton name, so it must be cluster-scoped", kind)
+		}
+		root.XValidations = append(root.XValidations, apiextensionsv1.ValidationRule{
+			Rule:    fmt.Sprintf("self.metadata.name == %q", name),
+			Message: "the only allowed name is " + name,
+		})
+	}
+	if s, ok := sample.(shortNamer); ok {
+		names.ShortNames = s.ShortNames()
+	}
+	var annotations map[string]string
+	if a, ok := sample.(annotator); ok {
+		if src := a.CRDAnnotations(); len(src) > 0 {
+			annotations = maps.Clone(src)
+		}
+	}
+
+	version := apiextensionsv1.CustomResourceDefinitionVersion{
+		Name:    gv.Version,
+		Served:  true,
+		Storage: true,
+		Schema:  &apiextensionsv1.CustomResourceValidation{OpenAPIV3Schema: &root},
+	}
+	if d, ok := sample.(deprecator); ok {
+		version.Deprecated = true
+		version.DeprecationWarning = ptr.To(d.Deprecated())
+	}
+	if status, ok := root.Properties["status"]; ok {
+		version.Subresources = &apiextensionsv1.CustomResourceSubresources{
+			Status: &apiextensionsv1.CustomResourceSubresourceStatus{},
+		}
+		version.AdditionalPrinterColumns = printerColumns(sample, hasConditions(status))
+		if hasReplicas(root.Properties["spec"]) && hasReplicas(status) {
+			version.Subresources.Scale = &apiextensionsv1.CustomResourceSubresourceScale{
+				SpecReplicasPath:   ".spec.replicas",
+				StatusReplicasPath: ".status.replicas",
+				LabelSelectorPath:  ptr.To(".status.selector"),
+			}
+		}
+	}
+
+	return &apiextensionsv1.CustomResourceDefinition{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition"},
+		ObjectMeta: metav1.ObjectMeta{Name: plural + "." + gv.Group, Annotations: annotations},
+		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
+			Group:    gv.Group,
+			Names:    names,
+			Scope:    ScopeOf(sample),
+			Versions: []apiextensionsv1.CustomResourceDefinitionVersion{version},
+		},
+	}, nil
+}
+
+// Resource returns the plural resource name of a kind, such as "databases" for Database.
+func Resource(kind string) string {
+	if strings.HasSuffix(kind, "Settings") {
+		return strings.ToLower(kind)
+	}
+	resource, _ := meta.UnsafeGuessKindToResource(schema.GroupVersionKind{Kind: kind})
+
+	return resource.Resource
+}
+
+func hasReplicas(p props) bool {
+	replicas, ok := p.Properties["replicas"]
+
+	return ok && replicas.Type == "integer"
+}
+
+func hasConditions(status props) bool {
+	conditions, ok := status.Properties["conditions"]
+
+	return ok && conditions.XListType != nil && len(conditions.XListMapKeys) == 1 && conditions.XListMapKeys[0] == "type"
+}
+
+func printerColumns(obj any, conditions bool) []apiextensionsv1.CustomResourceColumnDefinition {
+	var columns []apiextensionsv1.CustomResourceColumnDefinition
+	if conditions {
+		columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: "Ready", Type: "string", JSONPath: `.status.conditions[?(@.type=="Ready")].status`})
+	}
+	if c, ok := obj.(columner); ok {
+		for _, column := range c.Columns() {
+			columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: column.Name, Type: cmp.Or(column.Type, "string"), JSONPath: column.JSONPath})
+		}
+	}
+	if conditions {
+		columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"})
+	}
+
+	return columns
+}
+
+func applyTo(target *props, rules ruleschema.Rules) error {
+	var errs []error
+	for _, f := range rules.Fields() {
+		if err := update(target, strings.Split(f.Path, "."), func(parent *props, name string, field *props) error {
+			return constrain(parent, name, field, f)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
+		}
+	}
+	for _, item := range rules.Items() {
+		if err := update(target, strings.Split(item.Path, "."), func(_ *props, _ string, slice *props) error {
+			if slice.Items == nil || slice.Items.Schema == nil {
+				return errors.New("is not a list of objects")
+			}
+
+			return applyTo(slice.Items.Schema, item.Rules)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s[]: %w", item.Path, err))
+		}
+	}
+	for _, c := range rules.CEL() {
+		target.XValidations = append(target.XValidations, apiextensionsv1.ValidationRule{Rule: c.Rule, Message: c.Message})
+	}
+
+	return errors.Join(errs...)
+}
+
+func update(p *props, path []string, edit func(parent *props, name string, child *props) error) error {
+	child, ok := p.Properties[path[0]]
+	if !ok {
+		return fmt.Errorf("no property %q", path[0])
+	}
+
+	var err error
+	if len(path) == 1 {
+		err = edit(p, path[0], &child)
+	} else {
+		err = update(&child, path[1:], edit)
+	}
+	p.Properties[path[0]] = child
+
+	return err
+}
+
+func constrain(parent *props, name string, field *props, f ruleschema.FieldRules) error {
+	c := f.Constraints()
+	switch field.Type {
+	case "array":
+		field.MinItems, field.MaxItems = toInt(c.Min), toInt(c.Max)
+	case "string":
+		field.MinLength, field.MaxLength = toInt(c.Min), toInt(c.Max)
+	default:
+		field.Minimum, field.Maximum = c.Min, c.Max
+	}
+	if c.Pattern != "" {
+		field.Pattern = c.Pattern
+	}
+	for _, v := range c.In {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		field.Enum = append(field.Enum, apiextensionsv1.JSON{Raw: raw})
+	}
+	if c.HasDefault {
+		if field.Type == "object" && hasChildDefault(*field) {
+			return errors.New("has a default and its fields have defaults too: remove the default here and put the defaults on its fields, the framework computes the default of the object")
+		}
+		raw, err := json.Marshal(c.Default)
+		if err != nil {
+			return err
+		}
+		field.Default = &apiextensionsv1.JSON{Raw: raw}
+		if !c.Required {
+			parent.Required = slices.DeleteFunc(parent.Required, func(n string) bool { return n == name })
+		}
+	}
+	if c.Required && !slices.Contains(parent.Required, name) {
+		parent.Required = append(parent.Required, name)
+	}
+	if c.Deprecated != "" {
+		field.Description = strings.TrimSpace("Deprecated: " + c.Deprecated + "\n" + field.Description)
+	}
+	if c.Immutable {
+		field.XValidations = append(field.XValidations, apiextensionsv1.ValidationRule{Rule: immutableRule, Message: f.Path + " is immutable"})
+	}
+
+	return nil
+}
+
+func hasChildDefault(p props) bool {
+	for _, child := range p.Properties {
+		if child.Default != nil {
+			return true
+		}
+	}
+
+	return false
+}
+
+func toInt(n *float64) *int64 {
+	if n == nil {
+		return nil
+	}
+	v := int64(*n)
+
+	return &v
+}
+
+// YAML renders the CRD as a manifest, without the status the API server owns.
+func YAML(def *apiextensionsv1.CustomResourceDefinition) ([]byte, error) {
+	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(def)
+	if err != nil {
+		return nil, err
+	}
+	delete(obj, "status")
+
+	return yaml.Marshal(obj)
+}
+
+// MarshalJSON renders the CRDs as an indented JSON list, without the status the API server owns.
+func MarshalJSON(defs []*apiextensionsv1.CustomResourceDefinition) ([]byte, error) {
+	list := make([]map[string]any, len(defs))
+	for i, def := range defs {
+		obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(def)
+		if err != nil {
+			return nil, err
+		}
+		delete(obj, "status")
+		list[i] = obj
+	}
+
+	data, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+
+	return append(data, '\n'), nil
+}
+
+// UnmarshalJSON reads the list that MarshalJSON wrote.
+func UnmarshalJSON(data []byte) ([]*apiextensionsv1.CustomResourceDefinition, error) {
+	var list []map[string]any
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, err
+	}
+	defs := make([]*apiextensionsv1.CustomResourceDefinition, len(list))
+	for i, obj := range list {
+		defs[i] = &apiextensionsv1.CustomResourceDefinition{}
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj, defs[i]); err != nil {
+			return nil, err
+		}
+	}
+
+	return defs, nil
+}

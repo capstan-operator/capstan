@@ -1,0 +1,154 @@
+package scaffold
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func projectWithADatabase(t *testing.T) string {
+	t.Helper()
+	root := project(t, emptyControllers)
+	if _, err := database(t).Generate(root); err != nil {
+		t.Fatal(err)
+	}
+
+	return root
+}
+
+func read(t *testing.T, root, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
+}
+
+func newVersion(t *testing.T, root, to, kind string) Evolution {
+	t.Helper()
+	evolution, err := NewVersion(root, to, kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return evolution
+}
+
+func TestMakeVersionCopiesTheKindIntoTheNewVersionAndWritesTheConversionFiles(t *testing.T) {
+	root := projectWithADatabase(t)
+	evolution, err := NewVersion(root, "v2", "Database")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	written, err := evolution.Generate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{"api/v2/database.go", "api/v2/groupversion.go", "api/v1/conversion.go", "api/v1/conversion_test.go", "api/v1/database.go"} {
+		if !strings.Contains(strings.Join(written, " "), want) {
+			t.Errorf("Generate() = %v, want it to contain %s", written, want)
+		}
+	}
+	if got := read(t, root, "api/v2/database.go"); !strings.HasPrefix(got, "package v2\n") || !strings.Contains(got, "type Database struct") {
+		t.Errorf("api/v2/database.go lacks the package v2 clause or the Database type:\n%s", got)
+	}
+	if got := read(t, root, "api/v2/groupversion.go"); !strings.Contains(got, `Version: "v2"`) || !strings.Contains(got, `Group: "db.acme.io"`) {
+		t.Errorf("api/v2/groupversion.go lacks the v2 version or the db.acme.io group:\n%s", got)
+	}
+	conversion := read(t, root, "api/v1/conversion.go")
+	for _, want := range []string{`v2 "app/api/v2"`, "func ToV2(in *Database, out *v2.Database) {}", "func FromV2(in *v2.Database, out *Database) {}"} {
+		if !strings.Contains(conversion, want) {
+			t.Errorf("api/v1/conversion.go lacks %q:\n%s", want, conversion)
+		}
+	}
+	if got := read(t, root, "api/v1/conversion_test.go"); !strings.Contains(got, "operatortest.AssertRoundTrip[v2.Database](t, factory.Database())") {
+		t.Errorf("api/v1/conversion_test.go lacks the round trip assertion:\n%s", got)
+	}
+}
+
+func TestMakeVersionAddsConvertsToTheInitOfTheOldVersionAfterRegister(t *testing.T) {
+	root := projectWithADatabase(t)
+	evolution := newVersion(t, root, "v2", "Database")
+
+	if _, err := evolution.Generate(root); err != nil {
+		t.Fatal(err)
+	}
+
+	got := read(t, root, "api/v1/database.go")
+	register, converts := strings.Index(got, "operator.Register(GroupVersion, &Database{})"), strings.Index(got, "operator.Converts(ToV2, FromV2)")
+	if register < 0 || converts < register {
+		t.Errorf("init does not register then convert:\n%s", got)
+	}
+}
+
+func TestMakeVersionLeavesTheControllerAlone(t *testing.T) {
+	root := projectWithADatabase(t)
+	before := read(t, root, "controllers/database/reconcile.go") + read(t, root, "controllers/controllers.go")
+	evolution := newVersion(t, root, "v2", "Database")
+
+	if _, err := evolution.Generate(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if after := read(t, root, "controllers/database/reconcile.go") + read(t, root, "controllers/controllers.go"); after != before {
+		t.Error("the controller changed, want it unchanged")
+	}
+}
+
+func TestMakeVersionRefusesAVersionThatIsNotNewerThanTheNewestOne(t *testing.T) {
+	root := projectWithADatabase(t)
+
+	_, err := NewVersion(root, "v1", "Database")
+
+	if err == nil || !strings.Contains(err.Error(), "must be newer than v1") {
+		t.Errorf("NewVersion(v1) error = %v, want it to contain %q", err, "must be newer than v1")
+	}
+}
+
+func TestMakeVersionRefusesAnUnknownKind(t *testing.T) {
+	root := projectWithADatabase(t)
+
+	_, err := NewVersion(root, "v2", "Cache")
+
+	if err == nil || !strings.Contains(err.Error(), "Cache is not a kind of this operator") {
+		t.Errorf("NewVersion(Cache) error = %v, want it to contain %q", err, "Cache is not a kind of this operator")
+	}
+}
+
+func TestMakeVersionRefusesAnExistingFileAndWritesNothing(t *testing.T) {
+	root := projectWithADatabase(t)
+	write(t, root, "api/v1/conversion.go", "package v1\n")
+	before := snapshot(t, root)
+	evolution := newVersion(t, root, "v2", "Database")
+
+	_, err := evolution.Generate(root)
+
+	if err == nil || !strings.Contains(err.Error(), "api/v1/conversion.go already exists") {
+		t.Errorf("Generate() error = %v, want it to contain %q", err, "api/v1/conversion.go already exists")
+	}
+	if got := len(snapshot(t, root)); got != len(before) {
+		t.Errorf("files after Generate() = %d, want %d", got, len(before))
+	}
+}
+
+func TestMakeVersionChainsAfterTheNewestVersion(t *testing.T) {
+	root := projectWithADatabase(t)
+	first := newVersion(t, root, "v2", "Database")
+	if _, err := first.Generate(root); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := NewVersion(root, "v3", "Database")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.From != "v2" {
+		t.Errorf("NewVersion(v3).From = %q, want %q", second.From, "v2")
+	}
+}

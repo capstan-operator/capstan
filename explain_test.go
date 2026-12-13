@@ -1,0 +1,561 @@
+package operator
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	coordinationv1 "k8s.io/api/coordination/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
+	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/capstan-operator/capstan/console"
+)
+
+type Lantern struct {
+	Resource
+	Spec   struct{} `json:"spec,omitempty"`
+	Status Status   `json:"status,omitempty"`
+}
+
+func (l *Lantern) DeepCopyObject() runtime.Object { return Copy(l) }
+
+func (Lantern) ShortNames() []string { return []string{"ln"} }
+
+type Beacon struct {
+	Resource
+	Spec   struct{} `json:"spec,omitempty"`
+	Status Status   `json:"status,omitempty"`
+}
+
+func (b *Beacon) DeepCopyObject() runtime.Object { return Copy(b) }
+
+func init() {
+	Register(schema.GroupVersion{Group: "light.example.com", Version: "v1"}, &Lantern{}, &Beacon{})
+}
+
+func lanternOptions() Options {
+	return Options{
+		Name: "lights",
+		Controllers: func(c *Router, _ *Config) {
+			c.Reconcile(func(*Request, *Lantern) *Result { return nil })
+			c.Reconcile(func(*Request, *Beacon) *Result { return nil })
+		},
+	}
+}
+
+func TestExplainArgumentsAcceptASlashOrASpace(t *testing.T) {
+	for _, tc := range []struct {
+		args       []string
+		kind, name string
+	}{
+		{[]string{"lantern/porch"}, "lantern", "porch"},
+		{[]string{"lantern", "porch"}, "lantern", "porch"},
+		{[]string{"lantern"}, "lantern", ""},
+		{nil, "", ""},
+		{[]string{"lantern/porch", "-n", "yard"}, "lantern", "porch"},
+		{[]string{"-n", "yard", "lantern/porch"}, "lantern", "porch"},
+	} {
+		got, err := parseExplainArgs(tc.args)
+		if err != nil || got.kind != tc.kind || got.name != tc.name {
+			t.Errorf("%v: kind=%q name=%q err=%v", tc.args, got.kind, got.name, err)
+		}
+	}
+}
+
+func TestExplainArgumentsReadTheNamespaceAndTheOutput(t *testing.T) {
+	got, err := parseExplainArgs([]string{"lantern/porch", "--namespace=yard", "-o", "json"})
+
+	if err != nil || got.namespace != "yard" || !got.namespaceGiven || !got.json {
+		t.Fatalf("got %+v err=%v", got, err)
+	}
+}
+
+func TestExplainArgumentsRejectWhatTheyCannotRead(t *testing.T) {
+	for _, args := range [][]string{{"-o", "yaml"}, {"a", "b", "c"}, {"a/b", "c"}, {"/b"}, {"--nope"}} {
+		_, err := parseExplainArgs(args)
+		if err == nil || !strings.Contains(err.Error(), "usage: "+explainUsage) && !strings.Contains(err.Error(), "unexpected argument") {
+			t.Errorf("%v accepted, err=%v", args, err)
+		}
+	}
+}
+
+func TestAKindAnswersToItsNameItsPluralItsShortNameAndItsQualifiedPlural(t *testing.T) {
+	kinds, err := explainKindsOf(lanternOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, word := range []string{"Lantern", "lanterns", "LN", "lanterns.light.example.com", "Lantern.light.example.com"} {
+		got, err := resolveExplainKind(kinds, word)
+		if err != nil || got.Kind != "Lantern" || !got.Namespaced {
+			t.Errorf("%q: got %+v err=%v", word, got, err)
+		}
+	}
+}
+
+func TestAnUnknownKindNamesTheKindsOfTheOperator(t *testing.T) {
+	kinds, _ := explainKindsOf(lanternOptions())
+
+	_, err := resolveExplainKind(kinds, "lamp")
+
+	if err == nil || !strings.Contains(err.Error(), "Beacon") || !strings.Contains(err.Error(), "Lantern (ln)") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven(t *testing.T) {
+	kinds := []explainKind{{Kind: "Gate", Group: "a.io", Plural: "gates"}, {Kind: "Gate", Group: "b.io", Plural: "gates"}}
+
+	_, err := resolveExplainKind(kinds, "gate")
+	got, resolved := resolveExplainKind(kinds, "gates.b.io")
+
+	if err == nil || !strings.Contains(err.Error(), "gates.a.io, gates.b.io") || resolved != nil || got.Group != "b.io" {
+		t.Fatalf("err=%v got=%+v resolved=%v", err, got, resolved)
+	}
+}
+
+func TestOnlyTheRegisteredSubjectsCanBeExplained(t *testing.T) {
+	kinds, _ := explainKindsOf(lanternOptions())
+
+	var names []string
+	for _, k := range kinds {
+		names = append(names, k.Kind)
+	}
+
+	if strings.Join(names, ",") != "Beacon,Lantern" {
+		t.Fatalf("kinds = %v", names)
+	}
+}
+
+func devSetup(t *testing.T, store *traceStore, elected bool) (explainSetup, *httptest.Server) {
+	t.Helper()
+	h := &healthServer{store: store, elected: func() bool { return elected }, leader: func(context.Context) string { return "lights-b" }, now: time.Now}
+	server := httptest.NewServer(h.handler())
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	u, _ := url.Parse(server.URL)
+	if err := os.MkdirAll(filepath.Join(dir, "bin", "dev"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, devHealthFile), []byte(u.Port()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	return explainSetup{dir: dir, restCfg: func(explainArgs) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}, server
+}
+
+func lanternTrace(ready, reason string) Trace {
+	return Trace{
+		Phase: PhaseReconcile, Started: time.Now().Add(-12 * time.Second), DurationMillis: 84, Generation: 7, ObservedGeneration: 7,
+		Reads: []TraceRead{
+			{Kind: "Secret", Namespace: "default", Name: "porch-tls", Found: true, Declared: "Watches", Via: "Get"},
+			{Kind: "ConfigMap", Namespace: "default", Name: "theme", Declared: "Watches", Via: "Require"},
+		},
+		Applied: []TraceObject{{Kind: "Deployment", Namespace: "default", Name: "porch", Mode: "apply", Status: "InProgress", Message: "1/3 replicas available"}},
+		Pruned:  []TraceObject{{Kind: "Service", Namespace: "default", Name: "porch-old", Mode: "deleted", Reason: "the handler did not list it"}},
+		Ready:   &TraceReady{Status: ready, Reason: reason, Message: "Deployment porch is InProgress", Source: ReadySourceComputed},
+		Next:    &TraceNext{AfterMillis: 30000, Cause: NextRequeueAfter},
+	}
+}
+
+func lanternStore() *traceStore {
+	store := newTraceStore(10)
+	store.add(subjectKey{"light.example.com", "Lantern", "default", "porch"}, lanternTrace("False", "Progressing"))
+	store.add(subjectKey{"light.example.com", "Lantern", "yard", "gate"}, lanternTrace("True", "Ready"))
+
+	return store
+}
+
+func explainOutput(t *testing.T, setup explainSetup, stdin string, args ...string) (string, error) {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	c := console.New(strings.NewReader(stdin), &stdout, &stderr)
+	c.Args = args
+	err := explain{lanternOptions()}.runWith(t.Context(), c, setup)
+
+	return stdout.String(), err
+}
+
+func TestExplainPrintsTheSourceFirstThenTheLayout(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), true)
+
+	out, err := explainOutput(t, setup, "", "lantern/porch", "-n", "default")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out, "\n")
+	if !strings.HasPrefix(lines[0], "source: the local operator of the dev command, on localhost:") {
+		t.Fatalf("first line = %q", lines[0])
+	}
+	for _, want := range []string{
+		"Lantern default/porch", "Ready=False", "Progressing",
+		"generation 7, observed 7", "took 84ms", "next in 30s (RequeueAfter)",
+		"Read", "Secret", "default/porch-tls", "found", "(Watches)",
+		"ConfigMap", "missing", "(Require, Watches: creating it runs this again)",
+		"Applied", "InProgress", "1/3 replicas available",
+		"Pruned", "default/porch-old", "deleted",
+		"Ready\n", "computed by kstatus",
+		"Errors", "none in the last 1 reconciles",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
+func TestExplainJSONNamesTheSourceAndKeepsTheTrace(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), true)
+
+	out, err := explainOutput(t, setup, "", "ln/porch", "-n", "default", "-o", "json")
+
+	if err != nil || !strings.HasPrefix(out, "{") || !strings.Contains(out, `"source": "the local operator of the dev command`) || !strings.Contains(out, `"generation": 7`) {
+		t.Fatalf("err=%v out=\n%s", err, out)
+	}
+}
+
+func TestExplainMenuAsksForTheKindThenTheObjectAndAnswersByNumber(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), true)
+
+	out, err := explainOutput(t, setup, "2\n1\n")
+
+	if err != nil || !strings.Contains(out, "Lantern default/porch") {
+		t.Fatalf("err=%v out=\n%s", err, out)
+	}
+}
+
+func TestExplainMenuListsTheObjectsOfTheKindWithTheirReadyReason(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), true)
+	var stdout, stderr strings.Builder
+	c := console.New(strings.NewReader("1\n"), &stdout, &stderr)
+	c.Args = []string{"lantern"}
+
+	err := explain{lanternOptions()}.runWith(t.Context(), c, setup)
+
+	if err != nil || !strings.Contains(stderr.String(), "default/porch") || !strings.Contains(stderr.String(), "Ready=False Progressing") || !strings.Contains(stderr.String(), "yard/gate") {
+		t.Fatalf("err=%v stderr=\n%s", err, stderr.String())
+	}
+}
+
+func TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks(t *testing.T) {
+	devNull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devNull.Close()
+	for _, args := range [][]string{nil, {"lantern"}} {
+		c := console.New(devNull, &strings.Builder{}, &strings.Builder{})
+		c.Args = args
+
+		err := explain{lanternOptions()}.runWith(t.Context(), c, explainSetup{dir: t.TempDir()})
+
+		if err == nil || !strings.Contains(err.Error(), "usage: "+explainUsage) {
+			t.Errorf("%v: err = %v", args, err)
+		}
+	}
+}
+
+func TestExplainReadsTheDefaultNamespaceFromTheKubeconfig(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "kubeconfig")
+	config := "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: c\n  cluster: {server: 'https://127.0.0.1:1'}\ncontexts:\n- name: c\n  context: {cluster: c, user: u, namespace: yard}\nusers:\n- name: u\n  user: {}\n"
+	if err := os.WriteFile(file, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got := defaultNamespace(explainArgs{kubeconfig: file})
+	none := defaultNamespace(explainArgs{kubeconfig: filepath.Join(t.TempDir(), "missing")})
+
+	if got != "yard" || none != "default" {
+		t.Fatalf("got %q and %q", got, none)
+	}
+}
+
+func TestExplainUsesTheKubeconfigOfTheDevCommandForTheDefaultNamespace(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), true)
+	config := "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: c\n  cluster: {server: 'https://127.0.0.1:1'}\ncontexts:\n- name: c\n  context: {cluster: c, user: u, namespace: yard}\nusers:\n- name: u\n  user: {}\n"
+	if err := os.WriteFile(filepath.Join(setup.dir, "bin", "dev", "kubeconfig"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := explainOutput(t, setup, "", "lantern/gate")
+
+	if err != nil || !strings.Contains(out, "Lantern yard/gate") {
+		t.Fatalf("err=%v out=\n%s", err, out)
+	}
+}
+
+func TestExplainFallsBackToTheClusterWhenNoDevOperatorRuns(t *testing.T) {
+	asked := false
+	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) {
+		asked = true
+
+		return nil, os.ErrInvalid
+	}}
+
+	_, err := explainOutput(t, setup, "", "lantern/porch")
+
+	if !asked || err == nil || !strings.Contains(err.Error(), "no local operator from the dev command") {
+		t.Fatalf("asked=%v err=%v", asked, err)
+	}
+}
+
+func TestExplainSaysAStaleDevFileIsIgnoredAndTriesTheCluster(t *testing.T) {
+	setup, server := devSetup(t, lanternStore(), true)
+	server.Close()
+	asked := false
+	setup.restCfg = func(explainArgs) (*rest.Config, error) { asked = true; return nil, os.ErrInvalid }
+	var stdout, stderr strings.Builder
+	c := console.New(strings.NewReader(""), &stdout, &stderr)
+	c.Args = []string{"lantern/porch"}
+
+	err := explain{lanternOptions()}.runWith(t.Context(), c, setup)
+
+	if !asked || err == nil || !strings.Contains(stderr.String(), "nothing answers on localhost:") {
+		t.Fatalf("asked=%v err=%v stderr=%q", asked, err, stderr.String())
+	}
+}
+
+func TestANonLeaderAnswersThatItIsNotTheLeaderAndNamesTheLeader(t *testing.T) {
+	setup, _ := devSetup(t, lanternStore(), false)
+
+	_, err := explainOutput(t, setup, "", "lantern/porch", "-n", "default")
+
+	if err == nil || !strings.Contains(err.Error(), "not the leader, the leader is lights-b") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestANonLeaderWithAnUnknownLeaderSaysSo(t *testing.T) {
+	h := &healthServer{store: newTraceStore(1), elected: func() bool { return false }, leader: func(context.Context) string { return "" }, now: time.Now}
+	rec := httptest.NewRecorder()
+
+	h.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, subjectsPath, nil))
+
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"error":"not the leader"`) || strings.Contains(rec.Body.String(), `"leader"`) {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+func TestTheExplainEndpointsAreReadOnly(t *testing.T) {
+	h := &healthServer{store: newTraceStore(1), elected: func() bool { return true }, now: time.Now}
+
+	for _, method := range []string{http.MethodPost, http.MethodDelete, http.MethodPut} {
+		rec := httptest.NewRecorder()
+		h.handler().ServeHTTP(rec, httptest.NewRequest(method, explainPath+"?kind=Lantern&name=a", nil))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s answered %d", method, rec.Code)
+		}
+	}
+}
+
+func TestTheHealthServerStillServesTheProbes(t *testing.T) {
+	h := &healthServer{store: newTraceStore(1), elected: func() bool { return false }, now: time.Now}
+
+	for _, path := range []string{"/healthz", "/readyz", "/healthz/healthz"} {
+		rec := httptest.NewRecorder()
+		h.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s answered %d", path, rec.Code)
+		}
+	}
+}
+
+func TestAnExplainRequestNeedsAKindAndAName(t *testing.T) {
+	h := &healthServer{store: newTraceStore(1), elected: func() bool { return true }, now: time.Now}
+	rec := httptest.NewRecorder()
+
+	h.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, explainPath+"?kind=Lantern", nil))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d", rec.Code)
+	}
+}
+
+func TestTheLeaderIsNamedByTheHolderOfTheLease(t *testing.T) {
+	holder := "lights-6f7c9_0a4b6c1e-5d7a"
+	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "lights", Namespace: "ops"}, Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
+	reader := ctrlfake.NewClientBuilder().WithScheme(Scheme()).WithObjects(lease).Build()
+
+	named := leaderOf(reader, "ops", "lights")(t.Context())
+	missing := leaderOf(reader, "ops", "other")(t.Context())
+
+	if named != "lights-6f7c9" || missing != "" {
+		t.Fatalf("named=%q missing=%q", named, missing)
+	}
+}
+
+func readyPod(name string) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ops", Labels: map[string]string{"app.kubernetes.io/name": "lights"}},
+		Status:     corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}},
+	}
+}
+
+func TestTheLeaderPodIsTheHolderOfTheLease(t *testing.T) {
+	holder := "lights-b_1234"
+	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "lights", Namespace: "ops"}, Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
+	kube := fake.NewClientset(lease, readyPod("lights-a"), readyPod("lights-b"))
+
+	pod, err := leaderPod(t.Context(), kube, clusterTarget{namespace: "ops", lease: "lights", app: "lights"})
+
+	if err != nil || pod != "lights-b" {
+		t.Fatalf("pod=%q err=%v", pod, err)
+	}
+}
+
+func TestWithoutALeaseTheFirstReadyPodByNameIsAsked(t *testing.T) {
+	notReady := readyPod("lights-0")
+	notReady.Status.Conditions[0].Status = corev1.ConditionFalse
+	kube := fake.NewClientset(notReady, readyPod("lights-c"), readyPod("lights-b"))
+
+	pod, err := leaderPod(t.Context(), kube, clusterTarget{namespace: "ops", lease: "lights", app: "lights"})
+
+	if err != nil || pod != "lights-b" {
+		t.Fatalf("pod=%q err=%v", pod, err)
+	}
+}
+
+func TestTheGivenPodWinsOverTheLease(t *testing.T) {
+	pod, err := leaderPod(t.Context(), fake.NewClientset(), clusterTarget{namespace: "ops", lease: "lights", app: "lights", pod: "lights-z"})
+
+	if err != nil || pod != "lights-z" {
+		t.Fatalf("pod=%q err=%v", pod, err)
+	}
+}
+
+func TestNoLeaseAndNoReadyPodAsksForThePodFlag(t *testing.T) {
+	_, err := leaderPod(t.Context(), fake.NewClientset(), clusterTarget{namespace: "ops", lease: "lights", app: "lights"})
+
+	if err == nil || !strings.Contains(err.Error(), "pass --pod") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAnAnswerFromANonLeaderMovesTheForwardToTheNamedLeader(t *testing.T) {
+	leader := &healthServer{store: lanternStore(), elected: func() bool { return true }, now: time.Now}
+	leaderServer := httptest.NewServer(leader.handler())
+	defer leaderServer.Close()
+	follower := &healthServer{store: newTraceStore(1), elected: func() bool { return false }, leader: func(context.Context) string { return "lights-b" }, now: time.Now}
+	followerServer := httptest.NewServer(follower.handler())
+	defer followerServer.Close()
+	ports := map[string]string{"lights-a": followerServer.URL, "lights-b": leaderServer.URL}
+	var asked []string
+	source := &clusterSource{target: clusterTarget{namespace: "ops"}}
+	source.forward = func(_ context.Context, pod string) (*forwardedPort, error) {
+		asked = append(asked, pod)
+		u, _ := url.Parse(ports[pod])
+		port, _ := strconv.Atoi(u.Port())
+
+		return &forwardedPort{port: port, stop: func() {}}, nil
+	}
+	if err := source.connect(t.Context(), "lights-a"); err != nil {
+		t.Fatal(err)
+	}
+	kinds, _ := explainKindsOf(lanternOptions())
+
+	got, err := source.Explain(t.Context(), kinds[1], "default", "porch")
+
+	if err != nil || got.Subject.Name != "porch" || strings.Join(asked, ",") != "lights-a,lights-b" || !strings.Contains(source.Describe(), "ops/lights-b") {
+		t.Fatalf("err=%v got=%+v asked=%v describe=%s", err, got.Subject, asked, source.Describe())
+	}
+}
+
+func freeLoopbackPort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func nonLoopbackIP(t *testing.T) string {
+	t.Helper()
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil && !ipnet.IP.IsLoopback() {
+			return ipnet.IP.String()
+		}
+	}
+	t.Skip("no interface besides the loopback")
+
+	return ""
+}
+
+func TestTheDebugListenerAnswersOnTheLoopbackOnly(t *testing.T) {
+	port := freeLoopbackPort(t)
+	h := &healthServer{addr: loopbackAddr(port), part: servesDebug, store: lanternStore(), elected: func() bool { return true }, now: time.Now}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- h.Start(ctx) }()
+	defer func() { cancel(); <-done }()
+	want := "127.0.0.1:" + strconv.Itoa(port)
+	var conn net.Conn
+	var err error
+	for range 100 {
+		if conn, err = net.DialTimeout("tcp", want, time.Second); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("the loopback does not answer: %v", err)
+	}
+	conn.Close()
+
+	other, err := net.DialTimeout("tcp", net.JoinHostPort(nonLoopbackIP(t), strconv.Itoa(port)), time.Second)
+
+	if err == nil {
+		other.Close()
+		t.Fatal("the debug listener answers on a non-loopback address")
+	}
+}
+
+func TestTheDebugPortServesNoProbeAndTheHealthPortServesNoTrace(t *testing.T) {
+	debug := &healthServer{part: servesDebug, store: lanternStore(), elected: func() bool { return true }, now: time.Now}
+	health := &healthServer{part: servesProbes, store: newTraceStore(1), elected: func() bool { return true }, now: time.Now}
+
+	for _, tc := range []struct {
+		server *healthServer
+		path   string
+		want   int
+	}{
+		{debug, "/healthz", http.StatusNotFound},
+		{debug, explainPath + "?kind=Lantern&namespace=default&name=porch", http.StatusOK},
+		{health, explainPath + "?kind=Lantern&namespace=default&name=porch", http.StatusNotFound},
+		{health, subjectsPath, http.StatusNotFound},
+		{health, "/healthz", http.StatusOK},
+	} {
+		rec := httptest.NewRecorder()
+		tc.server.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != tc.want {
+			t.Errorf("%d for %s, want %d", rec.Code, tc.path, tc.want)
+		}
+	}
+}
+
+func TestTheDebugPortIsFixedInAClusterAndOffInALocalRun(t *testing.T) {
+	cluster := servedPorts(t.Context()).debug
+	local := servedPorts(Local(t.Context())).debug
+	given, ok, err := parseRunPorts(ports{}, []string{"--debug-port=9200"})
+
+	if cluster != 8082 || local != 0 || err != nil || !ok || given.debug != 9200 {
+		t.Fatalf("cluster=%d local=%d given=%+v ok=%v err=%v", cluster, local, given, ok, err)
+	}
+}

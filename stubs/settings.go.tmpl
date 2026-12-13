@@ -1,0 +1,32 @@
+package [[.Version]]
+
+import (
+	"k8s.io/apimachinery/pkg/runtime"
+
+	"github.com/capstan-operator/capstan"
+	"github.com/capstan-operator/capstan/schema"
+)
+
+// [[.Kind]] holds settings that an admin changes while the operator runs.
+type [[.Kind]] struct {
+	operator.Resource
+
+	Spec [[.Kind]]Spec `json:"spec"`
+}
+
+func ([[.Receiver]] *[[.Kind]]) DeepCopyObject() runtime.Object { return operator.Copy([[.Receiver]]) }
+
+func ([[.Receiver]] *[[.Kind]]) Scope() operator.Scope { return operator.ClusterScoped }
+
+func ([[.Receiver]] *[[.Kind]]) Singleton() string { return "cluster" }
+
+// [[.Kind]]Spec is the desired state of [[.Article]] [[.Kind]].
+type [[.Kind]]Spec struct{}
+
+func (s *[[.Kind]]Spec) Rules() schema.Rules {
+	return schema.For(s)
+}
+
+func init() {
+	operator.Register(GroupVersion, &[[.Kind]]{})
+}

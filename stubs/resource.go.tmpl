@@ -1,0 +1,41 @@
+package [[.Version]]
+
+import (
+	"k8s.io/apimachinery/pkg/runtime"
+
+	"github.com/capstan-operator/capstan"
+	"github.com/capstan-operator/capstan/schema"
+)
+
+// [[.Kind]] is [[.Article]] [[.Words]] managed by the operator.
+type [[.Kind]] struct {
+	operator.Resource
+
+	Spec   [[.Kind]]Spec   `json:"spec"`
+	Status [[.Kind]]Status `json:"status"`
+}
+
+func ([[.Receiver]] *[[.Kind]]) DeepCopyObject() runtime.Object { return operator.Copy([[.Receiver]]) }
+
+// [[.Kind]]Spec is the desired state of [[.Article]] [[.Kind]].
+type [[.Kind]]Spec struct {
+	// Replicas is the number of [[.Words]] pods.
+	Replicas int32 `json:"replicas"`
+}
+
+// [[.Kind]]Status is the observed state of [[.Article]] [[.Kind]].
+type [[.Kind]]Status struct {
+	operator.Status
+}
+
+func (s *[[.Kind]]Spec) Rules() schema.Rules {
+	return schema.For(s,
+		schema.Field(&s.Replicas, schema.Min(0), schema.Default(1)),
+	)
+}
+
+[[if .Short]]func ([[.Receiver]] *[[.Kind]]) ShortNames() []string { return []string{"[[.Short]]"} }
+
+[[end]]func init() {
+	operator.Register(GroupVersion, &[[.Kind]]{})
+}

@@ -1,0 +1,23 @@
+repository: https://github.com/laravel/go-framework
+version: v0.3.0
+commit: dd3169b0f6b76af4b5de96b4a7ca2f7c3ba928a8
+date: 2026-12-08T13:37:16-06:00
+paths:
+  console
+  date
+  event
+  eventtest
+  process
+  processtest
+  httpclient
+  httpclienttest
+  tracing
+  log
+  internal/terminal
+  internal/scope
+  internal/fake
+  internal/cause
+  internal/telemetry
+  internal/values
+  internal/symbol
+  internal/hooks

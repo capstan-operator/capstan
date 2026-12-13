@@ -1,0 +1,104 @@
+package operator
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/schedule"
+)
+
+// Options describes an operator. The same value boots the binary and the tests.
+type Options struct {
+	Name        string
+	Group       string
+	Services    func(env *Env, app *App) any
+	Configure   func(cfg *Config)
+	Controllers func(c *Router, cfg *Config)
+	Commands    []Command
+	Schedule    func(ctx context.Context, s *schedule.Schedule)
+}
+
+// Command is a console command.
+type Command interface {
+	Name() string
+	Description() string
+	Run(ctx context.Context, c *console.Console) error
+}
+
+// Run executes the command named in os.Args and exits with its status.
+func Run(opts Options) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := Execute(ctx, opts, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+// Execute runs one command with the given streams and returns its exit status.
+func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	c := console.New(stdin, stdout, stderr)
+	ctx, err := Boot(ctx, opts)
+	if err != nil {
+		c.Errorf("cannot start: %v", err)
+		return 1
+	}
+
+	commands := commandsOf(opts)
+	if len(args) == 0 {
+		listCommands(c, commands)
+		return 0
+	}
+
+	cmd, ok := find(commands, args[0])
+	if !ok {
+		c.Errorf("unknown command %q", args[0])
+		return 1
+	}
+	c.Args = args[1:]
+
+	return exitCode(c, cmd.Run(ctx, c))
+}
+
+func exitCode(c *console.Console, err error) int {
+	if err == nil {
+		return 0
+	}
+	if exit, ok := errors.AsType[*console.ExitError](err); ok {
+		if exit.Err != nil {
+			c.Error(exit.Err.Error())
+		}
+		return exit.Code
+	}
+	c.Error(err.Error())
+
+	return 1
+}
+
+func listCommands(c *console.Console, commands []Command) {
+	rows := make([][]string, len(commands))
+	for i, cmd := range commands {
+		rows[i] = []string{cmd.Name(), cmd.Description()}
+	}
+	c.Table([]string{"Command", "Description"}, rows)
+}
+
+func find(commands []Command, name string) (Command, bool) {
+	for _, cmd := range commands {
+		if cmd.Name() == name {
+			return cmd, true
+		}
+	}
+
+	return nil, false
+}
+
+func commandsOf(opts Options) []Command {
+	return append(
+		[]Command{about{opts}, build{opts}, explain{opts}, install{opts}, makeResource{}, makeSettings{}, makeVersion{}, migrateStorage{opts}, run{opts}, scheduleList{opts}},
+		opts.Commands...,
+	)
+}

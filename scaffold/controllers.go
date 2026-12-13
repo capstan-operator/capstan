@@ -1,0 +1,148 @@
+package scaffold
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/token"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const (
+	appsPath        = "k8s.io/api/apps/v1"
+	frameworkImport = "github.com/capstan-operator/capstan"
+	frameworkPkg    = "operator"
+)
+
+type importSpec struct{ name, path string }
+
+type edit struct {
+	from, to int
+	text     string
+}
+
+// AddController adds the controller of r to the Controllers function of a controllers.go source.
+func AddController(src []byte, r Resource) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, controllersFile, src, parser.ParseComments)
+	if err != nil {
+		return nil, fmt.Errorf("cannot parse %s: %w", controllersFile, err)
+	}
+
+	fn, err := controllersFunc(file)
+	if err != nil {
+		return nil, err
+	}
+
+	pkgPath := r.Module + "/controllers/" + r.Lower()
+	imports := existingImports(file)
+	if slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == pkgPath }) {
+		return nil, fmt.Errorf("%s already imports %s", controllersFile, pkgPath)
+	}
+	for _, want := range []importSpec{{"", frameworkImport}, {"appsv1", appsPath}, {"", pkgPath}} {
+		if !slices.Contains(imports, want) && !slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == want.path }) {
+			imports = append(imports, want)
+		}
+	}
+
+	line := fmt.Sprintf("c.Reconcile(%s.Reconcile).Owns[appsv1.StatefulSet]()", r.Lower())
+	edits := []edit{bodyEdit(fset, src, fn, line), importEdit(fset, file, imports, r.Module)}
+	sort.Slice(edits, func(i, j int) bool { return edits[i].from > edits[j].from })
+
+	out := bytes.Clone(src)
+	for _, e := range edits {
+		out = append(out[:e.from], append([]byte(e.text), out[e.to:]...)...)
+	}
+
+	return format.Source(out)
+}
+
+func controllersFunc(file *ast.File) (*ast.FuncDecl, error) {
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "Controllers" && fn.Body != nil {
+			return fn, nil
+		}
+	}
+
+	return nil, errors.New(controllersFile + " has no Controllers function: declare func Controllers(c *operator.Router, cfg *operator.Config)")
+}
+
+func existingImports(file *ast.File) []importSpec {
+	var out []importSpec
+	for _, imp := range file.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		spec := importSpec{path: path}
+		if imp.Name != nil {
+			spec.name = imp.Name.Name
+		}
+		out = append(out, spec)
+	}
+
+	return out
+}
+
+func bodyEdit(fset *token.FileSet, src []byte, fn *ast.FuncDecl, line string) edit {
+	at := fset.Position(fn.Body.Rbrace).Offset
+	if bytes.HasSuffix(src[:at], []byte("\n")) {
+		return edit{from: at, to: at, text: "\t" + line + "\n"}
+	}
+
+	return edit{from: at, to: at, text: "\n\t" + line + "\n"}
+}
+
+func importEdit(fset *token.FileSet, file *ast.File, imports []importSpec, module string) edit {
+	block := renderImports(imports, module)
+	for _, decl := range file.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.IMPORT {
+			return edit{from: fset.Position(gen.Pos()).Offset, to: fset.Position(gen.End()).Offset, text: block}
+		}
+	}
+	at := fset.Position(file.Name.End()).Offset
+
+	return edit{from: at, to: at, text: "\n\n" + block}
+}
+
+func renderImports(imports []importSpec, module string) string {
+	groups := [4][]importSpec{}
+	for _, imp := range imports {
+		g := importGroup(imp.path, module)
+		groups[g] = append(groups[g], imp)
+	}
+
+	var parts []string
+	for _, g := range groups {
+		sort.Slice(g, func(i, j int) bool { return g[i].path < g[j].path })
+		var lines []string
+		for _, imp := range g {
+			if imp.name != "" {
+				lines = append(lines, fmt.Sprintf("\t%s %q", imp.name, imp.path))
+			} else {
+				lines = append(lines, fmt.Sprintf("\t%q", imp.path))
+			}
+		}
+		if len(lines) > 0 {
+			parts = append(parts, strings.Join(lines, "\n"))
+		}
+	}
+
+	return "import (\n" + strings.Join(parts, "\n\n") + "\n)"
+}
+
+func importGroup(path, module string) int {
+	switch first, _, _ := strings.Cut(path, "/"); {
+	case path == module || strings.HasPrefix(path, module+"/"):
+		return 3
+	case path == frameworkImport || strings.HasPrefix(path, frameworkImport+"/"):
+		return 2
+	case strings.Contains(first, "."):
+		return 1
+	}
+
+	return 0
+}

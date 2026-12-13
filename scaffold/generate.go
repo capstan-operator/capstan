@@ -1,0 +1,186 @@
+// Package scaffold renders the make:resource, make:settings and make:version files and registers the controller.
+package scaffold
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"go/format"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"text/template"
+
+	"github.com/capstan-operator/capstan/stubs"
+)
+
+const controllersFile = "controllers/controllers.go"
+
+type stub struct {
+	template string
+	path     func(Resource) string
+}
+
+type file struct {
+	path    string
+	content []byte
+}
+
+var stubFiles = []stub{
+	{"groupversion.go.tmpl", func(r Resource) string { return r.apiDir() + "/groupversion.go" }},
+	{"resource.go.tmpl", func(r Resource) string { return r.apiDir() + "/" + r.Lower() + ".go" }},
+	{"reconcile.go.tmpl", func(r Resource) string { return "controllers/" + r.Lower() + "/reconcile.go" }},
+	{"reconcile_test.go.tmpl", func(r Resource) string { return "controllers/" + r.Lower() + "/reconcile_test.go" }},
+	{"factory.go.tmpl", func(r Resource) string { return "tests/factory/" + r.Lower() + ".go" }},
+	{"feature_test.go.tmpl", func(r Resource) string { return "tests/feature/" + r.Lower() + "_test.go" }},
+}
+
+func (r Resource) apiDir() string {
+	return "api/" + cmp.Or(r.Version, defaultVersion)
+}
+
+// Generate writes the resource files under root and registers the controller.
+// It returns the paths it wrote, relative to root.
+func (r Resource) Generate(root string) ([]string, error) {
+	files, err := r.render()
+	if err != nil {
+		return nil, err
+	}
+	if files, err = r.keepGroupVersion(root, files); err != nil {
+		return nil, err
+	}
+	if err := refuseExisting(root, files); err != nil {
+		return nil, err
+	}
+	controllers, err := r.register(root)
+	if err != nil {
+		return nil, err
+	}
+
+	written, err := writeAll(root, files)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(root, controllersFile), controllers, 0o644)
+	}
+	if err != nil {
+		return nil, errors.Join(err, remove(root, written))
+	}
+
+	return append(written, controllersFile), nil
+}
+
+var groupDeclaration = regexp.MustCompile(`Group:\s*"([^"]*)"`)
+
+func (r Resource) keepGroupVersion(root string, files []file) ([]file, error) {
+	path := r.apiDir() + "/groupversion.go"
+	src, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		return files, nil
+	}
+
+	m := groupDeclaration.FindSubmatch(src)
+	if m == nil {
+		return nil, fmt.Errorf("%s declares no group, cannot tell whether it matches %s", path, r.Group)
+	}
+	if string(m[1]) != r.Group {
+		return nil, fmt.Errorf("%s declares group %s, but this resource uses group %s", path, m[1], r.Group)
+	}
+
+	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil
+}
+
+func (r Resource) register(root string) ([]byte, error) {
+	src, err := os.ReadFile(filepath.Join(root, controllersFile))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", controllersFile, err)
+	}
+
+	return AddController(src, r)
+}
+
+func (r Resource) render() ([]file, error) { return r.renderStubs(stubFiles) }
+
+func (r Resource) renderStubs(list []stub) ([]file, error) {
+	out := make([]file, 0, len(list))
+	for _, s := range list {
+		src, err := stubs.FS.ReadFile(s.template)
+		if err != nil {
+			return nil, err
+		}
+		tmpl, err := template.New(s.template).Delims("[[", "]]").Option("missingkey=error").Parse(string(src))
+		if err != nil {
+			return nil, err
+		}
+
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, r.data()); err != nil {
+			return nil, err
+		}
+		formatted, err := format.Source(buf.Bytes())
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", s.template, err)
+		}
+		out = append(out, file{path: s.path(r), content: formatted})
+	}
+
+	return out, nil
+}
+
+type data struct {
+	Resource
+	Lower    string
+	Words    string
+	Article  string
+	Receiver string
+}
+
+func (r Resource) data() data {
+	r.Version = cmp.Or(r.Version, defaultVersion)
+
+	return data{Resource: r, Lower: r.Lower(), Words: r.Words(), Article: r.Article(), Receiver: r.Lower()[:1]}
+}
+
+func refuseExisting(root string, files []file) error {
+	for _, f := range files {
+		p := f.path
+		if _, err := os.Lstat(filepath.Join(root, p)); err == nil {
+			return fmt.Errorf("%s already exists, nothing was written", p)
+		}
+	}
+
+	return nil
+}
+
+func writeAll(root string, files []file) ([]string, error) {
+	var written []string
+	for _, f := range files {
+		full := filepath.Join(root, f.path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return written, err
+		}
+		out, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return written, err
+		}
+		written = append(written, f.path)
+		_, err = out.Write(f.content)
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return written, err
+		}
+	}
+
+	return written, nil
+}
+
+func remove(root string, paths []string) error {
+	var errs []error
+	for _, p := range paths {
+		errs = append(errs, os.Remove(filepath.Join(root, p)))
+	}
+
+	return errors.Join(errs...)
+}

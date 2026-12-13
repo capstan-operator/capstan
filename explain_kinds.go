@@ -1,0 +1,99 @@
+package operator
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
+
+	"github.com/capstan-operator/capstan/crd"
+)
+
+type explainKind struct {
+	Kind       string
+	Group      string
+	Plural     string
+	Short      []string
+	Namespaced bool
+}
+
+func (k explainKind) qualified() string {
+	if k.Group == "" {
+		return k.Plural
+	}
+
+	return k.Plural + "." + k.Group
+}
+
+func (k explainKind) words() []string {
+	words := []string{strings.ToLower(k.Kind), strings.ToLower(k.Plural), strings.ToLower(k.qualified())}
+	for _, s := range k.Short {
+		words = append(words, strings.ToLower(s))
+	}
+	if k.Group != "" {
+		words = append(words, strings.ToLower(k.Kind+"."+k.Group))
+	}
+
+	return words
+}
+
+type shortNamer interface{ ShortNames() []string }
+
+func explainKindsOf(opts Options) ([]explainKind, error) {
+	var kinds []explainKind
+	for _, b := range bindingsOf(opts) {
+		subject := b.newSubject()
+		gvk, err := apiutil.GVKForObject(subject, Scheme())
+		if err != nil {
+			return nil, fmt.Errorf("%T is not registered, call operator.Register: %w", subject, err)
+		}
+		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: crd.ScopeOf(subject) != crd.Cluster}
+		if s, ok := any(subject).(shortNamer); ok {
+			kind.Short = s.ShortNames()
+		}
+		if !slices.ContainsFunc(kinds, func(k explainKind) bool { return k.Kind == kind.Kind && k.Group == kind.Group }) {
+			kinds = append(kinds, kind)
+		}
+	}
+	slices.SortFunc(kinds, func(a, b explainKind) int { return compareStrings(a.qualified(), b.qualified()) })
+
+	return kinds, nil
+}
+
+func resolveExplainKind(kinds []explainKind, word string) (explainKind, error) {
+	word = strings.ToLower(word)
+	var found []explainKind
+	for _, k := range kinds {
+		if slices.Contains(k.words(), word) {
+			found = append(found, k)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return explainKind{}, fmt.Errorf("unknown kind %q, the operator reconciles %s", word, describeExplainKinds(kinds))
+	}
+	names := make([]string, len(found))
+	for i, k := range found {
+		names[i] = k.qualified()
+	}
+
+	return explainKind{}, fmt.Errorf("kind %q is ambiguous, use one of %s", word, strings.Join(names, ", "))
+}
+
+func describeExplainKinds(kinds []explainKind) string {
+	if len(kinds) == 0 {
+		return "no kind"
+	}
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = k.Kind
+		if len(k.Short) > 0 {
+			names[i] += " (" + strings.Join(k.Short, ", ") + ")"
+		}
+	}
+
+	return strings.Join(names, ", ")
+}

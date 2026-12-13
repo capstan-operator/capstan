@@ -1,0 +1,442 @@
+package operator
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+const (
+	memberUnreachable = "MemberUnreachable"
+	memberUnknown     = "MemberUnknown"
+	memberApplyFailed = "MemberApplyFailed"
+)
+
+type memberVerdict struct {
+	member  string
+	count   int
+	verdict verdict
+}
+
+type memberState struct {
+	verdicts []memberVerdict
+	problems int
+	errs     []error
+	trace    *traceRun
+}
+
+func (s *memberState) has(member string) bool {
+	return slices.ContainsFunc(s.verdicts, func(v memberVerdict) bool { return v.member == member })
+}
+
+func (s *memberState) add(member string, count int, v verdict) {
+	s.verdicts = append(s.verdicts, memberVerdict{member, count, v})
+	s.trace.member(member, count, v)
+}
+
+func (s *memberState) fail(member, reason string, err error) {
+	s.problems++
+	s.add(member, 0, verdict{metav1.ConditionFalse, reason, err.Error()})
+}
+
+func severity(reason string) int {
+	switch reason {
+	case "Failed":
+		return 0
+	case memberUnreachable, memberUnknown, memberApplyFailed:
+		return 1
+	case "Provisioning":
+		return 2
+	}
+
+	return 3
+}
+
+func (s *memberState) combine(local verdict, localCount int) verdict {
+	if s == nil {
+		return local
+	}
+	all := []verdict{local}
+	count := localCount
+	for _, mv := range s.verdicts {
+		count += mv.count
+		v := mv.verdict
+		v.message = fmt.Sprintf("member %s: %s", mv.member, v.message)
+		all = append(all, v)
+	}
+	notReady := slices.DeleteFunc(all, func(v verdict) bool { return v.status == metav1.ConditionTrue })
+	if len(notReady) == 0 {
+		return verdict{metav1.ConditionTrue, "Ready", fmt.Sprintf("%d applied objects are current", count)}
+	}
+	slices.SortStableFunc(notReady, func(a, b verdict) int { return severity(a.reason) - severity(b.reason) })
+	messages := make([]string, len(notReady))
+	for i, v := range notReady {
+		messages[i] = v.message
+	}
+
+	return verdict{metav1.ConditionFalse, notReady[0].reason, strings.Join(messages, "; ")}
+}
+
+func (r *reconciler) memberRequests(ctx context.Context, changed client.Object) []reconcile.Request {
+	if changed.GetName() != "" {
+		return []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(changed)}}
+	}
+	list, err := newList(r.client.Scheme(), r.binding.newSubject())
+	if err != nil {
+		return nil
+	}
+	if err := r.client.List(ctx, list); err != nil {
+		return nil
+	}
+	items, err := meta.ExtractList(list)
+	if err != nil {
+		return nil
+	}
+	requests := make([]reconcile.Request, 0, len(items))
+	for _, item := range items {
+		if o, ok := item.(client.Object); ok {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(o)})
+		}
+	}
+
+	return requests
+}
+
+func (r *reconciler) memberHandler() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(r.memberRequests)
+}
+
+func (r *reconciler) checkMembers(result *Result) error {
+	if len(result.toMembers) == 0 {
+		return nil
+	}
+	if !r.binding.members {
+		return errors.New("Result.To needs Members() on the controller")
+	}
+	for _, to := range result.toMembers {
+		for _, obj := range to.objs {
+			if !r.binding.declaresInMembers(obj) {
+				return fmt.Errorf("member %s: %T is not declared on the controller, add OwnsInMembers", to.member, obj)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *reconciler) recordedMembers(subject client.Object) []string {
+	var names []string
+	for name := range strings.SplitSeq(subject.GetAnnotations()[r.members.keys.members], ",") {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+func (r *reconciler) reconcileMembers(ctx context.Context, subject, before client.Object, result *Result, tr *traceRun) (*memberState, error) {
+	if !r.binding.members || (!result.applies && len(result.toMembers) == 0) {
+		return nil, nil
+	}
+	holds := controllerutil.ContainsFinalizer(subject, r.memberFinalizer)
+	recorded := r.recordedMembers(subject)
+	state := &memberState{trace: tr}
+	type reached struct {
+		member *member
+		err    error
+	}
+	reach := map[string]reached{}
+	resolve := func(name string) (*member, error) {
+		if got, ok := reach[name]; ok {
+			return got.member, got.err
+		}
+		m, err := r.members.resolve(ctx, name)
+		reach[name] = reached{m, err}
+
+		return m, err
+	}
+
+	var targeted []string
+	for _, to := range result.toMembers {
+		if _, err := resolve(to.member); err == nil && len(to.objs) > 0 {
+			targeted = append(targeted, to.member)
+		}
+	}
+	if len(targeted) > 0 {
+		if err := r.setMemberState(ctx, subject, before, true, slices.Concat(recorded, targeted)); err != nil {
+			return nil, err
+		}
+	}
+
+	failed := map[string]bool{}
+	keep := map[string]map[string]bool{}
+	for _, to := range result.toMembers {
+		m, err := resolve(to.member)
+		if err != nil {
+			state.fail(to.member, memberReasonOf(err), err)
+			failed[to.member] = true
+
+			continue
+		}
+		applied, err := r.applyIn(ctx, subject, m, to.objs, tr)
+		if err != nil {
+			state.fail(to.member, memberApplyFailed, err)
+			state.errs = append(state.errs, err)
+			failed[to.member] = true
+
+			continue
+		}
+		v, details, err := computeReadyDetail(applied)
+		if err != nil {
+			return nil, err
+		}
+		tr.statuses(to.member, details)
+		state.add(to.member, len(applied), v)
+		keep[to.member] = map[string]bool{}
+		for _, obj := range applied {
+			key, err := identity(Scheme(), obj)
+			if err != nil {
+				return nil, err
+			}
+			keep[to.member][key] = true
+		}
+	}
+
+	if !result.prunesMembers() || !holds {
+		return state, nil
+	}
+	swept := map[string]bool{}
+	for _, name := range r.members.names() {
+		if failed[name] {
+			continue
+		}
+		m, err := resolve(name)
+		if err != nil {
+			continue
+		}
+		if err := r.sweep(ctx, subject, m, keep[name], tr); err != nil {
+			state.fail(name, memberApplyFailed, err)
+			state.errs = append(state.errs, err)
+
+			continue
+		}
+		swept[name] = true
+	}
+	remaining := slices.Clone(targeted)
+	for _, name := range recorded {
+		if swept[name] {
+			continue
+		}
+		remaining = append(remaining, name)
+		if _, err := resolve(name); err != nil && !state.has(name) {
+			state.fail(name, memberReasonOf(err), err)
+		}
+	}
+	if len(remaining) == 0 && state.problems == 0 {
+		return state, r.setMemberState(ctx, subject, before, false, nil)
+	}
+
+	return state, r.setMemberState(ctx, subject, before, true, remaining)
+}
+
+func (r *reconciler) setMemberState(ctx context.Context, subject, before client.Object, finalizer bool, names []string) error {
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
+	value := strings.Join(names, ",")
+	key := r.members.keys.members
+	_, hasNote := subject.GetAnnotations()[key]
+	if controllerutil.ContainsFinalizer(subject, r.memberFinalizer) == finalizer && subject.GetAnnotations()[key] == value && hasNote == (value != "") {
+		return nil
+	}
+	patched := subject.DeepCopyObject().(client.Object)
+	base := patched.DeepCopyObject().(client.Object)
+	apply := func(obj client.Object) {
+		if finalizer {
+			controllerutil.AddFinalizer(obj, r.memberFinalizer)
+		} else {
+			controllerutil.RemoveFinalizer(obj, r.memberFinalizer)
+		}
+		notes := maps.Clone(obj.GetAnnotations())
+		if notes == nil {
+			notes = map[string]string{}
+		}
+		if value == "" {
+			delete(notes, key)
+		} else {
+			notes[key] = value
+		}
+		obj.SetAnnotations(notes)
+	}
+	apply(patched)
+	if err := r.client.Patch(ctx, patched, client.MergeFrom(base)); err != nil {
+		return fmt.Errorf("set finalizer %s: %w", r.memberFinalizer, err)
+	}
+	apply(subject)
+	apply(before)
+
+	return nil
+}
+
+func (r *reconciler) applyIn(ctx context.Context, subject client.Object, m *member, objs []client.Object, tr *traceRun) ([]client.Object, error) {
+	scheme := Scheme()
+	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
+	subjectNamespaced := subject.GetNamespace() != ""
+	applied := make([]client.Object, 0, len(objs))
+	for _, original := range objs {
+		obj := original.DeepCopyObject().(client.Object)
+		gvk, err := apiutil.GVKForObject(obj, scheme)
+		if err != nil {
+			return nil, err
+		}
+		if obj.GetName() == "" {
+			obj.SetName(subject.GetName())
+		}
+		if obj.GetNamespace() == "" {
+			namespaced, err := cl.IsObjectNamespaced(obj)
+			if err != nil {
+				return nil, fmt.Errorf("member %s: scope of %T: %w", m.name, obj, err)
+			}
+			switch {
+			case !namespaced:
+			case !subjectNamespaced:
+				return nil, fmt.Errorf("member %s: %T %s needs a namespace: the subject %s is cluster-scoped", m.name, obj, obj.GetName(), subject.GetName())
+			default:
+				obj.SetNamespace(subject.GetNamespace())
+			}
+		}
+		if len(obj.GetLabels()) == 0 {
+			obj.SetLabels(Labels(subject))
+		}
+		r.members.keys.identify(r.gvk, subject, m.name, obj)
+
+		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
+		err = reader.Get(ctx, client.ObjectKeyFromObject(obj), existing)
+		switch {
+		case err == nil && existing.GetLabels()[r.members.keys.uid] != string(subject.GetUID()):
+			return nil, fmt.Errorf("member %s: %s %s/%s: %w", m.name, gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
+		case err != nil && !apierrors.IsNotFound(err):
+			return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
+		}
+
+		obj.GetObjectKind().SetGroupVersionKind(gvk)
+		obj.SetManagedFields(nil)
+		if err := cl.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+			tr.applyFailed(obj, m.name, err)
+
+			return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
+		}
+		obj.GetObjectKind().SetGroupVersionKind(gvk)
+		tr.apply(obj, m.name, "apply")
+		applied = append(applied, obj)
+	}
+
+	return applied, nil
+}
+
+func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member, keep map[string]bool, tr *traceRun) error {
+	scheme := Scheme()
+	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
+	for _, kind := range r.binding.memberKinds {
+		list, err := newList(scheme, kind.new())
+		if err != nil {
+			return err
+		}
+		if err := reader.List(ctx, list, r.members.keys.selector(subject, m.name)); err != nil {
+			return fmt.Errorf("member %s: list %s: %w", m.name, kind.typ.Name(), err)
+		}
+		items, err := meta.ExtractList(list)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			obj, ok := item.(client.Object)
+			if !ok {
+				continue
+			}
+			key, err := identity(scheme, obj)
+			if err != nil {
+				return err
+			}
+			if keep[key] {
+				continue
+			}
+			if err := cl.Delete(ctx, obj); client.IgnoreNotFound(err) != nil {
+				return fmt.Errorf("member %s: prune %s: %w", m.name, key, err)
+			}
+			tr.pruned(obj, m.name, "the handler did not list it")
+		}
+	}
+
+	return nil
+}
+
+func (b *Binding) declaresInMembers(obj client.Object) bool {
+	typ := reflect.TypeOf(obj).Elem()
+
+	return slices.ContainsFunc(b.memberKinds, func(k ownedKind) bool { return k.typ == typ })
+}
+
+func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, obj client.Object, tr *traceRun) (reconcile.Result, error) {
+	if err := r.members.waitSynced(ctx); err != nil {
+		return reconcile.Result{}, err
+	}
+	var stuck []string
+	reason := memberUnknown
+	for _, m := range r.members.all() {
+		if err := m.reachable(ctx); err != nil {
+			stuck = append(stuck, fmt.Sprintf("member %s: %v", m.name, err))
+			reason = memberUnreachable
+
+			continue
+		}
+		if err := r.sweep(ctx, obj, m, nil, tr); err != nil {
+			return reconcile.Result{}, err
+		}
+	}
+	for _, name := range r.recordedMembers(obj) {
+		if _, ok := r.members.get(name); !ok {
+			stuck = append(stuck, fmt.Sprintf("member %s: %v", name, errMemberUnknown))
+		}
+	}
+	if len(stuck) > 0 {
+		before := obj.DeepCopyObject().(client.Object)
+		red := redactorOf(withRedactor(ctx))
+		state := verdict{metav1.ConditionFalse, reason, strings.Join(stuck, "; ")}
+		tr.ready(state, state, false)
+		if err := r.writeStatus(ctx, red, before, obj, state); err != nil {
+			return reconcile.Result{}, err
+		}
+
+		return reconcile.Result{RequeueAfter: r.limiter().When(req)}, nil
+	}
+	before := obj.DeepCopyObject().(client.Object)
+	if err := r.setMemberState(ctx, obj, before, false, nil); err != nil {
+		return reconcile.Result{}, err
+	}
+	r.limiter().Forget(req)
+	r.tracker.drop(req.NamespacedName)
+
+	return reconcile.Result{}, nil
+}
+
+func (r *Result) memberObjects() []client.Object {
+	var out []client.Object
+	for _, m := range r.toMembers {
+		out = append(out, m.objs...)
+	}
+
+	return out
+}

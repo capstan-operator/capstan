@@ -1,0 +1,124 @@
+package operator
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/crd"
+)
+
+const migratePageSize = 500
+
+type migrateStorage struct{ opts Options }
+
+func (migrateStorage) Name() string { return "migrate" }
+
+func (migrateStorage) Description() string {
+	return "Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status"
+}
+
+func (m migrateStorage) Run(ctx context.Context, c *console.Console) error {
+	api := ClientFrom(ctx)
+	if api == nil {
+		cfg, err := ctrl.GetConfig()
+		if err != nil {
+			return err
+		}
+		if api, err = client.New(cfg, client.Options{Scheme: Scheme()}); err != nil {
+			return err
+		}
+	}
+	defs, err := CustomResourceDefinitions(crd.ConversionService{})
+	if err != nil {
+		return err
+	}
+
+	for _, def := range defs {
+		if len(def.Spec.Versions) < 2 {
+			continue
+		}
+		done, err := migrateKind(ctx, api, def)
+		if err != nil {
+			return fmt.Errorf("%s: %w", def.Name, err)
+		}
+		switch {
+		case done == noMigration:
+			c.Infof("%s is already stored in %s only", def.Name, crd.StoredVersion(def))
+		default:
+			c.Successf("%s: rewrote %d objects in %s, stored versions now [%s]", def.Name, done, crd.StoredVersion(def), crd.StoredVersion(def))
+		}
+	}
+
+	return nil
+}
+
+const noMigration = -1
+
+func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.CustomResourceDefinition) (int, error) {
+	stored := crd.StoredVersion(def)
+	live := &unstructured.Unstructured{}
+	live.SetGroupVersionKind(schema.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"})
+	if err := api.Get(ctx, client.ObjectKey{Name: def.Name}, live); err != nil {
+		return 0, fmt.Errorf("read the CRD from the cluster, install it first: %w", err)
+	}
+	versions, _, err := unstructured.NestedStringSlice(live.Object, "status", "storedVersions")
+	if err != nil {
+		return 0, err
+	}
+	if slices.Equal(versions, []string{stored}) {
+		return noMigration, nil
+	}
+
+	count, err := rewriteAll(ctx, api, schema.GroupVersionKind{Group: def.Spec.Group, Version: stored, Kind: def.Spec.Names.Kind})
+	if err != nil {
+		return 0, err
+	}
+	err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		if err := api.Get(ctx, client.ObjectKey{Name: def.Name}, live); err != nil {
+			return err
+		}
+		if err := unstructured.SetNestedStringSlice(live.Object, []string{stored}, "status", "storedVersions"); err != nil {
+			return err
+		}
+
+		return api.Status().Update(ctx, live)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("update the stored versions: %w", err)
+	}
+
+	return count, nil
+}
+
+func rewriteAll(ctx context.Context, api client.Client, gvk schema.GroupVersionKind) (int, error) {
+	count := 0
+	var next string
+	for {
+		list := &unstructured.UnstructuredList{}
+		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
+		if err := api.List(ctx, list, client.Limit(migratePageSize), client.Continue(next)); err != nil {
+			return count, err
+		}
+		for i := range list.Items {
+			err := api.Patch(ctx, &list.Items[i], client.RawPatch(types.MergePatchType, []byte("{}")))
+			if err != nil && !apierrors.IsNotFound(err) {
+				return count, fmt.Errorf("rewrite %s %s/%s: %w", gvk.Kind, list.Items[i].GetNamespace(), list.Items[i].GetName(), err)
+			}
+			count++
+		}
+		if next = list.GetContinue(); next == "" {
+			return count, nil
+		}
+	}
+}

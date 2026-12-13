@@ -1,0 +1,24 @@
+package [[.Lower]]_test
+
+import (
+	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+
+	"github.com/capstan-operator/capstan/operatortest"
+
+	[[.Version]] "[[.Module]]/api/[[.Version]]"
+	"[[.Module]]/controllers/[[.Lower]]"
+	"[[.Module]]/tests/factory"
+)
+
+func TestItAppliesAStatefulSetWithTheRequestedReplicas(t *testing.T) {
+	db := factory.[[.Kind]](func(d *[[.Version]].[[.Kind]]) { d.Spec.Replicas = 3 })
+
+	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, db)
+
+	sts := outcome.Applied[appsv1.StatefulSet]("orders")
+	if *sts.Spec.Replicas != 3 {
+		t.Errorf("sts.Spec.Replicas = %d, want 3", *sts.Spec.Replicas)
+	}
+}

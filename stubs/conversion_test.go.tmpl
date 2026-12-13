@@ -1,0 +1,14 @@
+package [[.From]]_test
+
+import (
+	"testing"
+
+	"github.com/capstan-operator/capstan/operatortest"
+
+	[[.To]] "[[.Module]]/api/[[.To]]"
+	"[[.Module]]/tests/factory"
+)
+
+func Test[[.Kind]]SurvivesARoundTripThrough[[.ToUpper]](t *testing.T) {
+	operatortest.AssertRoundTrip[[ "[" ]][[.To]].[[.Kind]]](t, factory.[[.Kind]]())
+}

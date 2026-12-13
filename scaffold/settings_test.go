@@ -1,0 +1,90 @@
+package scaffold
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestSettingsWritesAClusterScopedKindThatAllowsOneNameAndRegistersIt(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1/groupversion.go", groupVersion)
+	settings, err := NewSettings(root, "PostgresSettings", "", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	written, err := settings.GenerateSettings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"api/v1/postgressettings.go"}; !slices.Equal(written, want) {
+		t.Errorf("GenerateSettings() = %v, want %v", written, want)
+	}
+	got := read(t, root, "api/v1/postgressettings.go")
+	for _, want := range []string{
+		"func (p *PostgresSettings) Scope() operator.Scope { return operator.ClusterScoped }",
+		`func (p *PostgresSettings) Singleton() string { return "cluster" }`,
+		"operator.Register(GroupVersion, &PostgresSettings{})",
+		"return operator.Copy(p)",
+		"type PostgresSettingsSpec struct{}",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("postgressettings.go lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestSettingsWritesTheGroupVersionWhenGivenAGroupAndNoneExists(t *testing.T) {
+	root := project(t, emptyControllers)
+	settings, err := NewSettings(root, "CacheSettings", "db.acme.io", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	written, err := settings.GenerateSettings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(written, "api/v1/groupversion.go") {
+		t.Errorf("GenerateSettings() = %v, want it to contain %q", written, "api/v1/groupversion.go")
+	}
+}
+
+func TestSettingsWithoutAGroupAndWithoutAGroupVersionAsksForTheGroup(t *testing.T) {
+	_, err := NewSettings(t.TempDir(), "CacheSettings", "", "v1")
+
+	if err == nil || !strings.Contains(err.Error(), "--group") {
+		t.Errorf("NewSettings() error = %v, want it to contain %q", err, "--group")
+	}
+}
+
+func TestSettingsKindMustEndInSettingsAndNameWhatItConfigures(t *testing.T) {
+	for _, kind := range []string{"Postgres", "Settings", "PostgresConfig"} {
+		if _, err := NewSettings(t.TempDir(), kind, "db.acme.io", "v1"); err == nil || !strings.Contains(err.Error(), "must end in Settings") {
+			t.Errorf("NewSettings(%q) error = %v, want it to contain %q", kind, err, "must end in Settings")
+		}
+	}
+}
+
+func TestSettingsRefusesAnExistingFileAndWritesNothing(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1/groupversion.go", groupVersion)
+	write(t, root, "api/v1/cachesettings.go", "package v1\n")
+	before := snapshot(t, root)
+	settings, err := NewSettings(root, "CacheSettings", "", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = settings.GenerateSettings(root)
+
+	if err == nil || !strings.Contains(err.Error(), "api/v1/cachesettings.go already exists") {
+		t.Errorf("GenerateSettings() error = %v, want it to contain %q", err, "api/v1/cachesettings.go already exists")
+	}
+	if got := len(snapshot(t, root)); got != len(before) {
+		t.Errorf("files after GenerateSettings() = %d, want %d", got, len(before))
+	}
+}

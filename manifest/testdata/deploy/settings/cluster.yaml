@@ -1,0 +1,5 @@
+apiVersion: cache.acme.io/v1
+kind: CacheSettings
+metadata:
+  name: cluster
+spec: {}

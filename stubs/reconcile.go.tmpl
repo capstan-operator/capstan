@@ -1,0 +1,38 @@
+// Package [[.Lower]] reconciles [[.Words]] resources.
+package [[.Lower]]
+
+import (
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/capstan-operator/capstan"
+
+	[[.Version]] "[[.Module]]/api/[[.Version]]"
+)
+
+// Reconcile applies the StatefulSet for [[.Article]] [[.Kind]].
+func Reconcile(r *operator.Request, db *[[.Version]].[[.Kind]]) *operator.Result {
+	return operator.Apply(statefulSet(db))
+}
+
+func statefulSet(db *[[.Version]].[[.Kind]]) *appsv1.StatefulSet {
+	labels := operator.Labels(db)
+
+	return &appsv1.StatefulSet{
+		Spec: appsv1.StatefulSetSpec{
+			Replicas:    new(db.Spec.Replicas),
+			ServiceName: db.Name,
+			Selector:    &metav1.LabelSelector{MatchLabels: labels},
+			Template: corev1.PodTemplateSpec{
+				Labels: labels,
+				Spec: corev1.PodSpec{
+					Containers: []corev1.Container{{
+						Name:  "[[.Lower]]",
+						Image: "registry.k8s.io/pause:3.10",
+					}},
+				},
+			},
+		},
+	}
+}
