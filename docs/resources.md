@@ -23,7 +23,7 @@
 
 A resource is the API your users write. They run `kubectl apply` with a `Bucket` file, and your operator makes the bucket. Kubernetes needs a CustomResourceDefinition (CRD) to accept that file.
 
-You do not write the CRD. You describe the resource as a Go struct. When you run `operator build`, the framework reads the struct and writes the CRD for you. The field names come from the `json` tags, and the descriptions come from the doc comments.
+You do not write the CRD. You describe the resource as a Go struct. When you run `capstan build`, the framework reads the struct and writes the CRD for you. The field names come from the `json` tags, and the descriptions come from the doc comments.
 
 ```go
 // api/v1/bucket.go
@@ -54,7 +54,7 @@ func (b *Bucket) DeepCopyObject() runtime.Object { return operator.Copy(b) }
 Run `make:resource` to write the files of a new resource. The command asks for the group, unless `api/v1/groupversion.go` already names it. Pass `--group` to skip the question.
 
 ```shell
-operator make:resource Bucket --group=storage.acme.io --short=bkt
+capstan make:resource Bucket --group=storage.acme.io --short=bkt
 ```
 
 The command writes the API types, a controller, a factory and two tests. It adds one line to `controllers/controllers.go`. It never edits another file, and it refuses to overwrite a file that exists. To learn about the controller, read [Controllers](controllers.md).
@@ -131,7 +131,7 @@ Put `omitempty` on every field that a user may leave out. Use `omitzero` for a s
 
 The doc comment of a type or a field becomes its description in the CRD. `kubectl explain bucket.spec.region` shows it to your users.
 
-`operator build` reads the comments from the source of your module. Write them as full sentences, as `Replicas is the number of regions that hold a copy.`
+`capstan build` reads the comments from the source of your module. Write them as full sentences, as `Replicas is the number of regions that hold a copy.`
 
 <a name="nested-types"></a>
 ### Nested types

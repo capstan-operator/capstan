@@ -12,7 +12,7 @@
 > [!WARNING]
 > The framework is in beta. A release before 1.0 may change an API or a default.
 
-Your AI coding agent does the upgrade. Every release ships its own documentation inside the `operator` module, with an upgrade log for each release. Every new operator holds an `upgrading-go-operator` [Agent Skill](development.md#project-instructions-and-skills) that bumps the module, fixes your code and checks your tests.
+Your AI coding agent does the upgrade. Every release ships its own documentation inside the `github.com/capstan-operator/capstan` module, with an upgrade log for each release. Every new operator holds an `upgrading-go-operator` [Agent Skill](development.md#project-instructions-and-skills) that bumps the module, fixes your code and checks your tests.
 
 <a name="how-upgrades-work"></a>
 ## How upgrades work
@@ -37,13 +37,13 @@ Upgrade the operator framework to the latest version.
 
 You may also name a release. Following the skill, your agent will:
 
-1. Record the version of the `operator` module you use.
+1. Record the version of the `github.com/capstan-operator/capstan` module you use.
 2. Bump the module and run `go mod tidy`. When `go.mod` or `go.work` points at a local checkout of the framework, the agent updates that checkout and does not overwrite the path.
 3. Read `docs/upgrade.md` in the installed module, when it exists.
 4. Run `go build ./...`, fix each error, and update the skill examples that changed.
 5. Review changed defaults against `bootstrap/app.go`, `.env.example` and your Deployment: environment keys, ports, replicas and leader election.
-6. Run `operator build --out=deploy` and read `git diff deploy`.
-7. Run `gofmt`, `go vet ./...`, `go test -count=1 ./...`, `operator build --out=deploy --check` and `go run . about`.
+6. Run `capstan build --out=deploy` and read `git diff deploy`.
+7. Run `gofmt`, `go vet ./...`, `go test -count=1 ./...`, `capstan build --out=deploy --check` and `go run . about`.
 
 The agent ends with a summary. It names the versions, the files it changed and the results of the checks. Read the summary and the diff before you merge.
 
@@ -53,7 +53,7 @@ The agent ends with a summary. It names the versions, the files it changed and t
 An operator created before the skill existed does not hold it. Copy the folder `operator/.agents/skills/upgrading-go-operator` from the framework repository into the same path of your project. Add this line under the skills list in `AGENTS.md`:
 
 ```text
-- `upgrading-go-operator`: Upgrading the `operator` module and applying its upgrade notes.
+- `upgrading-go-operator`: Upgrading the `github.com/capstan-operator/capstan` module and applying its upgrade notes.
 ```
 
 Commit the skill. Later upgrades then need only the short prompt above.
@@ -64,7 +64,7 @@ Commit the skill. Later upgrades then need only the short prompt above.
 A release may add a field to a CRD or a rule to the RBAC. The new image needs them, so apply the CRDs before you roll out the image:
 
 ```shell
-operator build --out=deploy
+capstan build --out=deploy
 kubectl apply --server-side -f deploy/crds
 ```
 

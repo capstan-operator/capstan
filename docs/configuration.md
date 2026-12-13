@@ -52,7 +52,7 @@ func Options() operator.Options {
 The framework reads variables from the process environment. It does not read a `.env` file. Set a variable in your shell when you work locally, and in the `env` of the Deployment in a cluster.
 
 ```shell
-LOG_LEVEL=debug CACHE_REGISTRY=registry.acme.io operator dev
+LOG_LEVEL=debug CACHE_REGISTRY=registry.acme.io capstan dev
 ```
 
 <a name="variables-the-framework-reads"></a>
@@ -138,21 +138,21 @@ The `run` command serves three ports. Each has a flag, and `0` turns it off:
 | Webhook | `--webhook-port` | 9443 | The admission and conversion webhooks, when the operator has any |
 
 ```shell
-operator run --metrics-port=9090 --health-port=0
+capstan run --metrics-port=9090 --health-port=0
 ```
 
 The command checks that each port is free before it starts. A port in use gives an error that names the flag to change.
 
-`operator about` prints the ports and the probe paths. Your Deployment must match them. See [Deployment](deployment.md).
+`capstan about` prints the ports and the probe paths. Your Deployment must match them. See [Deployment](deployment.md).
 
 <a name="running-locally"></a>
 ## Running locally
 
-`operator dev` starts a kind cluster, installs the CRDs and runs the operator against it. It passes `--local` to `run`.
+`capstan dev` starts a kind cluster, installs the CRDs and runs the operator against it. It passes `--local` to `run`.
 
 With `--local`, leader election is off, and the ports of the table above are off unless you pass them. In a cluster, leader election is on, and the lock uses `Options.Name`.
 
-See [Development](development.md) for the rest of `operator dev`.
+See [Development](development.md) for the rest of `capstan dev`.
 
 <a name="choosing-where-a-setting-lives"></a>
 ## Choosing where a setting lives

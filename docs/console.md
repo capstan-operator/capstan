@@ -16,12 +16,12 @@
 
 Some jobs do not belong in a reconcile. You may want to back up a database on demand, check a connection before a deploy, or prune old backups every night. Console commands do these jobs from the binary of your operator, with the same [services](services.md) and settings as the controllers.
 
-Run a command with the `operator` command in your project. It builds your operator, then runs the command you name. With no name, it lists every command:
+Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, it lists every command:
 
 ```shell
-operator
-operator about
-operator build --out=deploy
+capstan
+capstan about
+capstan build --out=deploy
 ```
 
 The CLI forwards the name and the arguments to your own binary, so the binary takes the same ones. The image of the starter runs `run` as its entry point.
@@ -78,7 +78,7 @@ func (BackupRun) Run(ctx context.Context, c *console.Console) error {
 Then run it:
 
 ```shell
-operator backup:run --database=accounts --keep=3
+capstan backup:run --database=accounts --keep=3
 ```
 
 ```text
@@ -126,7 +126,7 @@ var All = []operator.Command{
 }
 ```
 
-The built-in commands need no entry. Two commands belong to the `operator` CLI and not to your binary: `operator new` and `operator dev`. To run a command of your project that has one of these names, write `operator -- <command>`.
+The built-in commands need no entry. Two commands belong to the `capstan` CLI and not to your binary: `capstan new` and `capstan dev`. To run a command of your project that has one of these names, write `capstan -- <command>`.
 
 <a name="writing-output"></a>
 ## Writing output
@@ -197,10 +197,10 @@ func pruneBackups(ctx context.Context) error {
 
 The expression is in UTC. The framework runs due tasks at each minute, and only on the leader replica, so two replicas never run the same task. `WithoutOverlapping` skips a run while the last one is still going. Task names must be unique, and a bad expression stops the operator at start. See [services in commands and tasks](services.md#in-commands-and-scheduled-tasks).
 
-Besides `Cron`, a task has helpers such as `EveryFiveMinutes`, `Hourly`, `DailyAt` and `Weekdays`. `Between`, `When` and `Skip` limit when it runs. `operator schedule:list` shows each task with its next run:
+Besides `Cron`, a task has helpers such as `EveryFiveMinutes`, `Hourly`, `DailyAt` and `Weekdays`. `Between`, `When` and `Skip` limit when it runs. `capstan schedule:list` shows each task with its next run:
 
 ```shell
-operator schedule:list
+capstan schedule:list
 ```
 
 <a name="available-commands"></a>

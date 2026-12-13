@@ -18,7 +18,7 @@ An object stays `Ready=False`. The condition says `Progressing`, and nothing els
 The operator already knows the answer. During each reconcile it records what it read, what it applied, what it pruned and how it computed `Ready`. The `explain` command prints that record for one object.
 
 ```shell
-operator explain website/docs
+capstan explain website/docs
 ```
 
 <a name="explaining-an-object"></a>
@@ -27,8 +27,8 @@ operator explain website/docs
 `explain` takes a kind and a name. The kind may be the kind (`Website`), its plural (`websites`), a short name from `ShortNames()` (`ws`) or the plural with its group (`websites.sites.acme.io`). Case does not matter. Only the kinds that a controller reconciles are known.
 
 ```shell
-operator explain website/docs
-operator explain ws docs -n staging
+capstan explain website/docs
+capstan explain ws docs -n staging
 ```
 
 `-n` or `--namespace` sets the namespace. Without it, the command uses the namespace of the current context in your kubeconfig, or `default`. A cluster-scoped kind has no namespace.
@@ -41,8 +41,8 @@ operator explain ws docs -n staging
 Leave out the name, or the kind, and the command asks for it. Both menus search as you type. Each object shows its `Ready` status and reason, so you see which ones are stuck.
 
 ```shell
-operator explain website
-operator explain
+capstan explain website
+capstan explain
 ```
 
 Without a terminal, a missing argument is an error that prints the usage line. The command never waits for an answer that cannot come.
@@ -57,7 +57,7 @@ Run `explain` from the folder of the operator project. It is a command of your o
 <a name="in-a-local-run"></a>
 ### In a local run
 
-`operator dev` picks a free debug port, passes it to the operator and writes it to `bin/dev/health`. `explain` reads that file and asks `localhost`. Pass `--debug-port` to `operator dev` to choose the port, or `--debug-port=0` to turn the endpoint off. Then `explain` has no local operator to ask.
+`capstan dev` picks a free debug port, passes it to the operator and writes it to `bin/dev/health`. `explain` reads that file and asks `localhost`. Pass `--debug-port` to `capstan dev` to choose the port, or `--debug-port=0` to turn the endpoint off. Then `explain` has no local operator to ask.
 
 <a name="in-a-cluster"></a>
 ### In a cluster

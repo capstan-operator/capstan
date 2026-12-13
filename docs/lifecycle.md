@@ -78,7 +78,7 @@ The `run` command, the entry point of the image, starts the controllers. It does
 4. It adds the `/healthz` and `/readyz` probes.
 5. It takes the leader lease, then starts the reconcile loops.
 
-Leader election is on in a cluster. The lock uses `Options.Name`, so the framework refuses to start without it. In `operator dev` and in tests, the framework runs with `operator.Local`, and election is off.
+Leader election is on in a cluster. The lock uses `Options.Name`, so the framework refuses to start without it. In `capstan dev` and in tests, the framework runs with `operator.Local`, and election is off.
 
 <a name="handling-a-request"></a>
 ## Handling a request

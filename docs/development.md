@@ -16,24 +16,24 @@
 <a name="introduction"></a>
 ## Introduction
 
-Daily work on an operator uses three tools. `operator dev` runs the operator against a local cluster. The Go toolchain builds and tests it. An AI coding agent may write and check code beside you.
+Daily work on an operator uses three tools. `capstan dev` runs the operator against a local cluster. The Go toolchain builds and tests it. An AI coding agent may write and check code beside you.
 
 This guide covers the local loop, and the instructions and skills that every new operator holds for an agent.
 
 <a name="running-your-operator-locally"></a>
 ## Running your operator locally
 
-An operator needs a cluster to talk to. `operator dev` installs your CRDs in a cluster you give it and keeps your code running against it:
+An operator needs a cluster to talk to. `capstan dev` installs your CRDs in a cluster you give it and keeps your code running against it:
 
 ```shell
-operator dev
+capstan dev
 ```
 
 The command never makes or deletes a cluster. Use any cluster you can reach. The starter holds a `kind.yaml` for a local [kind](https://kind.sigs.k8s.io) cluster, which needs Docker:
 
 ```shell
 kind create cluster --config kind.yaml --kubeconfig bin/kubeconfig
-KUBECONFIG=bin/kubeconfig operator dev
+KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
 <a name="the-cluster"></a>
@@ -66,7 +66,7 @@ Apply CRDs to work (https://api.example.com)? [y/N]
 A server is local when its host is `localhost`, `127.0.0.1`, `::1`, `host.docker.internal` or ends in `.orb.local`, or when the context name starts with `kind-`. Without a terminal, the command stops with exit code 1 and names `--yes`. Pass `--yes` to skip the question:
 
 ```shell
-operator dev --context work --yes
+capstan dev --context work --yes
 ```
 
 <a name="what-happens-when-you-save-a-file"></a>
@@ -79,7 +79,7 @@ The operator runs `run --local`. With `--local`, leader election is off, so a lo
 The framework reads its settings from the process environment. It does not load a `.env` file. Set a variable in your shell before you start the command:
 
 ```shell
-LOG_LEVEL=debug operator dev
+LOG_LEVEL=debug capstan dev
 ```
 
 See [Configuration](configuration.md#environment-configuration).
@@ -97,17 +97,17 @@ Three flags set the ports of the local operator:
 | `--debug-port` | A free port, `0` for off | `/debug/explain` on `127.0.0.1` |
 
 ```shell
-operator dev --metrics-port=9090 --health-port=8081
+capstan dev --metrics-port=9090 --health-port=8081
 ```
 
-`operator dev` writes the debug port to `bin/dev/health`, so `operator explain` finds the local operator.
+`capstan dev` writes the debug port to `bin/dev/health`, so `capstan explain` finds the local operator.
 
 The operator checks that each port is free before it starts. A port in use gives an error that names the flag to change.
 
 <a name="webhooks-in-a-local-run"></a>
 ### Webhooks in a local run
 
-On a kind cluster, `operator dev` runs your webhooks, your `Validate` and `Mutate` handlers and the conversion of your API versions. The operator stays on your machine. The API server of the cluster calls it there.
+On a kind cluster, `capstan dev` runs your webhooks, your `Validate` and `Mutate` handlers and the conversion of your API versions. The operator stays on your machine. The API server of the cluster calls it there.
 
 The command does this at start:
 
@@ -129,10 +129,10 @@ The command runs webhooks only on a kind cluster. On another cluster, the operat
 <a name="asking-why-an-object-is-not-ready"></a>
 ### Asking why an object is not ready
 
-While `operator dev` runs, ask the local operator why an object is in its state:
+While `capstan dev` runs, ask the local operator why an object is in its state:
 
 ```shell
-operator explain website/docs
+capstan explain website/docs
 ```
 
 The command prints what the last reconcile read, applied and pruned, and how it computed `Ready`. See [Debugging](debugging.md).
@@ -151,7 +151,7 @@ Before you open a pull request, run the tests and the Go checks:
 go test ./...
 gofmt -w .
 go vet ./...
-operator build --out=deploy --check
+capstan build --out=deploy --check
 ```
 
 `go test ./...` starts a real API server for the feature tests, so it needs no cluster. See [Testing](testing.md). To run one test, pass a package and a filter, such as `go test ./tests/feature -run TestWebsite`. Go caches passing runs. Pass `-count=1` to run them again after a change in the environment:
@@ -160,7 +160,7 @@ operator build --out=deploy --check
 go test -count=1 ./...
 ```
 
-`operator build --out=deploy --check` writes nothing. It fails when `deploy/` no longer matches your code. See [Deployment](deployment.md#building-the-manifests).
+`capstan build --out=deploy --check` writes nothing. It fails when `deploy/` no longer matches your code. See [Deployment](deployment.md#building-the-manifests).
 
 <a name="developing-with-ai-agents"></a>
 ## Developing with AI agents
@@ -188,7 +188,7 @@ Update `AGENTS.md` and the skills as your operator grows. Add your domain words,
 <a name="version-matched-framework-documentation"></a>
 ### Version-matched framework documentation
 
-The framework changes fast. An agent that relies on memory or a web search may guess a signature that no longer exists. The `operator` module holds the guides for the exact version you use, in its `docs/` folder.
+The framework changes fast. An agent that relies on memory or a web search may guess a signature that no longer exists. The `github.com/capstan-operator/capstan` module holds the guides for the exact version you use, in its `docs/` folder.
 
 The `writing-operators` skill has a script that prints where the module lives:
 

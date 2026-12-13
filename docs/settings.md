@@ -145,7 +145,7 @@ A redeploy is slow for some values. An admin wants to change the retention of ne
 Run `make:settings`. The name of the kind must end in `Settings`.
 
 ```shell
-operator make:settings BackupSettings
+capstan make:settings BackupSettings
 ```
 
 The command writes `api/v1/backupsettings.go`. The kind is cluster-scoped and allows one object only, named `cluster`. Add your fields to its spec, with rules as for any other resource.
@@ -163,7 +163,7 @@ func (s *BackupSettingsSpec) Rules() schema.Rules {
 }
 ```
 
-`operator build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields. An admin then runs `kubectl edit backupsettings cluster`. The rules check the edit.
+`capstan build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields. An admin then runs `kubectl edit backupsettings cluster`. The rules check the edit.
 
 <a name="reading-a-settings-kind"></a>
 ### Reading a settings kind

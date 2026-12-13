@@ -72,7 +72,7 @@ H4 only splits a pattern that repeats under one H3. It is not listed at the top 
 - A change to a file shown before is a snippet with the same path comment.
 - Put one to three short paragraphs between two code blocks. Explain the code after it, not before.
 - Give every block a language tag: `go`, `shell`, `yaml`, `text`.
-- In shell blocks, use `operator <command>`. Mention `go run . <command>` once, in installation.md.
+- In shell blocks, use `capstan <command>`. Mention `go run . <command>` once, in installation.md.
 - Every Go block must compile against the current framework, apart from the `...` placeholders.
 
 ## Notes

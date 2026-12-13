@@ -25,7 +25,7 @@ The framework builds on `controller-runtime`, `k8s.io/api` and `kstatus`, and it
 <a name="creating-an-operator"></a>
 ## Creating an operator
 
-Before you start, install Go 1.27 or later, Git and Docker. Run `go version` to check your Go release. Docker is for [kind](https://kind.sigs.k8s.io), which makes a local cluster for `operator dev`. Install `kind` too, for example with `brew install kind`.
+Before you start, install Go 1.27 or later, Git and Docker. Run `go version` to check your Go release. Docker is for [kind](https://kind.sigs.k8s.io), which makes a local cluster for `capstan dev`. Install `kind` too, for example with `brew install kind`.
 
 <a name="installing-the-cli"></a>
 ### Installing the CLI
@@ -33,7 +33,7 @@ Before you start, install Go 1.27 or later, Git and Docker. Run `go version` to 
 The `capstan` CLI creates new operators and runs their commands. Install it with one command:
 
 ```shell
-curl -fsSL https://getcapstan.dev/install.sh | sh
+curl -fsSL https://capstan-operator.github.io/install.sh | sh
 ```
 
 The script downloads the release for your system (macOS or Linux, `amd64` or `arm64`), checks its sha256 sum and installs the binary in `~/.local/bin`. Two environment variables change this:
@@ -44,33 +44,34 @@ The script downloads the release for your system (macOS or Linux, `amd64` or `ar
 | `CAPSTAN_INSTALL_DIR` | `~/.local/bin` | The directory for the binary. |
 
 ```shell
-curl -fsSL https://getcapstan.dev/install.sh | CAPSTAN_VERSION=v0.1.0 sh
+curl -fsSL https://capstan-operator.github.io/install.sh | CAPSTAN_VERSION=v0.1.0 sh
 ```
 
 > [!NOTE]
-> There are no releases yet. Until the first release, build the CLI from source.
+> There are no releases yet. Until the first release, install the CLI with Go or build it from source.
 
-Compile it from the `cli/` folder of the framework repository and put the binary in a directory on your `PATH`:
+Install it from the module, or build it from `./cmd/capstan` in a local checkout:
 
 ```shell
-cd cli
-go build -o ~/.local/bin/operator .
+go install github.com/capstan-operator/capstan/cmd/capstan@latest
+# Or from a local checkout of the framework:
+go build -o ~/.local/bin/capstan ./cmd/capstan
 ```
 
-The CLI copies a starter from the repository, so set `OPERATOR_CLI_SOURCE` to the folder that holds `framework/` and `operator/`, then run the binary:
+When using a local checkout, `capstan new` reads `OPERATOR_CLI_SOURCE` from the folder that holds `framework/` and `operator/`. Run `capstan --help` to check the install:
 
 ```shell
 export OPERATOR_CLI_SOURCE=~/src/go-operator
-operator --help
+capstan --help
 ```
 
 <a name="creating-your-operator"></a>
 ### Creating your operator
 
-Run `operator new` with the name of your project:
+Run `capstan new` with the name of your project:
 
 ```shell
-operator new website-operator
+capstan new website-operator
 cd website-operator
 ```
 
@@ -89,10 +90,10 @@ The starter also holds `AGENTS.md` and a `.agents/skills` directory for your AI 
 <a name="adding-your-first-resource"></a>
 ### Adding your first resource
 
-`operator make:resource` writes a kind, a reconcile function, a factory and two tests. It adds one line to `controllers/controllers.go`:
+`capstan make:resource` writes a kind, a reconcile function, a factory and two tests. It adds one line to `controllers/controllers.go`:
 
 ```shell
-operator make:resource Website --group=web.acme.io --short=site
+capstan make:resource Website --group=web.acme.io --short=site
 go test ./...
 ```
 
@@ -101,11 +102,11 @@ You run this command once for each kind. Then you edit the spec and the reconcil
 <a name="running-the-operator"></a>
 ### Running the operator
 
-`operator dev` installs your CRDs in a cluster and runs the operator against it. It rebuilds when you save a Go file. It does not make a cluster. The starter holds a `kind.yaml` for that:
+`capstan dev` installs your CRDs in a cluster and runs the operator against it. It rebuilds when you save a Go file. It does not make a cluster. The starter holds a `kind.yaml` for that:
 
 ```shell
 kind create cluster --config kind.yaml --kubeconfig bin/kubeconfig
-KUBECONFIG=bin/kubeconfig operator dev
+KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
 Open a second terminal and apply an object:
@@ -132,7 +133,7 @@ The CLI only forwards a command to your own binary. When it is not installed, ca
 go run . about
 ```
 
-Every `operator <command>` in these pages works as `go run . <command>`. The commands `new` and `dev` are the exception. They belong to the CLI.
+Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new` and `dev` are the exception. They belong to the CLI.
 
 <a name="compared-with-other-frameworks"></a>
 ## Compared with other frameworks

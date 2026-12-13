@@ -25,10 +25,10 @@ The framework ships no Deployment and no chart. Your cluster, your registry and 
 <a name="building-the-manifests"></a>
 ## Building the manifests
 
-`operator build` reads your kinds, your rules and your webhooks, and writes the files a cluster needs:
+`capstan build` reads your kinds, your rules and your webhooks, and writes the files a cluster needs:
 
 ```shell
-operator build --out=deploy
+capstan build --out=deploy
 ```
 
 `--out` defaults to `deploy`. Git ignores that folder, so generate it in your pipeline and do not commit it.
@@ -50,7 +50,7 @@ The command first compares each schema with `schema.json`. It fails and writes n
 An operator with webhooks or a second version also gets a Role named `<name>-webhooks` in its namespace. It lets the operator write its own certificate Secret. You do not create certificates. The operator makes a CA, serves the webhooks with it and puts it in the configurations.
 
 > [!WARNING]
-> Never edit a file in `deploy/` by hand. The next `operator build` deletes the folders it owns and writes them again.
+> Never edit a file in `deploy/` by hand. The next `capstan build` deletes the folders it owns and writes them again.
 
 <a name="choosing-the-namespace-and-the-service"></a>
 ### Choosing the namespace and the Service
@@ -58,7 +58,7 @@ An operator with webhooks or a second version also gets a Role named `<name>-web
 Both default to `Options.Name`. The CRDs and the webhook configurations call the Service in that namespace. Change them with flags:
 
 ```shell
-operator build --out=deploy --service=tunnel-webhooks --namespace=tunnel-system
+capstan build --out=deploy --service=tunnel-webhooks --namespace=tunnel-system
 ```
 
 Then tell the running operator. Set `WEBHOOK_SERVICE` to the Service name. Set `POD_NAMESPACE` to the namespace of the pod. See [Environment variables](#environment-variables).
@@ -69,7 +69,7 @@ Then tell the running operator. Set `WEBHOOK_SERVICE` to the Service name. Set `
 By default the operator watches every namespace and gets a ClusterRole. For one namespace, pass `--watch-namespace`:
 
 ```shell
-operator build --out=deploy --watch-namespace=db
+capstan build --out=deploy --watch-namespace=db
 ```
 
 The command writes a Role in `db` instead of a ClusterRole, and a Role for leader election in the operator namespace. Set `WATCH_NAMESPACE=db` in the Deployment. The flag fails when a controller reconciles a cluster-scoped kind.
@@ -83,15 +83,15 @@ The starter holds a `Dockerfile`. It builds a static binary and copies it into a
 docker build -t ghcr.io/acme/tunnel-operator:1.0.0 .
 ```
 
-The file copies the `framework` and `operator` folders and builds the module in `operator/`. Run `docker build` from the folder that holds them, and change the `COPY` and `WORKDIR` lines when your layout differs. Then push the image to your registry. On a kind cluster, `kind load docker-image` makes the image available without a registry.
+Push the image to your registry. On a kind cluster, `kind load docker-image` makes the image available without a registry.
 
 <a name="what-your-deployment-must-match"></a>
 ## What your Deployment must match
 
-`operator about` prints what the binary expects. The Deployment must agree with it:
+`capstan about` prints what the binary expects. The Deployment must agree with it:
 
 ```shell
-operator about
+capstan about
 ```
 
 <a name="ports-and-probes"></a>
@@ -104,7 +104,7 @@ operator about
 | Debug | 8082 | `/debug/explain`, on `127.0.0.1` only, so a port forward reaches it and the pod network does not |
 | Webhook | 9443 | The webhooks, only when the operator has any |
 
-Point the liveness probe at `/healthz` and the readiness probe at `/readyz`, both on the health port. Name the ports in the container, so a probe and a Service refer to a name and not a number. The flags of `operator run` change the numbers. See [Configuration](configuration.md#ports).
+Point the liveness probe at `/healthz` and the readiness probe at `/readyz`, both on the health port. Name the ports in the container, so a probe and a Service refer to a name and not a number. The flags of `capstan run` change the numbers. See [Configuration](configuration.md#ports).
 
 The webhook configurations call the Service on port 443. Send it to the `webhook` port of the container, and select the pods with their label:
 
@@ -125,7 +125,7 @@ spec:
 <a name="replicas"></a>
 ### Replicas
 
-Run one replica when the operator has no webhook and no second API version. Run two or more when it has either one. With one replica, a restart takes the webhooks away until the new pod is ready. `operator about` shows `2 or more` in that case.
+Run one replica when the operator has no webhook and no second API version. Run two or more when it has either one. With one replica, a restart takes the webhooks away until the new pod is ready. `capstan about` shows `2 or more` in that case.
 
 The framework does not check the count. The Deployment sets it. In a cluster, leader election is on, so one replica reconciles, and the others wait to take over.
 
@@ -238,15 +238,13 @@ Wait until each CRD is `Established` before you apply objects of its kind. Apply
 
 Skip a line when its folder does not exist. An operator with no webhooks has no `deploy/webhooks`.
 
-`tools/example.sh` in the repository runs this whole path on a kind cluster for each example.
-
 <a name="upgrading-the-crds"></a>
 ## Upgrading the CRDs
 
 A tool that installs a chart may apply the files in a `crds/` folder once and never again. Apply new CRDs yourself before you roll out the new image:
 
 ```shell
-operator build --out=deploy
+capstan build --out=deploy
 kubectl apply --server-side -f deploy/crds
 ```
 
@@ -258,7 +256,7 @@ The guard in `build` makes this safe. A new image never runs against a CRD that 
 Check in your pipeline that the generated files match your code:
 
 ```shell
-operator build --out=deploy --check
+capstan build --out=deploy --check
 ```
 
 The command writes nothing. It fails and lists the files that differ when `deploy/` is stale. It also runs the breaking-change guard. When you do not keep `deploy/` in Git, the guard is the part of this check that matters.

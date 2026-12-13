@@ -70,7 +70,7 @@ for _, region := range r.Members() {
 }
 ```
 
-`operator about` lists the members of the current cluster.
+`capstan about` lists the members of the current cluster.
 
 <a name="applying-objects-to-members"></a>
 ## Applying objects to members
@@ -230,7 +230,7 @@ See [Reading Objects](reading.md#reading-kinds-without-go-types) for the kinds a
 <a name="members-that-fail"></a>
 ### Members that fail
 
-A member that has no Secret makes each read fail with the reason `MemberUnknown`. A member that does not answer, or whose cache does not sync within ten seconds, makes it fail with `MemberUnreachable`. A cache that does not sync often means the member role lacks the kind: apply the role from `operator build` again. Return the error with `operator.Fail`, and the subject shows `Ready=False` with a message that names the member. A read stops after ten seconds.
+A member that has no Secret makes each read fail with the reason `MemberUnknown`. A member that does not answer, or whose cache does not sync within ten seconds, makes it fail with `MemberUnreachable`. A cache that does not sync often means the member role lacks the kind: apply the role from `capstan build` again. Return the error with `operator.Fail`, and the subject shows `Ready=False` with a message that names the member. A read stops after ten seconds.
 
 ```go
 // controllers/website/reconcile.go
@@ -285,9 +285,9 @@ A member that has no Secret gives `Ready=False` with the reason `MemberUnknown`.
 <a name="permissions"></a>
 ## Permissions
 
-With `Members`, `operator build` adds the role `<name>-members` to `rbac/role.yaml`. It gives the hub `get`, `list` and `watch` on Secrets in the namespace of the operator, and nowhere else.
+With `Members`, `capstan build` adds the role `<name>-members` to `rbac/role.yaml`. It gives the hub `get`, `list` and `watch` on Secrets in the namespace of the operator, and nowhere else.
 
-`operator build` also writes `rbac/member-role.yaml`. It is the ClusterRole that the credentials in a member kubeconfig need. It has one rule for each `OwnsInMembers` kind, `get`, `list` and `watch` for each kind that you [read](#reading-from-members), and `get` on `pods/log` with `ReadsLogsInMembers`. With `--watch-namespace`, it is a Role in that namespace for namespaced kinds, and a ClusterRole for cluster-scoped kinds, as for the hub. Apply it to each member, and bind it to the user or the service account of the kubeconfig.
+`capstan build` also writes `rbac/member-role.yaml`. It is the ClusterRole that the credentials in a member kubeconfig need. It has one rule for each `OwnsInMembers` kind, `get`, `list` and `watch` for each kind that you [read](#reading-from-members), and `get` on `pods/log` with `ReadsLogsInMembers`. With `--watch-namespace`, it is a Role in that namespace for namespaced kinds, and a ClusterRole for cluster-scoped kinds, as for the hub. Apply it to each member, and bind it to the user or the service account of the kubeconfig.
 
 <a name="testing-members"></a>
 ## Testing members

@@ -72,7 +72,7 @@ func Controllers(c *operator.Router, cfg *operator.Config) {
 <a name="declaring-the-kinds-a-controller-uses"></a>
 ## Declaring the kinds a controller uses
 
-A controller touches other kinds than its own. You declare each one. The framework needs the list for three jobs. It watches the right objects, it builds the permissions in `operator build`, and it refuses a read you did not declare.
+A controller touches other kinds than its own. You declare each one. The framework needs the list for three jobs. It watches the right objects, it builds the permissions in `capstan build`, and it refuses a read you did not declare.
 
 <a name="owned-kinds"></a>
 ### Owned kinds
@@ -231,7 +231,7 @@ An object that carries the finalizer of the controller is still finalized when i
 <a name="running-commands-in-pods"></a>
 ## Running commands in pods
 
-A reconcile may run a command in a pod with `r.Exec`. Declare it with `Execs`, so `operator build` adds the `pods/exec` permission.
+A reconcile may run a command in a pod with `r.Exec`. Declare it with `Execs`, so `capstan build` adds the `pods/exec` permission.
 
 ```go
 // controllers/controllers.go

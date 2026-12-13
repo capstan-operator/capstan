@@ -16,7 +16,7 @@
 
 Users keep Website objects for years. Your operator changes in that time. If you remove a field or change its type, the objects that already exist stop matching the schema. Then `kubectl apply` of an old manifest fails.
 
-The framework gives you two safe paths. You may change a version in a compatible way, and `operator build` checks that it is compatible. When a change cannot be compatible, you add a version, such as `v2`, and write two small functions that convert between `v1` and `v2`. The framework serves the conversion itself.
+The framework gives you two safe paths. You may change a version in a compatible way, and `capstan build` checks that it is compatible. When a change cannot be compatible, you add a version, such as `v2`, and write two small functions that convert between `v1` and `v2`. The framework serves the conversion itself.
 
 Most changes need no new version. Start with [changing a version without breaking it](#changing-a-version-without-breaking-it), and add a version only when `build` tells you to.
 
@@ -70,13 +70,13 @@ Remove the old field in the next version. See [deprecating a field](rules.md#dep
 <a name="catching-breaking-changes"></a>
 ## Catching breaking changes
 
-`operator build` compares your types with `api/<version>/schema.json`, the schema it wrote the last time it succeeded. It fails when a field is removed, changes type or changes default inside the same version. Commit these files with your code.
+`capstan build` compares your types with `api/<version>/schema.json`, the schema it wrote the last time it succeeded. It fails when a field is removed, changes type or changes default inside the same version. Commit these files with your code.
 
 ```shell
-operator build
+capstan build
 ```
 
-When `build` finds a breaking change, it names the kind and the field, and it writes nothing. A change that is safe makes `build` write the new `schema.json` with the other files. `operator build --check` compares and writes nothing, so it is the form to run in CI.
+When `build` finds a breaking change, it names the kind and the field, and it writes nothing. A change that is safe makes `build` write the new `schema.json` with the other files. `capstan build --check` compares and writes nothing, so it is the form to run in CI.
 
 To make a change that is not compatible, add a version. The guard checks each version on its own, so the new version may differ from the old one.
 
@@ -86,7 +86,7 @@ To make a change that is not compatible, add a version. The guard checks each ve
 `make:version` takes the new version and the kind:
 
 ```shell
-operator make:version v2 Website
+capstan make:version v2 Website
 ```
 
 ```text
@@ -106,7 +106,7 @@ The command writes its files once, and it never changes the controller:
 
 The controller keeps working on `v1`. The API server converts each object to the version the operator watches. Move `controllers/website` to `v2` when it needs the new fields.
 
-With two versions, `operator build` writes the conversion webhook into the CRD. The operator serves it on the webhook port with a certificate it makes and renews. Run two or more replicas, as `operator about` says.
+With two versions, `capstan build` writes the conversion webhook into the CRD. The operator serves it on the webhook port with a certificate it makes and renews. Run two or more replicas, as `capstan about` says.
 
 <a name="converting-between-versions"></a>
 ## Converting between versions
@@ -157,10 +157,10 @@ The CRD marks the version as deprecated, and `kubectl` prints the message to eve
 <a name="rewriting-stored-objects"></a>
 ## Rewriting stored objects
 
-After the deploy, etcd may still hold objects in `v1`. `operator migrate` rewrites every stored object in the stored version of its CRD, and it removes the old versions from `status.storedVersions` of the CRD:
+After the deploy, etcd may still hold objects in `v1`. `capstan migrate` rewrites every stored object in the stored version of its CRD, and it removes the old versions from `status.storedVersions` of the CRD:
 
 ```shell
-operator migrate
+capstan migrate
 ```
 
 ```text
@@ -170,7 +170,7 @@ websites.web.acme.io: rewrote 42 objects in v2, stored versions now [v2]
 The command needs the CRDs installed and a cluster in your kubeconfig. It skips a kind that is already stored in one version only. When it has run, delete the old version from your code. Kubernetes refuses to drop a version that `status.storedVersions` still lists.
 
 > [!WARNING]
-> The rewrite makes the API server convert each stored object, so the conversion webhook must be running. Deploy the new operator before you run `operator migrate`.
+> The rewrite makes the API server convert each stored object, so the conversion webhook must be running. Deploy the new operator before you run `capstan migrate`.
 
 <a name="testing-versions"></a>
 ## Testing versions

@@ -36,7 +36,7 @@ func Reconcile(r *operator.Request, gw *v1.Gateway) *operator.Result {
 }
 ```
 
-`kubectl describe gateway edge` then lists the event under `Events`. `operator build` gives the operator the permission to create events, so you do not write RBAC for it.
+`kubectl describe gateway edge` then lists the event under `Events`. `capstan build` gives the operator the permission to create events, so you do not write RBAC for it.
 
 > [!NOTE]
 > This page is about Kubernetes Events. The `event` package of the framework, which dispatches events to listeners, is not connected to the operator, and `Options` has no listeners.

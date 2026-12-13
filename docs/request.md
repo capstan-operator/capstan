@@ -70,7 +70,7 @@ c.Reconcile(bucket.Reconcile).
 	Watches[v1.BucketClass]()
 ```
 
-A read of a kind that no declaration names returns an error. This keeps the permissions of the operator in step with its code, because `operator build` writes the RBAC rules from these lines. See [Controllers](controllers.md).
+A read of a kind that no declaration names returns an error. This keeps the permissions of the operator in step with its code, because `capstan build` writes the RBAC rules from these lines. See [Controllers](controllers.md).
 
 <a name="reading-the-objects-you-own"></a>
 ### Reading the objects you own
@@ -149,7 +149,7 @@ Use `ReadyDuration` to give up on an object that never becomes ready. It measure
 out, err := r.Exec("minio-0", "minio", "mc", "ls", "local/"+b.Spec.Name)
 ```
 
-The controller must declare it with `Execs()`. Without it, the call returns an error, and `operator build` does not grant the `pods/exec` permission:
+The controller must declare it with `Execs()`. Without it, the call returns an error, and `capstan build` does not grant the `pods/exec` permission:
 
 ```go
 // controllers/controllers.go

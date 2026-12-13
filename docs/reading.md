@@ -192,7 +192,7 @@ By default, a namespaced subject reads in its own namespace. Pass `operator.In` 
 primary, err := r.Require[v1.Database](ref.Name, operator.In(ref.Namespace))
 ```
 
-`operator.In` works on `Get`, `Require`, `Exists` and `List`. A cluster-scoped kind ignores it. `operator build` gives the operator a ClusterRole instead of a Role for a kind that you read across namespaces.
+`operator.In` works on `Get`, `Require`, `Exists` and `List`. A cluster-scoped kind ignores it. `capstan build` gives the operator a ClusterRole instead of a Role for a kind that you read across namespaces.
 
 <a name="declaring-what-you-read"></a>
 ## Declaring what you read
@@ -256,7 +256,7 @@ c.Reconcile(database.Reconcile).
 
 `ReadsKind` reads the kind from the cache, like `Reads`. A change does not run the reconcile again. `WatchesKind` is `ReadsKind` with the behavior of `Watches`: a change to an object that a subject read runs that subject again.
 
-`operator build` gives the operator `get`, `list` and `watch` on the resource of each declared kind. A kind that the operator does not register is treated as namespaced when `build` writes the role. The cluster uses the real scope when the operator runs.
+`capstan build` gives the operator `get`, `list` and `watch` on the resource of each declared kind. A kind that the operator does not register is treated as namespaced when `build` writes the role. The cluster uses the real scope when the operator runs.
 
 Reading a kind that no controller or webhook declares returns an error that says what to add. A `Validate` or `Mutate` handler declares kinds with `ReadsKind` and `ReadsAllKinds` on the webhook. See [Webhooks](webhooks.md#reading-the-cluster). A kind that no resource serves returns an error that names the kind.
 
@@ -285,7 +285,7 @@ c.Reconcile(backup.Reconcile).ReadsAllKinds()
 With `ReadsAllKinds`, `r.GetKind` and `r.ListKind` read any kind the cluster serves. The reads go to the API server and skip the cache, so each one costs a request. A change never runs the reconcile again.
 
 > [!WARNING]
-> `operator build` gives the operator `get`, `list` and `watch` on every resource in every group, cluster-wide, and prints a warning. This includes Secrets. Prefer `ReadsKind` when you know the kinds.
+> `capstan build` gives the operator `get`, `list` and `watch` on every resource in every group, cluster-wide, and prints a warning. This includes Secrets. Prefer `ReadsKind` when you know the kinds.
 
 <a name="reading-pod-logs"></a>
 ## Reading pod logs
@@ -340,7 +340,7 @@ c.Reconcile(database.Reconcile).
 	ReadsLogs()
 ```
 
-`operator build` then adds `get` on `pods/log` to the role. Without `ReadsLogs`, `r.Logs` returns an error that says so. A `Validate` or `Mutate` handler declares `ReadsLogs` on the webhook, and `r.Logs` then reads at most 1 MiB and stops with the admission timeout. See [Webhooks](webhooks.md#reading-the-cluster).
+`capstan build` then adds `get` on `pods/log` to the role. Without `ReadsLogs`, `r.Logs` returns an error that says so. A `Validate` or `Mutate` handler declares `ReadsLogs` on the webhook, and `r.Logs` then reads at most 1 MiB and stops with the admission timeout. See [Webhooks](webhooks.md#reading-the-cluster).
 
 <a name="choosing-the-lines"></a>
 ### Choosing the lines

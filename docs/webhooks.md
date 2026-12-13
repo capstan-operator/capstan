@@ -40,10 +40,10 @@ func Controllers(c *operator.Router, cfg *operator.Config) {
 }
 ```
 
-The kind comes from the signature of each handler, as it does for `c.Reconcile`. The framework serves the handlers itself. It makes and renews its own certificate, so you do not need cert-manager. `operator build` writes the webhook configurations to `deploy/webhooks/`, and only for the handlers you use.
+The kind comes from the signature of each handler, as it does for `c.Reconcile`. The framework serves the handlers itself. It makes and renews its own certificate, so you do not need cert-manager. `capstan build` writes the webhook configurations to `deploy/webhooks/`, and only for the handlers you use.
 
 > [!NOTE]
-> An operator with webhooks needs the webhook port and two or more replicas. `operator about` shows both. See [deployment](deployment.md) for how to set them.
+> An operator with webhooks needs the webhook port and two or more replicas. `capstan about` shows both. See [deployment](deployment.md) for how to set them.
 
 <a name="validating-objects"></a>
 ## Validating objects
@@ -133,7 +133,7 @@ var encryptionKey = schema.GroupVersionKind{Group: "kms.example.com", Version: "
 c.Validate(bucket.RequireEncryptionKey).ReadsKind(encryptionKey)
 ```
 
-`ReadsKind` reads the kind from the cache. `ReadsAllKinds` reads any kind from the API server without a cache, so each read costs a request. It makes `operator build` give the operator `get`, `list` and `watch` on every resource in every group, cluster-wide, and print a warning. Prefer `ReadsKind`.
+`ReadsKind` reads the kind from the cache. `ReadsAllKinds` reads any kind from the API server without a cache, so each read costs a request. It makes `capstan build` give the operator `get`, `list` and `watch` on every resource in every group, cluster-wide, and print a warning. Prefer `ReadsKind`.
 
 `ReadsLogs` lets the handler call `r.Logs`:
 
@@ -142,7 +142,7 @@ c.Validate(bucket.RequireEncryptionKey).ReadsKind(encryptionKey)
 c.Validate(bucket.RefuseWhileSyncFails).ReadsLogs()
 ```
 
-`operator build` writes the RBAC rules of these calls, as it does for a controller. A call to `r.GetKind`, `r.ListKind` or `r.Logs` that nobody declared refuses the object with an error that says what to add.
+`capstan build` writes the RBAC rules of these calls, as it does for a controller. A call to `r.GetKind`, `r.ListKind` or `r.Logs` that nobody declared refuses the object with an error that says what to add.
 
 A webhook must answer before the API server gives up, after 10 seconds. The framework stops every read of a handler 1 second before that. `r.Logs` in a webhook reads at most 1 MiB, even when you pass a larger `operator.LogLimitBytes`. A tail keeps the read short. See [reading pod logs](reading.md#reading-pod-logs).
 
@@ -175,7 +175,7 @@ func DefaultRegion(r *operator.Request, b *v1.Bucket) {
 
 The user applies a Bucket with `spec: {quotaGiB: 500}`. The API server stores `spec: {quotaGiB: 500, region: eu-west-1}`. A later change to the region reaches new buckets only, never the ones that exist.
 
-[`schema.Default`](rules.md#available-rules) cannot do this. `operator build` writes its value into the CRD, so it cannot follow a [service](services.md#using-services) or a [setting](settings.md) that changes after the build.
+[`schema.Default`](rules.md#available-rules) cannot do this. `capstan build` writes its value into the CRD, so it cannot follow a [service](services.md#using-services) or a [setting](settings.md) that changes after the build.
 
 A handler that changes nothing leaves the object as it was sent. `Mutate` has no error to return. To refuse an object, use `Validate`.
 
@@ -245,7 +245,7 @@ Keep it in its own package, such as `controllers/sidecar/`, and add one line to 
 <a name="choosing-the-objects"></a>
 ### Choosing the objects
 
-A handler on a built-in kind must say which objects it wants. Without a selector, it would run for every object of its kind in the cluster. So `operator build` fails with an error that names the handler.
+A handler on a built-in kind must say which objects it wants. Without a selector, it would run for every object of its kind in the cluster. So `capstan build` fails with an error that names the handler.
 
 `WhereLabel` selects objects by their own labels:
 
@@ -295,7 +295,7 @@ These calls change a handler after `c.Validate` or `c.Mutate` returns it:
 <a name="testing-webhooks"></a>
 ## Testing webhooks
 
-`operator dev` serves your webhooks to a local kind cluster, so you may also try them with `kubectl`. See [webhooks in a local run](development.md#webhooks-in-a-local-run).
+`capstan dev` serves your webhooks to a local kind cluster, so you may also try them with `kubectl`. See [webhooks in a local run](development.md#webhooks-in-a-local-run).
 
 Webhooks run in the test API server, as they do in a cluster. `AssertCreateRejected` creates an object and fails the test unless the API server refuses it with a message that contains your text:
 

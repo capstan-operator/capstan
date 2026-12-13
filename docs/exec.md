@@ -73,7 +73,7 @@ c.Reconcile(database.Reconcile).
 	Execs()
 ```
 
-`operator build` then adds `get` and `create` on `pods/exec` to the role of the operator. Without `Execs`, no role has the permission, and `r.Exec` returns an error that says so. See [declaring the kinds a controller uses](controllers.md#declaring-the-kinds-a-controller-uses).
+`capstan build` then adds `get` and `create` on `pods/exec` to the role of the operator. Without `Execs`, no role has the permission, and `r.Exec` returns an error that says so. See [declaring the kinds a controller uses](controllers.md#declaring-the-kinds-a-controller-uses).
 
 <a name="running-a-command"></a>
 ## Running a command

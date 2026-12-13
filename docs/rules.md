@@ -20,7 +20,7 @@ A user may write any value in a `Bucket` file. A negative number of replicas or 
 
 Schema rules move the check to the API server. The user gets an error at once, from `kubectl apply`. Your reconcile only sees objects that passed.
 
-You write the rules in Go, in a `Rules` method on the spec. The framework turns them into the CRD schema when you run `operator build`.
+You write the rules in Go, in a `Rules` method on the spec. The framework turns them into the CRD schema when you run `capstan build`.
 
 ```go
 // api/v1/bucket.go
@@ -168,7 +168,7 @@ The message must say what to use instead. An empty message fails `build`. To lea
 
 The framework checks every rule against the type of its field. Three examples: `schema.Pattern` on a number, `schema.Max(1.5)` on a string, or a default of the wrong type. Each is a mistake in your code, not in the user's file.
 
-`operator build` fails with the kind, the path of the field and the reason. The tests fail too, because `operatortest` builds the same CRDs when it boots.
+`capstan build` fails with the kind, the path of the field and the reason. The tests fail too, because `operatortest` builds the same CRDs when it boots.
 
 ```text
 Bucket: Bucket.Spec: replicas: Pattern("^[0-9]+$") needs a string, field is int32

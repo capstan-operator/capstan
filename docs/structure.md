@@ -15,7 +15,7 @@
 
 A new operator has a handful of files. The structure is meant to stay the same as the operator grows, so you always know where a thing lives.
 
-`operator new website-operator` creates this tree:
+`capstan new website-operator` creates this tree:
 
 ```text
 website-operator/
@@ -39,7 +39,7 @@ website-operator/
 └── go.mod
 ```
 
-The starter has no resource. Run `operator make:resource Website --group=web.acme.io --short=site` to add one. It writes the files below, and adds one line to `controllers/controllers.go`:
+The starter has no resource. Run `capstan make:resource Website --group=web.acme.io --short=site` to add one. It writes the files below, and adds one line to `controllers/controllers.go`:
 
 ```text
 website-operator/
@@ -179,10 +179,10 @@ A test of one reconcile lives next to the code it tests, in `controllers/website
 <a name="the-deploy-directory"></a>
 ## The deploy directory
 
-`operator build` writes `deploy/`. It holds the CRDs, the RBAC rules and the webhook configurations. The directory is not in the starter, and Git ignores it.
+`capstan build` writes `deploy/`. It holds the CRDs, the RBAC rules and the webhook configurations. The directory is not in the starter, and Git ignores it.
 
 > [!WARNING]
-> Never edit a file in `deploy/` by hand. The next `operator build` overwrites it. Change the Go code, then run `operator build` again.
+> Never edit a file in `deploy/` by hand. The next `capstan build` overwrites it. Change the Go code, then run `capstan build` again.
 
 See [Deployment](deployment.md).
 
