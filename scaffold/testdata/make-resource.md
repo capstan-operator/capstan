@@ -103,17 +103,17 @@ import (
 )
 
 // Reconcile applies the StatefulSet for a Database.
-func Reconcile(r *operator.Request, db *v1.Database) *operator.Result {
-	return operator.Apply(statefulSet(db))
+func Reconcile(r *operator.Request, database *v1.Database) *operator.Result {
+	return operator.Apply(statefulSet(database))
 }
 
-func statefulSet(db *v1.Database) *appsv1.StatefulSet {
-	labels := operator.Labels(db)
+func statefulSet(database *v1.Database) *appsv1.StatefulSet {
+	labels := operator.Labels(database)
 
 	return &appsv1.StatefulSet{
 		Spec: appsv1.StatefulSetSpec{
-			Replicas:    new(db.Spec.Replicas),
-			ServiceName: db.Name,
+			Replicas:    new(database.Spec.Replicas),
+			ServiceName: database.Name,
 			Selector:    &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
 				Labels: labels,
@@ -147,9 +147,9 @@ import (
 )
 
 func TestItAppliesAStatefulSetWithTheRequestedReplicas(t *testing.T) {
-	db := factory.Database(func(d *v1.Database) { d.Spec.Replicas = 3 })
+	database := factory.Database(func(d *v1.Database) { d.Spec.Replicas = 3 })
 
-	outcome := operatortest.Reconcile(t, database.Reconcile, db)
+	outcome := operatortest.Reconcile(t, database.Reconcile, database)
 
 	sts := outcome.Applied[appsv1.StatefulSet]("orders")
 	if *sts.Spec.Replicas != 3 {
@@ -167,16 +167,16 @@ import v1 "app/api/v1"
 
 // Database returns a valid Database after applying the modifiers.
 func Database(modify ...func(*v1.Database)) *v1.Database {
-	db := &v1.Database{
+	database := &v1.Database{
 		Name: "orders",
 		Spec: v1.DatabaseSpec{Replicas: 1},
 	}
 
 	for _, m := range modify {
-		m(db)
+		m(database)
 	}
 
-	return db
+	return database
 }
 ```
 

@@ -12,17 +12,17 @@ import (
 )
 
 // Reconcile applies the StatefulSet for [[.Article]] [[.Kind]].
-func Reconcile(r *operator.Request, db *[[.Version]].[[.Kind]]) *operator.Result {
-	return operator.Apply(statefulSet(db))
+func Reconcile(r *operator.Request, [[.Var]] *[[.Version]].[[.Kind]]) *operator.Result {
+	return operator.Apply(statefulSet([[.Var]]))
 }
 
-func statefulSet(db *[[.Version]].[[.Kind]]) *appsv1.StatefulSet {
-	labels := operator.Labels(db)
+func statefulSet([[.Var]] *[[.Version]].[[.Kind]]) *appsv1.StatefulSet {
+	labels := operator.Labels([[.Var]])
 
 	return &appsv1.StatefulSet{
 		Spec: appsv1.StatefulSetSpec{
-			Replicas:    new(db.Spec.Replicas),
-			ServiceName: db.Name,
+			Replicas:    new([[.Var]].Spec.Replicas),
+			ServiceName: [[.Var]].Name,
 			Selector:    &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
 				Labels: labels,

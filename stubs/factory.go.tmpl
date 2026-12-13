@@ -4,14 +4,14 @@ import [[.Version]] "[[.Module]]/api/[[.Version]]"
 
 // [[.Kind]] returns a valid [[.Kind]] after applying the modifiers.
 func [[.Kind]](modify ...func(*[[.Version]].[[.Kind]])) *[[.Version]].[[.Kind]] {
-	db := &[[.Version]].[[.Kind]]{
+	[[.Var]] := &[[.Version]].[[.Kind]]{
 		Name: "orders",
 		Spec: [[.Version]].[[.Kind]]Spec{Replicas: 1},
 	}
 
 	for _, m := range modify {
-		m(db)
+		m([[.Var]])
 	}
 
-	return db
+	return [[.Var]]
 }

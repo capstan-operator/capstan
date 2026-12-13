@@ -32,7 +32,7 @@ capstan dev
 The command never makes or deletes a cluster. Use any cluster you can reach. The starter holds a `kind.yaml` for a local [kind](https://kind.sigs.k8s.io) cluster, which needs Docker:
 
 ```shell
-kind create cluster --config kind.yaml --kubeconfig bin/kubeconfig
+kind create cluster --name website-operator --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 

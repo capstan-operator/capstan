@@ -6,7 +6,11 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:]))
+	args := os.Args[1:]
+	if len(args) == 0 || args[0] != "self-update" {
+		checkForUpdate(os.Stderr)
+	}
+	os.Exit(run(args))
 }
 
 func run(args []string) int {
@@ -16,6 +20,9 @@ func run(args []string) int {
 	}
 	if args[0] == "new" {
 		return newProject(args[1:])
+	}
+	if args[0] == "self-update" {
+		return selfUpdate(args[1:])
 	}
 	if args[0] == "dev" {
 		return dev(args[1:])
@@ -31,9 +38,19 @@ const help = `Capstan CLI
 Usage:
   capstan new <name>      Create a new operator project
   capstan dev             Run the operator against a cluster from your kubeconfig and rebuild on change
-  capstan explain [<kind>/<name>]  Say why an object is in its state
+  capstan self-update     Update capstan to the latest release
   capstan <command> ...   Run a command of the current project
 
-Every command other than "new" and "dev", such as "explain", goes to the project's own binary.
+Project commands:
+  about                   Show the operator name, group and kinds
+  make:resource <Kind>    Add a resource, its reconcile, factory and tests
+  make:settings <Name>    Add settings an admin edits live
+  make:version <v> <Kind> Add an API version of a resource
+  build                   Write the CRDs, RBAC and webhook manifests
+  migrate                 Rewrite stored objects after a new version
+  run                     Run the operator
+  explain [<kind>/<name>] Say why an object is in its state
+
+Every command other than "new", "dev" and "self-update" goes to the project's own binary.
 Run "capstan about" inside a project for its details.
 `

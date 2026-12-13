@@ -1,17 +1,30 @@
 package main
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 )
 
 const sourceEnv = "OPERATOR_CLI_SOURCE"
 
 var skipped = map[string]bool{".git": true, "bin": true, "deploy": true}
+
+var (
+	starterURL       = "https://github.com/capstan-operator/starter/archive/HEAD.tar.gz"
+	frameworkVersion = "latest"
+)
 
 func newProject(args []string) int {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
@@ -19,30 +32,122 @@ func newProject(args []string) int {
 		return 1
 	}
 	name := args[0]
-	source, err := resolveSource()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+	source := ""
+	if os.Getenv(sourceEnv) != "" {
+		var err error
+		if source, err = resolveSource(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 	}
 	if err := checkTarget(name); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
-		fmt.Fprintln(os.Stderr, "copy failed:", err)
+	if err := fillProject(name, source); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := addReplace(filepath.Join(name, "go.mod"), filepath.Join(source, "framework")); err != nil {
-		fmt.Fprintln(os.Stderr, "go.mod update failed:", err)
-		return 1
+	steps := []struct {
+		label string
+		args  []string
+	}{
+		{"Resolving modules", []string{"mod", "tidy"}},
+		{"Building", []string{"build", "./..."}},
 	}
-	for _, step := range [][]string{{"mod", "tidy"}, {"build", "./..."}} {
-		if err := goQuiet(name, step...); err != nil {
+	for _, step := range steps {
+		fmt.Println(step.label)
+		if err := goQuiet(name, step.args...); err != nil {
 			return 1
 		}
 	}
-	fmt.Printf("Created %s.\n\nNext steps:\n  cd %s\n  capstan make:resource Widget --group=example.com\n", name, name)
+	fmt.Printf("\nCreated %s.\n\nNext steps:\n  cd %s\n  Set Name and Group in bootstrap/app.go\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev\n", name, name, filepath.Base(name))
 	return 0
+}
+
+func fillProject(name, source string) error {
+	if source != "" {
+		fmt.Println("Copying starter")
+		if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
+			return fmt.Errorf("copy failed: %w", err)
+		}
+		if err := addReplace(filepath.Join(name, "go.mod"), filepath.Join(source, "framework")); err != nil {
+			return fmt.Errorf("go.mod update failed: %w", err)
+		}
+
+		return nil
+	}
+	fmt.Println("Downloading starter")
+	if err := downloadStarter(starterURL, name); err != nil {
+		return fmt.Errorf("download failed: %w", err)
+	}
+	fmt.Println("Requiring capstan " + frameworkVersion)
+	if err := goQuiet(name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
+		return errors.New("cannot require the framework")
+	}
+
+	return nil
+}
+
+func downloadStarter(url, dst string) error {
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s", url, resp.Status)
+	}
+
+	return extractStarter(resp.Body, dst)
+}
+
+func extractStarter(r io.Reader, dst string) error {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return err
+	}
+	reader := tar.NewReader(gz)
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, rel, found := strings.Cut(path.Clean(header.Name), "/")
+		if !found || !fs.ValidPath(rel) || slices.ContainsFunc(strings.Split(rel, "/"), func(p string) bool { return skipped[p] }) {
+			continue
+		}
+		target := filepath.Join(dst, filepath.FromSlash(rel))
+		switch header.Typeflag {
+		case tar.TypeDir:
+			err = os.MkdirAll(target, 0o755)
+		case tar.TypeReg:
+			err = writeStarterFile(target, reader, header.FileInfo().Mode().Perm())
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func writeStarterFile(target string, r io.Reader, mode fs.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		f.Close()
+		return err
+	}
+
+	return f.Close()
 }
 
 func resolveSource() (string, error) {

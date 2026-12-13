@@ -13,9 +13,9 @@ import (
 )
 
 func TestItAppliesAStatefulSetWithTheRequestedReplicas(t *testing.T) {
-	db := factory.[[.Kind]](func(d *[[.Version]].[[.Kind]]) { d.Spec.Replicas = 3 })
+	[[.Var]] := factory.[[.Kind]](func(d *[[.Version]].[[.Kind]]) { d.Spec.Replicas = 3 })
 
-	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, db)
+	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, [[.Var]])
 
 	sts := outcome.Applied[appsv1.StatefulSet]("orders")
 	if *sts.Spec.Replicas != 3 {
