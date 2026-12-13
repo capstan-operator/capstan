@@ -95,8 +95,8 @@ Set `NO_COLOR` to print the notice without colour.
 Run `capstan new` with the name of your project:
 
 ```shell
-capstan new hello-operator
-cd hello-operator
+capstan new hello-world
+cd hello-world
 ```
 
 The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
@@ -105,7 +105,7 @@ The starter module is named `app`, so imports of your own packages start with `a
 
 ```go
 // bootstrap/app.go
-Name:  "hello-operator",
+Name:  "hello-world",
 Group: "hello.example.com",
 ```
 
@@ -180,7 +180,7 @@ go test ./...
 `capstan dev` installs your CRDs in a cluster and runs the operator against it. It rebuilds when you save a Go file. It does not make a cluster. The starter holds a `kind.yaml` for that:
 
 ```shell
-kind create cluster --name hello-operator --config kind.yaml --kubeconfig bin/kubeconfig
+kind create cluster --name hello-world --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
@@ -258,7 +258,7 @@ Errors
   none in the last 2 reconciles
 ```
 
-Press Ctrl-C to stop the operator. The cluster stays. Delete it with `kind delete cluster --name hello-operator`. See [Development](development.md#running-your-operator-locally).
+Press Ctrl-C to stop the operator. The cluster stays. Delete it with `kind delete cluster --name hello-world`. See [Development](development.md#running-your-operator-locally).
 
 <a name="running-without-the-cli"></a>
 ## Running without the CLI
