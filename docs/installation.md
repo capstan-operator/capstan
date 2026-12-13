@@ -43,12 +43,8 @@ The script downloads the release for your system (macOS or Linux, `amd64` or `ar
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `CAPSTAN_VERSION` | latest release | Pins a release, for example `v0.1.0`. |
+| `CAPSTAN_VERSION` | latest release | Pins a release tag from the [releases page](https://github.com/capstan-operator/capstan/releases). |
 | `CAPSTAN_INSTALL_DIR` | `~/.local/bin` | The directory for the binary. |
-
-```shell
-curl -fsSL https://capstan-operator.github.io/install.sh | CAPSTAN_VERSION=v0.1.0 sh
-```
 
 You can also install it with Go:
 
