@@ -47,10 +47,7 @@ The script downloads the release for your system (macOS or Linux, `amd64` or `ar
 curl -fsSL https://capstan-operator.github.io/install.sh | CAPSTAN_VERSION=v0.1.0 sh
 ```
 
-> [!NOTE]
-> There are no releases yet. Until the first release, install the CLI with Go or build it from source.
-
-Install it from the module, or build it from `./cmd/capstan` in a local checkout:
+You can also install it with Go, or build it from `./cmd/capstan` in a local checkout:
 
 ```shell
 go install github.com/capstan-operator/capstan/cmd/capstan@latest
