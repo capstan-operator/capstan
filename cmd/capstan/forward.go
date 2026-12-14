@@ -24,8 +24,10 @@ func forward(args []string) int {
 		return 1
 	}
 	binary := filepath.Join(root, "bin", "app")
-	if err := goBuild(root, binary); err != nil {
-		return 1
+	if !upToDate(root, binary) {
+		if err := goBuild(root, binary); err != nil {
+			return 1
+		}
 	}
 	if err := os.Chdir(root); err != nil {
 		fail(err)

@@ -160,6 +160,27 @@ func TestForwardingFromASubfolderRunsTheProjectBinary(t *testing.T) {
 	}
 }
 
+func TestForwardingSkipsTheBuildWhenNothingChangedAndRebuildsAfterAnEdit(t *testing.T) {
+	project, _ := scaffold(t)
+	if out, code := operatorIn(t, project, nil, "about"); code != 0 {
+		t.Fatalf("first run failed (%d): %s", code, out)
+	}
+	noGo := []string{"PATH=" + t.TempDir()}
+
+	if out, code := operatorIn(t, project, noGo, "about"); code != 0 {
+		t.Fatalf("an unchanged project ran go build (%d): %s", code, out)
+	}
+
+	main := filepath.Join(project, "main.go")
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(main, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := operatorIn(t, project, noGo, "about"); code == 0 {
+		t.Fatalf("an edited project ran without a build: %s", out)
+	}
+}
+
 func TestDoubleDashIsStrippedBeforeForwarding(t *testing.T) {
 	project, _ := scaffold(t)
 
