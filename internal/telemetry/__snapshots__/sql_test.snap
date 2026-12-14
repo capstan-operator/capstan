@@ -1,0 +1,46 @@
+
+[TestSanitizeSQL/strings_and_numbers - 1]
+select * from "users" where "email" = ? and id = ?
+bool(true)
+---
+
+[TestSanitizeSQL/placeholders_and_identifiers_with_digits - 1]
+select * from t1 where a = $1 and b = ? and c = :name and d = @p2
+bool(true)
+---
+
+[TestSanitizeSQL/escaped,_prefixed_and_numeric_literals - 1]
+select ?, ?, ?, .?, ?, ?, X?, E?, N? from dual
+bool(true)
+---
+
+[TestSanitizeSQL/dollar_quoted_strings - 1]
+select ?, ?, $1::int
+bool(true)
+---
+
+[TestSanitizeSQL/mysql_double_quoted_strings - 1]
+select `secret` from `app`.`t` where x = ?
+bool(true)
+---
+
+[TestSanitizeSQL/comments_keep_their_text - 1]
+select "secret" from t -- don't 'leak'
+where x = ? /* it's */
+bool(true)
+---
+
+[TestSanitizeSQL/unterminated_string - 1]
+
+bool(false)
+---
+
+[TestSanitizeSQL/unterminated_comment - 1]
+
+bool(false)
+---
+
+[TestSanitizeSQL/arithmetic - 1]
+update posts set votes = votes + ? where id = ?
+bool(true)
+---
