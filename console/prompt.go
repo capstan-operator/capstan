@@ -76,7 +76,7 @@ func Validate[T any](check func(answer T) error) Option {
 
 // Suggest displays case-insensitive prefix completions from suggestions as the
 // user types on an interactive terminal. Users navigate matches with the arrow
-// keys and accept one with Tab. Suggestions do not restrict free-form input;
+// keys and accept one with Tab, which keeps the case typed so far. Suggestions do not restrict free-form input;
 // combine with [Validate] to enforce a fixed set of values.
 func Suggest(suggestions ...string) Option {
 	return SuggestFunc(func(input string) []string {
@@ -99,9 +99,8 @@ func SuggestFunc(suggest func(input string) []string) Option {
 }
 
 // Multiline allows multi-line answers in [Console.Ask]. On an interactive
-// terminal, Enter inserts a newline, Escape toggles review mode, and Enter in
-// review mode submits. On non-terminal input, an empty line terminates the
-// answer.
+// terminal, Enter submits, and Alt+Enter or Ctrl+J inserts a newline. On
+// non-terminal input, an empty line terminates the answer.
 func Multiline() Option {
 	return func(p *prompt) { p.multiline = true }
 }
@@ -137,6 +136,9 @@ type prompt struct {
 	// multiline accepts an answer of several lines.
 	multiline bool
 }
+
+// An item is a menu's line for one choice: its label, and a hint beside it.
+type item struct{ label, hint string }
 
 // notAccepted is the message shown for an answer that a prompt doesn't
 // accept, before it asks again.
@@ -185,7 +187,7 @@ func (c *Console) Secret(ctx context.Context, question string, options ...Option
 // submission or non-interactive execution returns fallback.
 func (c *Console) Confirm(ctx context.Context, question string, fallback bool) (bool, error) {
 	if file, ok := c.keyboard(); ok {
-		return c.confirm(ctx, file, question, fallback)
+		return c.pickConfirm(ctx, file, question, fallback)
 	}
 	p := newPrompt(question, nil)
 	p.suffix, p.fallback = "[y/N]", new("no")
@@ -206,55 +208,6 @@ func (c *Console) Confirm(ctx context.Context, question string, fallback bool) (
 	answer, err := c.ask(ctx, p)
 
 	return answer == "yes", err
-}
-
-// confirm asks a yes-or-no question in raw mode on a terminal, matching the
-// interactive prompt markers and muted answer styling.
-func (c *Console) confirm(ctx context.Context, file *os.File, question string, fallback bool) (bool, error) {
-	yes := fallback
-	rows := 0
-	label := func(v bool) string {
-		if v {
-			return "Yes"
-		}
-		return "No"
-	}
-	draw := func() {
-		colors := c.colors.stderr
-		yesChoice := terminal.Muted.Paint("○", colors) + " " + terminal.Muted.Paint("Yes", colors)
-		noChoice := terminal.Muted.Paint("○", colors) + " " + terminal.Muted.Paint("No", colors)
-		if yes {
-			yesChoice = terminal.Accent.Paint("●", colors) + " Yes"
-		} else {
-			noChoice = terminal.Accent.Paint("●", colors) + " No"
-		}
-		lines := []string{
-			terminal.Accent.Paint("›", colors) + " " + question,
-			"  " + yesChoice + " " + terminal.Muted.Paint("/", colors) + " " + noChoice,
-		}
-		rows = c.redraw(rows, lines, 1, terminal.Width(lines[1]))
-	}
-	finish := func(answer string, cancelled bool) {
-		c.finish(rows, question, answer, cancelled)
-	}
-	err := c.raw(ctx, file, draw, finish, func(key string) (string, bool) {
-		switch key {
-		case "\r", "\n":
-			return label(yes), true
-		case "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\t", " ", "h", "l", "j", "k":
-			yes = !yes
-		case "y", "Y":
-			yes = true
-		case "n", "N":
-			yes = false
-		}
-		return "", false
-	})
-	if err != nil {
-		return false, err
-	}
-
-	return yes, nil
 }
 
 // Choice prompts the user to pick one string from choices. On an interactive
@@ -334,12 +287,12 @@ func (c *Console) Select[T comparable](ctx context.Context, question string, ite
 	}
 
 	if file, ok := c.keyboard(); ok {
-		indexes, err := c.menu(ctx, file, p, menu.lines, false, max(at, 0), nil, menu.accept)
+		index, err := c.pickOne(ctx, file, p, menu.lines, at, menu.accept)
 		if err != nil {
 			return zero, err
 		}
 
-		return items[indexes[0]].Value, nil
+		return items[index].Value, nil
 	}
 	if c.Input == nil {
 		if at < 0 {
@@ -420,7 +373,7 @@ func (c *Console) MultiSelect[T comparable](ctx context.Context, question string
 	}
 
 	if file, ok := c.keyboard(); ok {
-		indexes, err := c.menu(ctx, file, p, menu.lines, true, 0, picked, menu.accept)
+		indexes, err := c.pickMany(ctx, file, p, menu.lines, starting, menu.accept)
 		if err != nil {
 			return nil, err
 		}
@@ -670,8 +623,8 @@ func (c *Console) ask(ctx context.Context, p *prompt) (string, error) {
 		return value, nil
 	}
 
-	if file, ok := c.keyboard(); ok && !p.secret {
-		return c.edit(ctx, file, p)
+	if file, ok := c.keyboard(); ok {
+		return c.typeText(ctx, file, p)
 	}
 
 	c.spaceAfterPrompt()

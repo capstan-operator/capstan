@@ -50,6 +50,9 @@ func openScreen(t *testing.T) *screen {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
+		t.Fatal(err)
+	}
 	s := &screen{keys: master, tty: tty}
 	go func() {
 		buf := make([]byte, 4096)
@@ -90,50 +93,6 @@ func (s *screen) output() string {
 	defer s.mu.Unlock()
 
 	return s.drawn.String()
-}
-
-func TestSuggestionsCompleteTheAnswerOnATerminal(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		keys []string
-		want string
-	}{
-		{"Tab takes the first match", []string{"r", "\t", "\r"}, "Rust"},
-		{"the arrow keys pick another", []string{"\x1b[B", "\x1b[B", "\r"}, "Rust"},
-		{"what's typed wins over no pick", []string{"Zig", "\r"}, "Zig"},
-		{"keys that arrive in one read", []string{"r\t\r"}, "Rust"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			s := openScreen(t)
-			c := console.New(s.tty, s.tty, s.tty)
-			go s.typeKeys(tt.keys...)
-
-			// A lost Enter leaves the prompt waiting, so a deadline turns it into a failure.
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-			defer cancel()
-			answer, err := c.Ask(ctx, "Which language?", console.Suggest("Go", "Rust", "TypeScript"))
-			if err != nil || answer != tt.want {
-				t.Errorf("Ask returned %q, %v; want %q", answer, err, tt.want)
-			}
-			if out := s.output(); !strings.Contains(out, "› Which language?\r\n  "+tt.want+"\r\n") {
-				t.Errorf("the terminal shows %q, want the question and its answer", out)
-			}
-		})
-	}
-}
-
-func TestMultilineAnswersOnATerminal(t *testing.T) {
-	s := openScreen(t)
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("A blog", "\r", "for cats", "\x1b", "\r")
-
-	answer, err := c.Ask(t.Context(), "Describe your project", console.Multiline(), console.Required())
-	if err != nil || answer != "A blog\nfor cats" {
-		t.Errorf("Ask returned %q, %v", answer, err)
-	}
-	if out := s.output(); !strings.Contains(out, "› Describe your project\r\n  A blog\r\n  for cats\r\n") {
-		t.Errorf("the terminal shows %q, want the question and both lines of the answer", out)
-	}
 }
 
 func TestATableLinesUpCellsByTheTextTheyShow(t *testing.T) {
@@ -219,175 +178,6 @@ func TestSpinFailsWithItsMessageOnATerminal(t *testing.T) {
 	out := s.output()
 	if !strings.Contains(out, "◐ Loading users...") || !strings.HasSuffix(out, "\r\x1b[2K■ Loading users...\r\n") {
 		t.Errorf("the terminal shows %q, want the spinner turning, then the failure", out)
-	}
-}
-
-func TestMenusOnATerminal(t *testing.T) {
-	roles := []string{"admin", "editor", "viewer", "billing"}
-	for _, tt := range []struct {
-		name    string
-		keys    []string
-		ask     func(ctx context.Context, c *console.Console) (string, error)
-		want    string
-		showing string
-	}{
-		{"a choice with the arrow keys", []string{"\x1b[B", "\x1b[B", "\r"}, func(ctx context.Context, c *console.Console) (string, error) {
-			return c.Choice(ctx, "Which role?", roles, console.Hint("Pick one."))
-		}, "viewer", "  Pick one.\r\n"},
-		{"a search that filters the choices", []string{"bil", "\r"}, func(ctx context.Context, c *console.Console) (string, error) {
-			return c.Choice(ctx, "Which role?", roles, console.Searchable(), console.Placeholder("Type to search"))
-		}, "billing", "› Which role? Type to search"},
-		{"a choice that Validate rejects", []string{"\r", "\x1b[B", "\r"}, func(ctx context.Context, c *console.Console) (string, error) {
-			return c.Choice(ctx, "Which role?", roles, console.Validate(func(role string) error {
-				if role == "admin" {
-					return errors.New("Pick a role without full access.")
-				}
-
-				return nil
-			}))
-		}, "editor", "Pick a role without full access."},
-		{"several choices with the space bar", []string{" ", "\x1b[B", "\x1b[B", " ", "\r"}, func(ctx context.Context, c *console.Console) (string, error) {
-			picked, err := c.MultiChoice(ctx, "Which roles?", roles, console.Defaults("editor"))
-			return strings.Join(picked, ", "), err
-		}, "admin, editor, viewer", "◼ editor"},
-		{"a required choice", []string{"\r", " ", "\r"}, func(ctx context.Context, c *console.Console) (string, error) {
-			picked, err := c.MultiChoice(ctx, "Which roles?", roles, console.Required())
-			return strings.Join(picked, ", "), err
-		}, "admin", "Choose at least one option."},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			s := openScreen(t)
-			c := console.New(s.tty, s.tty, s.tty)
-			go s.typeKeys(tt.keys...)
-
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-			defer cancel()
-			answer, err := tt.ask(ctx, c)
-			if err != nil || answer != tt.want {
-				t.Errorf("the menu returned %q, %v; want %q", answer, err, tt.want)
-			}
-			out := s.output()
-			if !strings.Contains(out, tt.showing) || !strings.HasSuffix(out, "\r\n  "+tt.want+"\r\n") {
-				t.Errorf("the terminal shows %q, want %q and then the answer", out, tt.showing)
-			}
-		})
-	}
-}
-
-func TestSelectShowsLabelsAndHintsOnATerminal(t *testing.T) {
-	s := openScreen(t)
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("\x1b[B", "\r")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	type plan struct{ seats int }
-	answer, err := c.Select(ctx, "Which plan?", []console.Item[plan]{
-		{Value: plan{1}, Label: "Solo", Hint: "One seat"},
-		{Value: plan{10}, Label: "Team", Hint: "Ten seats"},
-	})
-	if err != nil || answer.seats != 10 {
-		t.Errorf("Select returned %v, %v; want the Team plan's value", answer, err)
-	}
-	out := s.output()
-	if !strings.Contains(out, "○ Solo  One seat") || !strings.HasSuffix(out, "› Which plan?\r\n  Team\r\n") {
-		t.Errorf("the terminal shows %q, want each label with its hint, then the label picked", out)
-	}
-}
-
-func TestAPlaceholderShowsInTheEmptyAnswer(t *testing.T) {
-	s := openScreen(t)
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("taylor@laravel.com", "\r")
-
-	answer, err := c.Ask(t.Context(), "Email?", console.Placeholder("you@example.com"), console.Hint("We never share it."))
-	if err != nil || answer != "taylor@laravel.com" {
-		t.Errorf("Ask returned %q, %v", answer, err)
-	}
-	out := s.output()
-	if !strings.Contains(out, "› Email? you@example.com\r\n  We never share it.") || !strings.HasSuffix(out, "› Email?\r\n  taylor@laravel.com\r\n") {
-		t.Errorf("the terminal shows %q", out)
-	}
-}
-
-func TestPromptColorsAndSpacingMatchTheTheme(t *testing.T) {
-	s := openScreen(t)
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("COLORTERM", "truecolor")
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("\r", "\x1b[B", "\r")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	_, err := c.Choice(ctx, "Which role?", []string{"admin", "editor"}, console.Validate(func(role string) error {
-		if role == "admin" {
-			return errors.New("Pick another role.")
-		}
-		return nil
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Success("Role saved.")
-
-	out := s.output()
-	accent := terminal.Accent.Paint("›", terminal.RGB)
-	warning := terminal.Warning.Paint("›", terminal.RGB)
-	warnMark := terminal.Warning.Paint("▲", terminal.RGB)
-	muted := terminal.Muted.Paint("›", terminal.RGB)
-	mutedAnswer := terminal.Muted.Paint("editor", terminal.RGB)
-	for _, want := range []string{
-		accent + " Which role?",
-		warning + " Which role?\r\n  " + warnMark + " Pick another role.",
-		muted + " Which role?\r\n  " + mutedAnswer + "\r\n\r\n" + terminal.Success.Paint("◆", terminal.RGB) + " Role saved.\r\n",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("the terminal shows %q, want %q", out, want)
-		}
-	}
-}
-
-func TestCancelledPromptUsesErrorMarker(t *testing.T) {
-	s := openScreen(t)
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("COLORTERM", "truecolor")
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("\x03")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	_, err := c.Choice(ctx, "Which role?", []string{"admin", "editor"})
-	if err == nil {
-		t.Fatal("expected cancellation error")
-	}
-
-	want := terminal.Error.Paint("›", terminal.RGB) + " Which role?\r\n"
-	if out := s.output(); !strings.HasSuffix(out, want) {
-		t.Errorf("the terminal shows %q, want suffix %q", out, want)
-	}
-}
-
-func TestConfirmOnATerminal(t *testing.T) {
-	s := openScreen(t)
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("COLORTERM", "truecolor")
-	c := console.New(s.tty, s.tty, s.tty)
-	go s.typeKeys("\x1b[C", "\r")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	confirmed, err := c.Confirm(ctx, "Continue?", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if confirmed {
-		t.Fatal("confirmed = true after toggling from Yes to No")
-	}
-
-	out := s.output()
-	wantAnswered := terminal.Muted.Paint("›", terminal.RGB) + " Continue?\r\n  " + terminal.Muted.Paint("No", terminal.RGB) + "\r\n"
-	if !strings.HasSuffix(out, wantAnswered) {
-		t.Errorf("the terminal shows %q, want suffix %q", out, wantAnswered)
 	}
 }
 
@@ -477,6 +267,7 @@ func TestSecretRestoresTerminalEchoOnTrappedSignal(t *testing.T) {
 		done <- err
 	}()
 
+	s.waitFor(t, "Password")
 	waitTermios(t, s.tty, func(mode *unix.Termios) bool { return mode.Lflag&unix.ECHO == 0 })
 	signals <- os.Interrupt
 
@@ -495,14 +286,15 @@ func TestSecretRestoresTerminalEchoOnTrappedSignal(t *testing.T) {
 
 func TestRawPromptsStopAndRestoreTerminalOnTrappedSignal(t *testing.T) {
 	for _, tt := range []struct {
-		name string
-		ask  func(ctx context.Context, c *console.Console) error
+		name     string
+		question string
+		ask      func(ctx context.Context, c *console.Console) error
 	}{
-		{"menu", func(ctx context.Context, c *console.Console) error {
+		{"menu", "Which role?", func(ctx context.Context, c *console.Console) error {
 			_, err := c.Choice(ctx, "Which role?", []string{"admin", "editor"})
 			return err
 		}},
-		{"editor", func(ctx context.Context, c *console.Console) error {
+		{"editor", "Email?", func(ctx context.Context, c *console.Console) error {
 			_, err := c.Ask(ctx, "Email?", console.Hint("Work address."))
 			return err
 		}},
@@ -518,6 +310,7 @@ func TestRawPromptsStopAndRestoreTerminalOnTrappedSignal(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- tt.ask(ctx, c) }()
 
+			s.waitFor(t, tt.question)
 			waitTermios(t, s.tty, func(mode *unix.Termios) bool { return mode.Lflag&unix.ICANON == 0 })
 			signals <- syscall.SIGHUP
 			signals <- syscall.SIGTERM

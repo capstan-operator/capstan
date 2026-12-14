@@ -168,6 +168,8 @@ if err != nil {
 }
 ```
 
+On a terminal, a prompt takes the arrow keys, Space to pick in a multiple choice, and Enter to submit. In a multiline answer, Alt+Enter or Ctrl+J adds a line. Ctrl+C stops the command with status 130.
+
 A prompt needs a terminal. Without one, it uses its default answer, or it returns an error when it has none. A command that runs in a pipeline must not depend on an answer.
 
 <a name="scheduling-tasks"></a>
