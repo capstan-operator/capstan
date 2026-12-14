@@ -1,0 +1,10 @@
+
+[TestATableLinesUpCellsByTheTextTheyShow - 1]
+┌───────────┬─────┐
+│ Status    │ Run │
+├───────────┼─────┤
+│ [38;5;42mCompleted[0m │ 1   │
+│ [38;5;204mFailed[0m    │ 2   │
+└───────────┴─────┘
+
+---

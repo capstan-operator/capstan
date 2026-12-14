@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gkampitakis/go-snaps/snaps"
 	"golang.org/x/sys/unix"
 
 	"github.com/capstan-operator/capstan/internal/terminal"
@@ -105,15 +106,7 @@ func TestATableLinesUpCellsByTheTextTheyShow(t *testing.T) {
 		{c.Paint(console.Error, "Failed"), "2"},
 	})
 
-	want := "┌───────────┬─────┐\r\n" +
-		"│ Status    │ Run │\r\n" +
-		"├───────────┼─────┤\r\n" +
-		"│ \x1b[38;5;42mCompleted\x1b[0m │ 1   │\r\n" +
-		"│ \x1b[38;5;204mFailed\x1b[0m    │ 2   │\r\n" +
-		"└───────────┴─────┘\r\n"
-	if out := s.output(); out != want {
-		t.Errorf("the terminal shows %q, want %q", out, want)
-	}
+	snaps.MatchSnapshot(t, strings.ReplaceAll(s.output(), "\r\n", "\n"))
 }
 
 func TestProgressDrawsABarAndEndsWithItsMessage(t *testing.T) {
