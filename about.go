@@ -3,12 +3,13 @@ package operator
 import (
 	"cmp"
 	"context"
-	"flag"
 	"os"
 	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/crd"
@@ -19,10 +20,13 @@ type about struct{ opts Options }
 func (about) Name() string        { return "about" }
 func (about) Description() string { return "Show the operator name, group and kinds" }
 
-func (a about) Run(ctx context.Context, c *console.Console) error {
-	if err := parseFlags("about", "about", c.Args, func(*flag.FlagSet) {}); err != nil {
-		return err
-	}
+func (a about) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, a) }
+
+func (a about) command(ctx context.Context, c *console.Console) *cobra.Command {
+	return withoutFlags(ctx, c, a, a.execute)
+}
+
+func (a about) execute(ctx context.Context, c *console.Console) error {
 	need, kindsErr := webhooksOf(a.opts)
 	rows := [][]string{
 		{"Name", a.opts.Name},

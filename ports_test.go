@@ -9,28 +9,32 @@ import (
 )
 
 func TestRunPortFlagsOverrideOnlyWhatIsGiven(t *testing.T) {
-	base := ports{metrics: 8080, health: 8081, webhook: 9443}
+	ctx, err := runContext(t.Context(), []string{"--metrics-port=9000", "--health-port", "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	got, given, err := parseRunPorts(base, []string{"--metrics-port=9000", "--health-port", "0"})
+	got := servedPorts(ctx)
 
-	if err != nil || !given || got != (ports{metrics: 9000, health: 0, webhook: 9443}) {
-		t.Fatalf("got %+v given=%v err=%v", got, given, err)
+	if want := (ports{metrics: 9000, health: 0, webhook: 9443, debug: 8082}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
 
-func TestRunWithoutPortFlagsKeepsTheBase(t *testing.T) {
-	base := ports{metrics: 8080, health: 8081, webhook: 9443}
+func TestRunWithoutPortFlagsKeepsTheDefaults(t *testing.T) {
+	ctx, err := runContext(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	got, given, err := parseRunPorts(base, nil)
-
-	if err != nil || given || got != base {
-		t.Fatalf("got %+v given=%v err=%v", got, given, err)
+	if got := servedPorts(ctx); got != defaultPorts() {
+		t.Fatalf("got %+v", got)
 	}
 }
 
 func TestRunPortFlagsRejectANegativeOrTooLargePort(t *testing.T) {
 	for _, arg := range []string{"--metrics-port=-1", "--webhook-port=70000", "--health-port=abc"} {
-		if _, _, err := parseRunPorts(ports{}, []string{arg}); err == nil {
+		if _, err := runContext(t.Context(), []string{arg}); err == nil {
 			t.Fatalf("%s accepted", arg)
 		}
 	}
@@ -95,14 +99,6 @@ func TestAnOffPortIsNotChecked(t *testing.T) {
 	}
 }
 
-func TestLocalIsTakenOutOfTheRunArguments(t *testing.T) {
-	rest, local := withoutLocal([]string{"--metrics-port=1", "--local"})
-
-	if !local || len(rest) != 1 || rest[0] != "--metrics-port=1" {
-		t.Fatalf("rest=%v local=%v", rest, local)
-	}
-}
-
 func TestLocalRunWithOneRunPortFlagKeepsTheDefaultsOfTheOthers(t *testing.T) {
 	ctx, err := runContext(t.Context(), []string{"--local", "--health-port=18081"})
 	if err != nil {
@@ -137,5 +133,15 @@ func TestLocalRunWithACertDirAndAPortFlagServesTheWebhookOnItsDefaultPort(t *tes
 
 	if !serving || l.Port != 9443 || l.CertDir != "certs" {
 		t.Fatalf("listener=%+v serving=%v", l, serving)
+	}
+}
+
+func TestRunAcceptsAPortFlagWithAnEqualsSignAndWithASpace(t *testing.T) {
+	for _, args := range [][]string{{"--debug-port=9000"}, {"--debug-port", "9000"}} {
+		ctx, err := runContext(t.Context(), args)
+
+		if err != nil || servedPorts(ctx).debug != 9000 {
+			t.Errorf("%v: debug=%d err=%v", args, servedPorts(ctx).debug, err)
+		}
 	}
 }

@@ -125,7 +125,11 @@ var All = []operator.Command{
 }
 ```
 
-The built-in commands need no entry. Four commands belong to the `capstan` CLI and not to your binary: `capstan new`, `capstan dev`, `capstan self-update` and `capstan version`. To run a command of your project that has one of these names, write `capstan -- <command>`.
+The built-in commands need no entry. Five commands belong to the `capstan` CLI and not to your binary: `capstan new`, `capstan dev`, `capstan self-update`, `capstan version` and `capstan completion`. To run a command of your project that has one of these names, write `capstan -- <command>`.
+
+`capstan completion bash`, `zsh` or `fish` prints the completion script of the CLI for that shell. It completes the commands of the CLI, not the commands of your project.
+
+Every command of the CLI and every built-in command takes `--help`, and prints its flags. Your own commands receive `--help` like any other argument.
 
 <a name="writing-output"></a>
 ## Writing output

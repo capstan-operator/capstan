@@ -198,7 +198,7 @@ func TestForwardingOutsideAProjectFails(t *testing.T) {
 func TestHelpListsNew(t *testing.T) {
 	for _, args := range [][]string{{}, {"-h"}, {"--help"}} {
 		out, code := operatorIn(t, t.TempDir(), nil, args...)
-		if code != 0 || !strings.Contains(out, "capstan new <name>") {
+		if code != 0 || !strings.Contains(out, "Create a new operator project") {
 			t.Errorf("args %v: got %d: %s", args, code, out)
 		}
 	}
@@ -207,7 +207,7 @@ func TestHelpListsNew(t *testing.T) {
 func TestHelpListsSelfUpdateAndTheProjectCommands(t *testing.T) {
 	out, _ := operatorIn(t, t.TempDir(), nil, "--help")
 
-	for _, want := range []string{"capstan self-update", "make:resource", "about", "build", "migrate"} {
+	for _, want := range []string{"self-update", "make:resource", "about", "build", "migrate"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help has no %q:\n%s", want, out)
 		}
@@ -333,7 +333,7 @@ func TestListOutsideAProjectShowsTheHelpAndSaysProjectCommandsAppearInsideOne(t 
 	for _, args := range [][]string{{}, {"list"}} {
 		out, code := operatorIn(t, t.TempDir(), nil, args...)
 
-		if code != 0 || !strings.Contains(out, "capstan new <name>") || !strings.Contains(out, "appear when you run capstan inside a project") {
+		if code != 0 || !strings.Contains(out, "Create a new operator project") || !strings.Contains(out, "appear when you run capstan inside a project") {
 			t.Errorf("args %v: got %d: %s", args, code, out)
 		}
 	}
@@ -371,7 +371,7 @@ func Options() operator.Options {
 		if code != 0 {
 			t.Fatalf("args %v: got %d: %s", args, code, out)
 		}
-		for _, want := range []string{"capstan new <name>", "capstan self-update", "about", "install", "schedule:list", "make:settings", "ping", "Answer pong"} {
+		for _, want := range []string{"Create a new operator project", "self-update", "about", "install", "schedule:list", "make:settings", "ping", "Answer pong"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("args %v: no %q in:\n%s", args, want, out)
 			}
@@ -410,7 +410,7 @@ func Options() operator.Options {
 	}
 
 	listing, code := operatorIn(t, project, nil, "list")
-	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "capstan new <name>") || !strings.Contains(listing, "My own list") {
+	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "Create a new operator project") || !strings.Contains(listing, "My own list") {
 		t.Fatalf("capstan list (%d):\n%s", code, listing)
 	}
 	own, code := operatorIn(t, project, nil, "--", "list")
@@ -422,4 +422,37 @@ func Options() operator.Options {
 func matchSnapshot(t *testing.T, text string) {
 	t.Helper()
 	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, text)
+}
+
+func TestTheHelpOfTheCLIListsItsCommandsAndTheProjectCommands(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "--help")
+
+	if code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, out)
+}
+
+func TestCompletionForZshPrintsAScript(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "completion", "zsh")
+
+	if code != 0 || !strings.HasPrefix(out, "#compdef capstan") {
+		t.Fatalf("code=%d out=%.80q", code, out)
+	}
+}
+
+func TestAnUnknownFlagOnNewGivesTheUsageDiagnosticAndExitsOne(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "new", "--nope")
+
+	if code != 1 || !strings.Contains(out, "error: unknown flag: --nope\n   = help: usage: capstan new <name> [flags]") {
+		t.Fatalf("code=%d out=%q", code, out)
+	}
+}
+
+func TestHelpOfADevCommandExitsZero(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "dev", "--help")
+
+	if code != 0 || !strings.Contains(out, "--webhook-port int") {
+		t.Fatalf("code=%d out=%q", code, out)
+	}
 }

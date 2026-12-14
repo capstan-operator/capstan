@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"runtime/debug"
 )
 
@@ -29,7 +28,7 @@ func printVersion() int {
 	if current == "" {
 		current = "dev"
 	}
-	fmt.Println("capstan", current)
+	stdio().Line("capstan " + current)
 
 	return 0
 }

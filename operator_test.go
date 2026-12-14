@@ -243,7 +243,7 @@ func TestMakeResourceRefusesBadArguments(t *testing.T) {
 	}{
 		"no name":        {[]string{"make:resource", "--group=db.acme.io"}, "usage: make:resource NAME"},
 		"two names":      {[]string{"make:resource", "A", "B", "--group=db.acme.io"}, "usage: make:resource NAME"},
-		"unknown flag":   {[]string{"make:resource", "Database", "--group=db.acme.io", "--nope"}, "flag provided but not defined"},
+		"unknown flag":   {[]string{"make:resource", "Database", "--group=db.acme.io", "--nope"}, "unknown flag: --nope"},
 		"lowercase kind": {[]string{"make:resource", "database", "--group=db.acme.io"}, "exported Go identifier"},
 		"bad version": {
 			[]string{"make:resource", "Database", "--group=db.acme.io", "--version=v0"},
@@ -458,7 +458,7 @@ func TestMakeSettingsRefusesBadArguments(t *testing.T) {
 	}{
 		"no name":        {[]string{"make:settings"}, "usage: make:settings NAME"},
 		"not settings":   {[]string{"make:settings", "Postgres", "--group=db.acme.io"}, "must end in Settings"},
-		"unknown flag":   {[]string{"make:settings", "PostgresSettings", "--nope"}, "flag provided but not defined"},
+		"unknown flag":   {[]string{"make:settings", "PostgresSettings", "--nope"}, "unknown flag: --nope"},
 		"no group known": {[]string{"make:settings", "PostgresSettings"}, "--group"},
 	}
 
@@ -482,7 +482,7 @@ func TestHelpOnEveryBuiltInCommandPrintsItsUsageAndExitsZeroWithoutReachingAClus
 	for _, command := range commands {
 		code, stdout, stderr := execute(t, operator.Options{}, command, "--help")
 
-		if code != 0 || !strings.Contains(stdout, "usage: "+command) || stderr != "" || strings.Contains(stdout, "help requested") {
+		if code != 0 || !strings.Contains(stdout, "Usage:\n  app "+command) || stderr != "" || strings.Contains(stdout, "help requested") {
 			t.Errorf("%s: code=%d stdout=%q stderr=%q", command, code, stdout, stderr)
 		}
 	}

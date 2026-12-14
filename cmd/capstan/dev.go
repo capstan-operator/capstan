@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -20,6 +19,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -27,10 +27,7 @@ import (
 	"github.com/capstan-operator/capstan/internal/diag"
 )
 
-const (
-	airPackage = "github.com/air-verse/air@v1.67.5"
-	devUsage   = "capstan dev [--kubeconfig=<file>] [--context=<name>] [--yes] [--metrics-port=8080] [--health-port=0] [--webhook-port=9443] [--debug-port=<free port>]"
-)
+const airPackage = "github.com/air-verse/air@v1.67.5"
 
 const devDebugFile = "health"
 
@@ -47,39 +44,64 @@ type devOptions struct {
 	webhookDir  string
 }
 
-func parseDevFlags(args []string) (devOptions, error) {
-	opts := devOptions{metricsPort: 8080, healthPort: 0, webhookPort: 9443}
-	fs := flag.NewFlagSet("dev", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.IntVar(&opts.metricsPort, "metrics-port", opts.metricsPort, "")
-	fs.IntVar(&opts.healthPort, "health-port", opts.healthPort, "")
-	fs.IntVar(&opts.webhookPort, "webhook-port", opts.webhookPort, "")
-	fs.IntVar(&opts.debugPort, "debug-port", opts.debugPort, "")
-	fs.StringVar(&opts.kubeconfig, "kubeconfig", "", "")
-	fs.StringVar(&opts.context, "context", "", "")
-	fs.BoolVar(&opts.yes, "yes", false, "")
-	if err := fs.Parse(args); err != nil {
-		return opts, diag.Usage(err.Error(), devUsage)
+func newDevCommand(opts *devOptions, run func()) *cobra.Command {
+	*opts = devOptions{metricsPort: 8080, healthPort: 0, webhookPort: 9443}
+	cmd := &cobra.Command{
+		Use:   "dev",
+		Short: "Run the operator against a cluster from your kubeconfig and rebuild on change",
+		Args: func(cmd *cobra.Command, args []string) error {
+			return usageExit(checkDevArguments(opts, cmd, args))
+		},
+		Run: func(*cobra.Command, []string) { run() },
 	}
-	fs.Visit(func(f *flag.Flag) { opts.debugGiven = opts.debugGiven || f.Name == "debug-port" })
-	if fs.NArg() > 0 {
-		return opts, diag.Usage(fmt.Sprintf("unexpected argument %q", fs.Arg(0)), devUsage)
+	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
+	})
+	fs := cmd.Flags()
+	fs.IntVar(&opts.metricsPort, "metrics-port", opts.metricsPort, "port of the metrics server, 0 turns it off")
+	fs.IntVar(&opts.healthPort, "health-port", opts.healthPort, "port of the health probes, 0 turns them off")
+	fs.IntVar(&opts.webhookPort, "webhook-port", opts.webhookPort, "port of the webhook server, 0 turns it off")
+	fs.IntVar(&opts.debugPort, "debug-port", opts.debugPort, "port of the explain endpoints, default a free port")
+	fs.StringVar(&opts.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
+	fs.StringVar(&opts.context, "context", "", "context of the kubeconfig")
+	fs.BoolVar(&opts.yes, "yes", false, "apply the CRDs to a cluster that is not local without asking")
+
+	return cmd
+}
+
+func usageExit(err error) error {
+	if err == nil {
+		return nil
 	}
-	for name, port := range map[string]int{"metrics-port": opts.metricsPort, "health-port": opts.healthPort, "webhook-port": opts.webhookPort, "debug-port": opts.debugPort} {
-		if port < 0 || port > 65535 {
-			return opts, diag.Usage(fmt.Sprintf("--%s %d is not a port", name, port), devUsage)
+
+	return &exitStatus{code: 2, err: err}
+}
+
+func checkDevArguments(opts *devOptions, cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return diag.Usage(fmt.Sprintf("unexpected argument %q", args[0]), usageOf(cmd))
+	}
+	opts.debugGiven = cmd.Flags().Changed("debug-port")
+	for _, p := range []struct {
+		name string
+		port int
+	}{{"metrics-port", opts.metricsPort}, {"health-port", opts.healthPort}, {"webhook-port", opts.webhookPort}, {"debug-port", opts.debugPort}} {
+		if p.port < 0 || p.port > 65535 {
+			return diag.Usage(fmt.Sprintf("--%s %d is not a port", p.name, p.port), usageOf(cmd))
 		}
 	}
 
-	return opts, nil
+	return nil
 }
 
-func dev(args []string) int {
-	opts, err := parseDevFlags(args)
-	if err != nil {
-		fail(err)
-		return 2
-	}
+func parseDevFlags(args []string) (devOptions, error) {
+	var opts devOptions
+	err := execute(newDevCommand(&opts, func() {}), args)
+
+	return opts, err
+}
+
+func runDevCommand(opts devOptions) int {
 	if err := runDev(opts); err != nil {
 		fail(err)
 		return 1
@@ -98,7 +120,7 @@ func runDev(opts devOptions) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("cluster: %s (%s)\n", target.context, target.server)
+	stdio().Linef("cluster: %s (%s)", target.context, target.server)
 	if err := confirmCluster(target, opts.yes, os.Stdin, os.Stdout, isTerminal(os.Stdin)); err != nil {
 		return err
 	}
@@ -146,7 +168,7 @@ func setUpWebhooks(opts *devOptions, target cluster, binary, root string) error 
 	}
 	node, ok := kindNodeOf(target.context)
 	if !ok {
-		fmt.Printf("webhooks: off, %s is not a kind cluster\n", target.context)
+		stdio().Linef("webhooks: off, %s is not a kind cluster", target.context)
 		return nil
 	}
 	host, err := detectWebhookHost(runIn(root), node, opts.webhookPort)
@@ -155,7 +177,7 @@ func setUpWebhooks(opts *devOptions, target cluster, binary, root string) error 
 	}
 	opts.webhookURL = webhookURL(host, opts.webhookPort)
 	opts.webhookDir = filepath.Join("bin", "dev", "webhooks")
-	fmt.Printf("webhooks: %s (reached from %s)\n", opts.webhookURL, node)
+	stdio().Linef("webhooks: %s (reached from %s)", opts.webhookURL, node)
 
 	return nil
 }

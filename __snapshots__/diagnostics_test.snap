@@ -36,12 +36,14 @@ error: unknown kind "lamp"
 
 [TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks - 1]
 error: explain needs a kind and a name when there is no terminal to ask
-   = help: usage: explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]
+   = help: usage: explain [<kind>[/<name>]] [flags]
+   = help: run `capstan explain --help` to see every flag
 
 ---
 
 [TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks - 2]
 error: explain needs a kind and a name when there is no terminal to ask
-   = help: usage: explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]
+   = help: usage: explain [<kind>[/<name>]] [flags]
+   = help: run `capstan explain --help` to see every flag
 
 ---

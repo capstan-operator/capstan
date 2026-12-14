@@ -2,9 +2,10 @@ package operator
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/date"
@@ -17,9 +18,14 @@ func (scheduleList) Name() string        { return "schedule:list" }
 func (scheduleList) Description() string { return "List the scheduled tasks and their next run time" }
 
 func (s scheduleList) Run(ctx context.Context, c *console.Console) error {
-	if err := parseFlags("schedule:list", "schedule:list", c.Args, func(*flag.FlagSet) {}); err != nil {
-		return err
-	}
+	return runBuiltin(ctx, c, s)
+}
+
+func (s scheduleList) command(ctx context.Context, c *console.Console) *cobra.Command {
+	return withoutFlags(ctx, c, s, s.execute)
+}
+
+func (s scheduleList) execute(ctx context.Context, c *console.Console) error {
 	if s.opts.Schedule == nil {
 		c.Info("no scheduled tasks registered")
 

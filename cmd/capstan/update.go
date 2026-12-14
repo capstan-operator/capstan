@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/capstan-operator/capstan/console"
 )
 
 const (
@@ -81,11 +83,7 @@ func knownLatest() (string, bool) {
 }
 
 func printNotice(w *os.File, current, latest string) {
-	line := fmt.Sprintf("Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
-	if os.Getenv("NO_COLOR") == "" && isTerminal(w) {
-		line = "\x1b[33m" + line + "\x1b[0m"
-	}
-	fmt.Fprintln(w, line)
+	console.New(os.Stdin, os.Stdout, w).Warnf("Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
 }
 
 func latestTag(ctx context.Context, base string) (string, error) {

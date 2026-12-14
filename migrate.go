@@ -3,11 +3,11 @@ package operator
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -32,9 +32,14 @@ func (migrateStorage) Description() string {
 }
 
 func (m migrateStorage) Run(ctx context.Context, c *console.Console) error {
-	if err := parseFlags("migrate", "migrate", c.Args, func(*flag.FlagSet) {}); err != nil {
-		return err
-	}
+	return runBuiltin(ctx, c, m)
+}
+
+func (m migrateStorage) command(ctx context.Context, c *console.Console) *cobra.Command {
+	return withoutFlags(ctx, c, m, m.execute)
+}
+
+func (m migrateStorage) execute(ctx context.Context, c *console.Console) error {
 	api := ClientFrom(ctx)
 	if api == nil {
 		cfg, err := clusterConfig()

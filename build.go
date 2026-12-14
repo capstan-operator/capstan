@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -13,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/manifest"
 )
-
-const buildUsage = "build [--out=deploy] [--check] [--service=NAME] [--namespace=NS] [--watch-namespace=NS]"
 
 type build struct{ opts Options }
 
@@ -33,18 +32,29 @@ type buildFlags struct {
 	deployment
 }
 
-func (b build) Run(_ context.Context, c *console.Console) error {
+func (b build) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, b) }
+
+func (b build) command(ctx context.Context, c *console.Console) *cobra.Command {
 	flags := buildFlags{out: "deploy"}
-	err := parseFlags("build", buildUsage, c.Args, func(set *flag.FlagSet) {
-		set.StringVar(&flags.out, "out", flags.out, "folder to write the files to")
-		set.BoolVar(&flags.check, "check", false, "write nothing, fail when the folder differs from what the code gives")
-		set.StringVar(&flags.service, "service", "", "Service the webhooks call, default the operator name")
-		set.StringVar(&flags.namespace, "namespace", "", "namespace of the operator, default the operator name")
-		set.StringVar(&flags.watchNamespace, "watch-namespace", "", "the only namespace the operator watches")
-	})
-	if err != nil {
-		return err
+	cmd := &cobra.Command{
+		Use:   "build",
+		Short: b.Description(),
+		Args:  noArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return b.execute(ctx, c, flags)
+		},
 	}
+	set := cmd.Flags()
+	set.StringVar(&flags.out, "out", flags.out, "folder to write the files to")
+	set.BoolVar(&flags.check, "check", false, "write nothing, fail when the folder differs from what the code gives")
+	set.StringVar(&flags.service, "service", "", "Service the webhooks call, default the operator name")
+	set.StringVar(&flags.namespace, "namespace", "", "namespace of the operator, default the operator name")
+	set.StringVar(&flags.watchNamespace, "watch-namespace", "", "the only namespace the operator watches")
+
+	return cmd
+}
+
+func (b build) execute(_ context.Context, c *console.Console, flags buildFlags) error {
 	if strings.TrimSpace(flags.out) == "" {
 		return errors.New("--out is empty")
 	}
