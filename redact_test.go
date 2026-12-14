@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/capstan-operator/capstan/httpclient"
 )
@@ -99,9 +98,9 @@ func TestARedactedErrorHidesTheValueButStillMatchesTheOriginal(t *testing.T) {
 }
 
 func TestARequestRedactsWhatItReadsFromSecretsWithGetAndList(t *testing.T) {
-	subject := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "sessions", Namespace: "ns"}}
-	one := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "one", Namespace: "ns", Labels: map[string]string{"l": "x"}}, Data: map[string][]byte{"k": []byte("value-from-get")}}
-	two := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "two", Namespace: "ns", Labels: map[string]string{"l": "x"}}, Data: map[string][]byte{"k": []byte("value-from-list")}}
+	subject := &corev1.ConfigMap{Name: "sessions", Namespace: "ns"}
+	one := &corev1.Secret{Name: "one", Namespace: "ns", Labels: map[string]string{"l": "x"}, Data: map[string][]byte{"k": []byte("value-from-get")}}
+	two := &corev1.Secret{Name: "two", Namespace: "ns", Labels: map[string]string{"l": "x"}, Data: map[string][]byte{"k": []byte("value-from-list")}}
 	r := NewRequest(subject).Reading(one, two)
 
 	if _, err := r.Get[corev1.Secret]("one"); err != nil {

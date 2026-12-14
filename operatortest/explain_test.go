@@ -80,7 +80,7 @@ func TestATraceListsTheObjectsAnApplyPruned(t *testing.T) {
 	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
 		var objs []client.Object
 		for _, name := range []string{"a", "b"}[:cache.Spec.Replicas] {
-			objs = append(objs, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name}})
+			objs = append(objs, &corev1.ConfigMap{Name: name})
 		}
 
 		return operator.Apply(objs...)
@@ -149,7 +149,7 @@ func TestATraceNeverHoldsASecretValue(t *testing.T) {
 			return operator.Fail(errors.New("login with " + token + " failed"))
 		}
 
-		return operator.Apply(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "copy"}, Data: creds.Data}).NotReady("LoginFailed", "login with %s failed", token)
+		return operator.Apply(&corev1.Secret{Name: "copy", Data: creds.Data}).NotReady("LoginFailed", "login with %s failed", token)
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Reads[corev1.Secret]().Owns[corev1.Secret]() })
 	cluster.Create(secret("creds", "s3cret-token"))
@@ -213,7 +213,7 @@ func TestATraceRecordsTheObjectsSweptFromAMember(t *testing.T) {
 
 func TestATraceNamesThePodsOfACall(t *testing.T) {
 	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
-		set := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: cache.Name}, Spec: appsv1.StatefulSetSpec{Selector: &metav1.LabelSelector{MatchLabels: operator.Labels(cache)}}}
+		set := &appsv1.StatefulSet{Name: cache.Name, Spec: appsv1.StatefulSetSpec{Selector: &metav1.LabelSelector{MatchLabels: operator.Labels(cache)}}}
 		_, err := r.PodsOf(set)
 		if err != nil {
 			return operator.Fail(err)

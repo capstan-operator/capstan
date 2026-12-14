@@ -155,7 +155,7 @@ func (s *gridSpec) Rules() ruleschema.Rules {
 
 type grid struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              gridSpec `json:"spec"`
 }
 
@@ -242,7 +242,7 @@ func (s *bucketSpec) Rules() ruleschema.Rules {
 
 type bucket struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              bucketSpec `json:"spec"`
 }
 

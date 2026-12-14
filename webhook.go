@@ -129,7 +129,7 @@ func (w *Webhook) Reads[U any, PU interface {
 			return w
 		}
 	}
-	w.reads = append(w.reads, readKind{ownedKind: ownedKind{typ: typ, new: func() client.Object { return PU(new(U)) }}})
+	w.reads = append(w.reads, readKind{typ: typ, new: func() client.Object { return PU(new(U)) }})
 
 	return w
 }
@@ -256,21 +256,19 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 		ClientConfig: admissionregistrationv1.WebhookClientConfig{Service: &admissionregistrationv1.ServiceReference{
 			Name:      target.service,
 			Namespace: target.namespace,
-			Path:      ptr.To(g.path()),
-			Port:      ptr.To(int32(webhookServicePort)),
+			Path:      new(g.path()),
+			Port:      new(int32(webhookServicePort)),
 		}},
 		Rules: []admissionregistrationv1.RuleWithOperations{{
-			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
-			Rule: admissionregistrationv1.Rule{
-				APIGroups:   []string{g.gvk.Group},
-				APIVersions: []string{g.gvk.Version},
-				Resources:   []string{crd.Resource(g.gvk.Kind)},
-			},
+			Operations:  []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
+			APIGroups:   []string{g.gvk.Group},
+			APIVersions: []string{g.gvk.Version},
+			Resources:   []string{crd.Resource(g.gvk.Kind)},
 		}},
 		FailurePolicy:           &policy,
 		MatchPolicy:             &match,
 		SideEffects:             &sideEffects,
-		TimeoutSeconds:          ptr.To(int32(webhookTimeoutSeconds)),
+		TimeoutSeconds:          new(int32(webhookTimeoutSeconds)),
 		AdmissionReviewVersions: []string{"v1"},
 	}
 	if len(g.objectLabels) > 0 {
@@ -312,16 +310,16 @@ func webhookConfigurations(opts Options, target deployment) (*admissionregistrat
 		case validatingPhase:
 			if validating == nil {
 				validating = &admissionregistrationv1.ValidatingWebhookConfiguration{
-					TypeMeta:   metav1.TypeMeta{APIVersion: "admissionregistration.k8s.io/v1", Kind: "ValidatingWebhookConfiguration"},
-					ObjectMeta: metav1.ObjectMeta{Name: opts.Name, Labels: labels},
+					APIVersion: "admissionregistration.k8s.io/v1", Kind: "ValidatingWebhookConfiguration",
+					Name: opts.Name, Labels: labels,
 				}
 			}
 			validating.Webhooks = append(validating.Webhooks, wh)
 		case mutatingPhase:
 			if mutating == nil {
 				mutating = &admissionregistrationv1.MutatingWebhookConfiguration{
-					TypeMeta:   metav1.TypeMeta{APIVersion: "admissionregistration.k8s.io/v1", Kind: "MutatingWebhookConfiguration"},
-					ObjectMeta: metav1.ObjectMeta{Name: opts.Name, Labels: labels},
+					APIVersion: "admissionregistration.k8s.io/v1", Kind: "MutatingWebhookConfiguration",
+					Name: opts.Name, Labels: labels,
 				}
 			}
 			mutating.Webhooks = append(mutating.Webhooks, admissionregistrationv1.MutatingWebhook{

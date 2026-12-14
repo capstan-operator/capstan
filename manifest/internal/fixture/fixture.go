@@ -7,7 +7,7 @@ import (
 
 type Cache struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 
 	Spec   CacheSpec   `json:"spec,omitempty"`
 	Status CacheStatus `json:"status,omitempty"`

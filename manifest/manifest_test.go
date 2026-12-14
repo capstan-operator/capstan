@@ -12,7 +12,6 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -36,8 +35,8 @@ func spec(t *testing.T) manifest.Spec {
 		Name: "sessions",
 		CRDs: []*apiextensionsv1.CustomResourceDefinition{def},
 		Roles: []runtime.Object{&rbacv1.ClusterRole{
-			TypeMeta:   metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole"},
-			ObjectMeta: metav1.ObjectMeta{Name: "sessions"},
+			APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole",
+			Name: "sessions",
 			Rules: []rbacv1.PolicyRule{
 				{APIGroups: []string{""}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},
 				{APIGroups: []string{"cache.acme.io"}, Resources: []string{"caches"}, Verbs: []string{"get", "list", "watch", "update", "patch"}},
@@ -48,20 +47,20 @@ func spec(t *testing.T) manifest.Spec {
 
 func webhooks(s manifest.Spec) manifest.Spec {
 	s.Validating = &admissionregistrationv1.ValidatingWebhookConfiguration{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "admissionregistration.k8s.io/v1", Kind: "ValidatingWebhookConfiguration"},
-		ObjectMeta: metav1.ObjectMeta{Name: "sessions"},
+		APIVersion: "admissionregistration.k8s.io/v1", Kind: "ValidatingWebhookConfiguration",
+		Name: "sessions",
 		Webhooks: []admissionregistrationv1.ValidatingWebhook{{
 			Name:                    "caches.cache.acme.io",
 			AdmissionReviewVersions: []string{"v1"},
 			SideEffects:             ptr.To(admissionregistrationv1.SideEffectClassNone),
 			ClientConfig: admissionregistrationv1.WebhookClientConfig{
-				Service: &admissionregistrationv1.ServiceReference{Name: "sessions", Namespace: "sessions", Path: ptr.To("/validate")},
+				Service: &admissionregistrationv1.ServiceReference{Name: "sessions", Namespace: "sessions", Path: new("/validate")},
 			},
 		}},
 	}
 	s.Mutating = &admissionregistrationv1.MutatingWebhookConfiguration{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "admissionregistration.k8s.io/v1", Kind: "MutatingWebhookConfiguration"},
-		ObjectMeta: metav1.ObjectMeta{Name: "sessions"},
+		APIVersion: "admissionregistration.k8s.io/v1", Kind: "MutatingWebhookConfiguration",
+		Name: "sessions",
 	}
 
 	return s

@@ -86,7 +86,7 @@ func TestASecretValueTheRunWroteIsHiddenInTheCondition(t *testing.T) {
 		password := "generated-password"
 
 		return operator.Apply(&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "db"},
+			Name:       "db",
 			StringData: map[string]string{"password": password},
 		}).NotReady("Pending", "password is %s", password)
 	}

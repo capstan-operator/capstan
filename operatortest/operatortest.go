@@ -211,7 +211,7 @@ func (o *Output) AssertSuccess() *Output {
 // AssertRow fails the test unless a table row in stdout has key and value as its first two cells.
 func (o *Output) AssertRow(key, value string) *Output {
 	o.t.Helper()
-	for _, line := range strings.Split(o.Stdout, "\n") {
+	for line := range strings.SplitSeq(o.Stdout, "\n") {
 		cells := strings.Split(columnBars.Replace(line), "│")
 		if len(cells) >= 4 && strings.TrimSpace(cells[1]) == key && strings.TrimSpace(cells[2]) == value {
 			return o
@@ -259,7 +259,7 @@ func (c *Cluster) boot() {
 			c.t.Fatalf("API client: %v", err)
 		}
 
-		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "test-"}}
+		ns := &corev1.Namespace{GenerateName: "test-"}
 		if err := c.client.Create(c.t.Context(), ns); err != nil {
 			c.t.Fatalf("create the test namespace: %v", err)
 		}

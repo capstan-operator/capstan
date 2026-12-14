@@ -10,7 +10,6 @@ import (
 
 	rbacv1 "k8s.io/api/rbac/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -141,16 +140,16 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 	labels := map[string]string{"app.kubernetes.io/name": opts.Name}
 	clusterRole := func(rules []rbacv1.PolicyRule) runtime.Object {
 		return &rbacv1.ClusterRole{
-			TypeMeta:   metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole"},
-			ObjectMeta: metav1.ObjectMeta{Name: opts.Name, Labels: labels},
-			Rules:      rules,
+			APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole",
+			Name: opts.Name, Labels: labels,
+			Rules: rules,
 		}
 	}
 	role := func(name, namespace string, rules []rbacv1.PolicyRule) runtime.Object {
 		return &rbacv1.Role{
-			TypeMeta:   metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "Role"},
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: labels},
-			Rules:      rules,
+			APIVersion: "rbac.authorization.k8s.io/v1", Kind: "Role",
+			Name: name, Namespace: namespace, Labels: labels,
+			Rules: rules,
 		}
 	}
 

@@ -16,7 +16,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan"
@@ -29,16 +28,16 @@ func regionsOf(cache *fixture.Cache) []string {
 }
 
 func page(cache *fixture.Cache) *corev1.ConfigMap {
-	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page"}, Data: map[string]string{"title": cache.Annotations["title"]}}
+	return &corev1.ConfigMap{Name: "page", Data: map[string]string{"title": cache.Annotations["title"]}}
 }
 
 func web(cache *fixture.Cache) *appsv1.Deployment {
 	labels := map[string]string{"app": "web"}
 
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: "web"},
+		Name: "web",
 		Spec: appsv1.DeploymentSpec{
-			Replicas: ptr.To(int32(1)),
+			Replicas: new(int32(1)),
 			Selector: &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: labels},
@@ -287,7 +286,7 @@ func TestAnObjectInAMemberThatTheSubjectDoesNotOwnIsNotOverwritten(t *testing.T)
 			c.Reconcile(counted).Members().OwnsInMembers[corev1.ConfigMap]()
 		},
 	}, operatortest.WithMember("eu-1"))
-	foreign := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page", Namespace: cluster.Namespace()}, Data: map[string]string{"title": "mine"}}
+	foreign := &corev1.ConfigMap{Name: "page", Namespace: cluster.Namespace(), Data: map[string]string{"title": "mine"}}
 	if err := cluster.Member("eu-1").Client().Create(t.Context(), foreign); err != nil {
 		t.Fatal(err)
 	}

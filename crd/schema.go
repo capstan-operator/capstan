@@ -13,7 +13,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 )
 
 const quantityPattern = `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`
@@ -46,7 +45,7 @@ func (b *builder) schemaOf(t reflect.Type) (props, error) {
 	case t == intOrStringTyp:
 		return props{XIntOrString: true, AnyOf: []props{{Type: "integer"}, {Type: "string"}}}, nil
 	case t == rawType:
-		return props{Type: "object", XPreserveUnknownFields: ptr.To(true)}, nil
+		return props{Type: "object", XPreserveUnknownFields: new(true)}, nil
 	case t == objectMetaType:
 		return props{Type: "object"}, nil
 	case slices.Contains(timeTypes, t):
@@ -71,7 +70,7 @@ func (b *builder) schemaOf(t reflect.Type) (props, error) {
 	case reflect.Float64:
 		return props{Type: "number", Format: "double"}, nil
 	case reflect.Interface:
-		return props{XPreserveUnknownFields: ptr.To(true)}, nil
+		return props{XPreserveUnknownFields: new(true)}, nil
 	case reflect.Slice:
 		return b.sliceOf(t)
 	case reflect.Map:
@@ -93,7 +92,7 @@ func (b *builder) sliceOf(t reflect.Type) (props, error) {
 	}
 	out := props{Type: "array", Items: &apiextensionsv1.JSONSchemaPropsOrArray{Schema: &items}}
 	if t.Elem() == conditionType {
-		out.XListType = ptr.To("map")
+		out.XListType = new("map")
 		out.XListMapKeys = []string{"type"}
 	}
 
@@ -191,19 +190,19 @@ func constrainCondition(p *props) {
 		p.Properties[name] = f
 	}
 	condition("type", func(f *props) {
-		f.MaxLength = ptr.To(int64(316))
+		f.MaxLength = new(int64(316))
 		f.Pattern = `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$`
 	})
 	condition("status", func(f *props) {
 		f.Enum = []apiextensionsv1.JSON{{Raw: []byte(`"True"`)}, {Raw: []byte(`"False"`)}, {Raw: []byte(`"Unknown"`)}}
 	})
-	condition("observedGeneration", func(f *props) { f.Minimum = ptr.To(0.0) })
+	condition("observedGeneration", func(f *props) { f.Minimum = new(0.0) })
 	condition("reason", func(f *props) {
-		f.MinLength = ptr.To(int64(1))
-		f.MaxLength = ptr.To(int64(1024))
+		f.MinLength = new(int64(1))
+		f.MaxLength = new(int64(1024))
 		f.Pattern = `^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$`
 	})
-	condition("message", func(f *props) { f.MaxLength = ptr.To(int64(32768)) })
+	condition("message", func(f *props) { f.MaxLength = new(int64(32768)) })
 }
 
 func defaultParents(p *props) error {

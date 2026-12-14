@@ -33,7 +33,7 @@ func probing(probe func(*operator.Request) (string, error)) func(*operator.Reque
 			return operator.NotReady("ProbeFailed", err)
 		}
 
-		return operator.Apply(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "probe"}, Data: map[string]string{"out": out}})
+		return operator.Apply(&corev1.ConfigMap{Name: "probe", Data: map[string]string{"out": out}})
 	}
 }
 
@@ -58,7 +58,7 @@ func inMember(t *testing.T, cluster *operatortest.Cluster, member string, obj cl
 }
 
 func settingsOf(region string) *corev1.ConfigMap {
-	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "settings"}, Data: map[string]string{"region": region}}
+	return &corev1.ConfigMap{Name: "settings", Data: map[string]string{"region": region}}
 }
 
 func probeOut(t *testing.T, cluster *operatortest.Cluster, want string) {
@@ -94,9 +94,9 @@ func TestAReconcileGetsAndListsTypedObjectsFromAMember(t *testing.T) {
 	}
 	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding { return b.ReadsInMembers[corev1.ConfigMap]() }, operatortest.WithMember("eu-1"), operatortest.WithMember("us-1"))
 	inMember(t, cluster, "eu-1", settingsOf("paris"))
-	inMember(t, cluster, "us-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"tier": "web"}}})
-	inMember(t, cluster, "us-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "b", Labels: map[string]string{"tier": "web"}}})
-	inMember(t, cluster, "us-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c"}})
+	inMember(t, cluster, "us-1", &corev1.ConfigMap{Name: "a", Labels: map[string]string{"tier": "web"}})
+	inMember(t, cluster, "us-1", &corev1.ConfigMap{Name: "b", Labels: map[string]string{"tier": "web"}})
+	inMember(t, cluster, "us-1", &corev1.ConfigMap{Name: "c"})
 
 	cluster.Create(namedCache("web"))
 
@@ -207,8 +207,8 @@ func TestCreatingAWatchedObjectInAMemberReconcilesTheSubjectThatListedItsKind(t 
 	cluster.Create(namedCache("web"))
 	probeOut(t, cluster, "0")
 
-	inMember(t, cluster, "us-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "elsewhere", Labels: map[string]string{"tier": "web"}}})
-	inMember(t, cluster, "eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "here", Labels: map[string]string{"tier": "web"}}})
+	inMember(t, cluster, "us-1", &corev1.ConfigMap{Name: "elsewhere", Labels: map[string]string{"tier": "web"}})
+	inMember(t, cluster, "eu-1", &corev1.ConfigMap{Name: "here", Labels: map[string]string{"tier": "web"}})
 
 	probeOut(t, cluster, "1")
 }
@@ -233,7 +233,7 @@ func TestKindReadsGetAndListUnstructuredObjectsFromAMember(t *testing.T) {
 	cluster.Create(namedCache("web"))
 	probeOut(t, cluster, "paris/0")
 
-	inMember(t, cluster, "eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "web", Labels: map[string]string{"tier": "web"}}})
+	inMember(t, cluster, "eu-1", &corev1.ConfigMap{Name: "web", Labels: map[string]string{"tier": "web"}})
 
 	probeOut(t, cluster, "paris/1")
 }
@@ -332,7 +332,7 @@ func TestASecretReadFromAMemberIsHiddenInTheCondition(t *testing.T) {
 		return "", errors.New("login with " + string(creds.Data["password"]) + " failed")
 	}
 	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding { return b.ReadsInMembers[corev1.Secret]() }, operatortest.WithMember("eu-1"))
-	inMember(t, cluster, "eu-1", &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "db-password"}, Data: map[string][]byte{"password": []byte("s3cret-pass")}})
+	inMember(t, cluster, "eu-1", &corev1.Secret{Name: "db-password", Data: map[string][]byte{"password": []byte("s3cret-pass")}})
 
 	cluster.Create(namedCache("web"))
 
@@ -358,8 +358,8 @@ func TestADatabaseReadsThePasswordAndThePodStatusInTheMemberThatRunsIt(t *testin
 		return b.ReadsInMembers[corev1.Secret]().WatchesInMembers[corev1.Pod]()
 	}
 	cluster := reading(t, probe, declare, operatortest.WithMember("eu-1"), operatortest.WithMember("us-1"))
-	inMember(t, cluster, "eu-1", &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "db-password"}, Data: map[string][]byte{"password": []byte("s3cret-pass")}})
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "db-0"}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "db", Image: "postgres"}}}}
+	inMember(t, cluster, "eu-1", &corev1.Secret{Name: "db-password", Data: map[string][]byte{"password": []byte("s3cret-pass")}})
+	pod := &corev1.Pod{Name: "db-0", Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "db", Image: "postgres"}}}}
 	inMember(t, cluster, "eu-1", pod)
 	cluster.Create(namedCache("web"))
 	probeOut(t, cluster, "Pending")
@@ -446,7 +446,7 @@ func TestAReconcileTestReadsTheObjectsGivenForAMember(t *testing.T) {
 			return operator.Fail(err)
 		}
 
-		return operator.Apply(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "probe"}, Data: map[string]string{"out": got.Data["region"] + "/" + logs}})
+		return operator.Apply(&corev1.ConfigMap{Name: "probe", Data: map[string]string{"out": got.Data["region"] + "/" + logs}})
 	}
 
 	subject := namedCache("web")
@@ -566,7 +566,7 @@ func TestAMemberReadOutsideTheWatchedNamespacesFails(t *testing.T) {
 		return "", err
 	}
 	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding { return b.ReadsInMembers[corev1.ConfigMap]() }, operatortest.WithMember("eu-1"))
-	outside := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "outside"}}
+	outside := &corev1.Namespace{Name: "outside"}
 	if err := cluster.Member("eu-1").Client().Create(t.Context(), outside); err != nil {
 		t.Fatal(err)
 	}
@@ -615,7 +615,7 @@ func TestAReconcileTestThatOnlyFakesMemberLogsStillReadsThem(t *testing.T) {
 			return operator.Fail(err)
 		}
 
-		return operator.Apply(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "probe"}, Data: map[string]string{"out": logs}})
+		return operator.Apply(&corev1.ConfigMap{Name: "probe", Data: map[string]string{"out": logs}})
 	}
 	subject := namedCache("web")
 	subject.Namespace = "caches"

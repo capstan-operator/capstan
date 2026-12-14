@@ -18,9 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	oteltrace "go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -117,7 +115,7 @@ func TestAReconcileStartsItsOwnTraceEvenUnderAnotherSpan(t *testing.T) {
 	ctx, exporter := tracedContext(t)
 	parentCtx, parent := telemetry.Tracer(ctx).Start(ctx, "outer")
 
-	_, span := startReconcileSpan(parentCtx, schema.GroupVersionKind{Kind: "Cache"}, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "sessions"}})
+	_, span := startReconcileSpan(parentCtx, schema.GroupVersionKind{Kind: "Cache"}, reconcile.Request{Namespace: "ns", Name: "sessions"})
 	span.End()
 	parent.End()
 
@@ -230,7 +228,7 @@ func admissionSpan(t *testing.T, phase webhookPhase, run func(*Request, client.O
 		declared: &Binding{},
 		budget:   time.Second,
 	}
-	raw, err := json.Marshal(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "theme", Namespace: "caches"}})
+	raw, err := json.Marshal(&corev1.ConfigMap{Name: "theme", Namespace: "caches"})
 	if err != nil {
 		t.Fatal(err)
 	}

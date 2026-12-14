@@ -20,7 +20,6 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -132,8 +131,8 @@ func removeLocalWebhooks(ctx context.Context, cfg *rest.Config, opts Options) er
 		return err
 	}
 	for _, obj := range []client.Object{
-		&admissionregistrationv1.ValidatingWebhookConfiguration{ObjectMeta: metav1.ObjectMeta{Name: opts.Name}},
-		&admissionregistrationv1.MutatingWebhookConfiguration{ObjectMeta: metav1.ObjectMeta{Name: opts.Name}},
+		&admissionregistrationv1.ValidatingWebhookConfiguration{Name: opts.Name},
+		&admissionregistrationv1.MutatingWebhookConfiguration{Name: opts.Name},
 	} {
 		if err := cl.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("delete %T %s: %w", obj, obj.GetName(), err)

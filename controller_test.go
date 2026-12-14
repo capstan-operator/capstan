@@ -16,10 +16,10 @@ import (
 
 func TestApplyReturnsOwnershipConflictWithoutModifyingUnownedObject(t *testing.T) {
 	subject := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "owner", Namespace: "default", UID: "uid-owner"},
+		Name: "owner", Namespace: "default", UID: "uid-owner",
 	}
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "default"},
+		Name: "creds", Namespace: "default",
 		StringData: map[string]string{"key": "original"},
 		Data:       map[string][]byte{"key": []byte("original")},
 	}
@@ -28,8 +28,8 @@ func TestApplyReturnsOwnershipConflictWithoutModifyingUnownedObject(t *testing.T
 
 	_, err := rec.apply(t.Context(), subject, []client.Object{
 		&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "default"},
-			Data:       map[string][]byte{"key": []byte("hijacked")},
+			Name: "creds", Namespace: "default",
+			Data: map[string][]byte{"key": []byte("hijacked")},
 		},
 	}, true, nil)
 	if !errors.Is(err, ErrOwnershipConflict) {
@@ -76,26 +76,26 @@ type unexportedObservedObj struct {
 func (o *unexportedObservedObj) DeepCopyObject() runtime.Object { return o }
 
 func TestSetObservedGenerationSyncsExportedInt64FieldOnly(t *testing.T) {
-	valid := &observedObj{ObjectMeta: metav1.ObjectMeta{Generation: 7}}
+	valid := &observedObj{Generation: 7}
 	setObservedGeneration(valid)
 	if valid.Status.ObservedGeneration != 7 {
 		t.Fatalf("ObservedGeneration = %d, want 7", valid.Status.ObservedGeneration)
 	}
 
-	wrongKind := &wrongKindObservedObj{ObjectMeta: metav1.ObjectMeta{Generation: 3}}
+	wrongKind := &wrongKindObservedObj{Generation: 3}
 	wrongKind.Status.ObservedGeneration = "keep"
 	setObservedGeneration(wrongKind)
 	if wrongKind.Status.ObservedGeneration != "keep" {
 		t.Fatalf("wrong kind changed to %q", wrongKind.Status.ObservedGeneration)
 	}
 
-	unexported := &unexportedObservedObj{ObjectMeta: metav1.ObjectMeta{Generation: 4}}
+	unexported := &unexportedObservedObj{Generation: 4}
 	setObservedGeneration(unexported)
 	if unexported.Status.observedGeneration != 0 {
 		t.Fatalf("unexported field changed to %d", unexported.Status.observedGeneration)
 	}
 
-	setObservedGeneration(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Generation: 2}})
+	setObservedGeneration(&corev1.ConfigMap{Generation: 2})
 	setObservedGeneration((*observedObj)(nil))
 }
 
@@ -120,7 +120,7 @@ func (l *laggingReader) Get(_ context.Context, _ client.ObjectKey, obj client.Ob
 
 func TestAfterAStatusWriteTheRunWaitsUntilTheCacheShowsTheWrittenVersion(t *testing.T) {
 	reader := &laggingReader{catchUp: 4, stale: "9", fresh: "10"}
-	written := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x", ResourceVersion: "10"}}
+	written := &corev1.ConfigMap{Name: "x", ResourceVersion: "10"}
 
 	awaitResourceVersion(t.Context(), reader, written, time.Second, time.Millisecond)
 
@@ -131,7 +131,7 @@ func TestAfterAStatusWriteTheRunWaitsUntilTheCacheShowsTheWrittenVersion(t *test
 
 func TestTheWaitForTheCacheEndsAtTheTimeoutWhenTheCacheNeverCatchesUp(t *testing.T) {
 	reader := &laggingReader{catchUp: 1 << 30, stale: "9", fresh: "10"}
-	written := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x", ResourceVersion: "10"}}
+	written := &corev1.ConfigMap{Name: "x", ResourceVersion: "10"}
 	start := time.Now()
 
 	awaitResourceVersion(t.Context(), reader, written, 50*time.Millisecond, time.Millisecond)
@@ -143,7 +143,7 @@ func TestTheWaitForTheCacheEndsAtTheTimeoutWhenTheCacheNeverCatchesUp(t *testing
 
 func TestANewerCachedVersionEndsTheWait(t *testing.T) {
 	reader := &laggingReader{catchUp: 1, stale: "9", fresh: "12"}
-	written := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x", ResourceVersion: "10"}}
+	written := &corev1.ConfigMap{Name: "x", ResourceVersion: "10"}
 
 	awaitResourceVersion(t.Context(), reader, written, time.Second, time.Millisecond)
 
@@ -153,7 +153,7 @@ func TestANewerCachedVersionEndsTheWait(t *testing.T) {
 }
 
 func TestTheSubjectWatchIgnoresAnUpdateThatOnlyChangedTheStatus(t *testing.T) {
-	base := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x", Generation: 1, ResourceVersion: "1", Labels: map[string]string{"a": "b"}}}
+	base := &corev1.ConfigMap{Name: "x", Generation: 1, ResourceVersion: "1", Labels: map[string]string{"a": "b"}}
 	predicate := ignoreStatusOnlyUpdates()
 	change := func(modify func(*corev1.ConfigMap)) bool {
 		next := base.DeepCopy()

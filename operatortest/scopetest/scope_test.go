@@ -28,11 +28,11 @@ func zones(t testing.TB) *operatortest.Cluster {
 }
 
 func labelled(name string, labels map[string]string) *corev1.Namespace {
-	return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}}
+	return &corev1.Namespace{Name: name, Labels: labels}
 }
 
 func zone(name string, selector map[string]string) *fixture.Zone {
-	return &fixture.Zone{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: fixture.ZoneSpec{Selector: selector}}
+	return &fixture.Zone{Name: name, Spec: fixture.ZoneSpec{Selector: selector}}
 }
 
 func TestAClusterScopedSubjectOwnsObjectsInTheNamespacesItSelects(t *testing.T) {
@@ -94,13 +94,13 @@ func TestListReadsOnlyTheNamespaceOfANamespacedSubjectAndWatchesItsKind(t *testi
 	cluster := zones(t)
 	other := "zone-gauge-other"
 	cluster.Create(labelled(other, nil))
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "elsewhere", Namespace: other, Labels: map[string]string{"gauge": "meter"}}})
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "first", Labels: map[string]string{"gauge": "meter"}}})
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "unlabelled"}})
-	cluster.Create(&fixture.Gauge{ObjectMeta: metav1.ObjectMeta{Name: "meter"}})
+	cluster.Create(&corev1.ConfigMap{Name: "elsewhere", Namespace: other, Labels: map[string]string{"gauge": "meter"}})
+	cluster.Create(&corev1.ConfigMap{Name: "first", Labels: map[string]string{"gauge": "meter"}})
+	cluster.Create(&corev1.ConfigMap{Name: "unlabelled"})
+	cluster.Create(&fixture.Gauge{Name: "meter"})
 	cluster.AssertThat[fixture.Gauge]("meter", "the first ConfigMap", func(g *fixture.Gauge) bool { return slices.Equal(g.Status.Seen, []string{"first"}) })
 
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "second", Labels: map[string]string{"gauge": "meter"}}})
+	cluster.Create(&corev1.ConfigMap{Name: "second", Labels: map[string]string{"gauge": "meter"}})
 
 	cluster.AssertThat[fixture.Gauge]("meter", "both ConfigMaps of its namespace", func(g *fixture.Gauge) bool { return slices.Equal(g.Status.Seen, []string{"first", "second"}) })
 }
@@ -113,7 +113,7 @@ func TestListOfAKindThatTheBindingDoesNotDeclareFailsTheReconcile(t *testing.T) 
 	}
 	cluster := operatortest.New(t, opts)
 
-	cluster.Create(&fixture.Gauge{ObjectMeta: metav1.ObjectMeta{Name: "blind"}})
+	cluster.Create(&fixture.Gauge{Name: "blind"})
 
 	cluster.AssertCondition[fixture.Gauge]("blind", "Ready", metav1.ConditionFalse, "ListFailed")
 }
@@ -134,8 +134,8 @@ func TestAHandlerListsTheObjectsGivenToTheUnitTestBySelector(t *testing.T) {
 }
 
 func TestPrunedNamesTheOwnedObjectsThatTheResultNoLongerApplies(t *testing.T) {
-	stale := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "unit", Namespace: "gone"}}
-	kept := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "unit", Namespace: "stays"}}
+	stale := &corev1.ConfigMap{Name: "unit", Namespace: "gone"}
+	kept := &corev1.ConfigMap{Name: "unit", Namespace: "stays"}
 
 	outcome := operatortest.Reconcile(t, fixture.ReconcileZone, zone("unit", map[string]string{"zone": "unit"}),
 		operatortest.WithOwned(stale, kept),
@@ -157,7 +157,7 @@ func TestPrunedIsEmptyWhenTheResultDoesNotPrune(t *testing.T) {
 
 	for name, result := range results {
 		t.Run(name, func(t *testing.T) {
-			stale := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x", Namespace: "gone"}}
+			stale := &corev1.ConfigMap{Name: "x", Namespace: "gone"}
 
 			outcome := operatortest.Reconcile(t, func(*operator.Request, *fixture.Zone) *operator.Result { return result },
 				zone("unit", nil), operatortest.WithOwned(stale))

@@ -10,7 +10,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -71,7 +70,7 @@ func (c *Cluster) createExtraNamespaces() {
 	if !c.hasOther {
 		return
 	}
-	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "extra-"}}
+	ns := &corev1.Namespace{GenerateName: "extra-"}
 	if err := c.client.Create(c.t.Context(), ns); err != nil {
 		c.t.Fatalf("create the other namespace: %v", err)
 	}
@@ -110,7 +109,7 @@ func (m *Member) start() {
 		t.Fatalf("client of member %s: %v", m.name, err)
 	}
 	for _, name := range m.cluster.watched() {
-		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		ns := &corev1.Namespace{Name: name}
 		if err := m.client.Create(t.Context(), ns); err != nil {
 			t.Fatalf("create the namespace in member %s: %v", m.name, err)
 		}
@@ -203,11 +202,11 @@ func (m *Member) Limit(rules ...rbacv1.PolicyRule) {
 	if err != nil {
 		t.Fatalf("add a user to member %s: %v", m.name, err)
 	}
-	role := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: name}, Rules: rules}
+	role := &rbacv1.ClusterRole{Name: name, Rules: rules}
 	binding := &rbacv1.ClusterRoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: name},
-		RoleRef:    rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: name},
-		Subjects:   []rbacv1.Subject{{APIGroup: "rbac.authorization.k8s.io", Kind: "Group", Name: name}},
+		Name:     name,
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: name},
+		Subjects: []rbacv1.Subject{{APIGroup: "rbac.authorization.k8s.io", Kind: "Group", Name: name}},
 	}
 	for _, obj := range []client.Object{role, binding} {
 		if err := m.client.Create(t.Context(), obj); err != nil {

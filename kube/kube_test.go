@@ -37,7 +37,7 @@ func TestContainerIsNilWhenThePodHasNoSuchContainer(t *testing.T) {
 }
 
 func TestALabelOrAnnotationWithAnEmptyValueStillCounts(t *testing.T) {
-	p := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": ""}, Annotations: map[string]string{"acme.io/paused": ""}}}
+	p := &corev1.Pod{Labels: map[string]string{"app": ""}, Annotations: map[string]string{"acme.io/paused": ""}}
 
 	if !kube.HasLabel(p, "app") || !kube.HasAnnotation(p, "acme.io/paused") {
 		t.Fatal("an empty value hides the key")
@@ -50,7 +50,7 @@ func TestALabelOrAnnotationWithAnEmptyValueStillCounts(t *testing.T) {
 func TestAnObjectIsDeletingOnceItHasADeletionTimestamp(t *testing.T) {
 	now := metav1.Now()
 
-	if kube.IsDeleting(&corev1.Pod{}) || !kube.IsDeleting(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}}) {
+	if kube.IsDeleting(&corev1.Pod{}) || !kube.IsDeleting(&corev1.Pod{DeletionTimestamp: &now}) {
 		t.Fatal("IsDeleting does not follow the deletion timestamp")
 	}
 }

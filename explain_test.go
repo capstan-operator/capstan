@@ -16,7 +16,6 @@ import (
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
@@ -392,7 +391,7 @@ func TestAnExplainRequestNeedsAKindAndAName(t *testing.T) {
 
 func TestTheLeaderIsNamedByTheHolderOfTheLease(t *testing.T) {
 	holder := "lights-6f7c9_0a4b6c1e-5d7a"
-	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "lights", Namespace: "ops"}, Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
+	lease := &coordinationv1.Lease{Name: "lights", Namespace: "ops", Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
 	reader := ctrlfake.NewClientBuilder().WithScheme(Scheme()).WithObjects(lease).Build()
 
 	named := leaderOf(reader, "ops", "lights")(t.Context())
@@ -405,14 +404,14 @@ func TestTheLeaderIsNamedByTheHolderOfTheLease(t *testing.T) {
 
 func readyPod(name string) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ops", Labels: map[string]string{"app.kubernetes.io/name": "lights"}},
-		Status:     corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}},
+		Name: name, Namespace: "ops", Labels: map[string]string{"app.kubernetes.io/name": "lights"},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}},
 	}
 }
 
 func TestTheLeaderPodIsTheHolderOfTheLease(t *testing.T) {
 	holder := "lights-b_1234"
-	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "lights", Namespace: "ops"}, Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
+	lease := &coordinationv1.Lease{Name: "lights", Namespace: "ops", Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
 	kube := fake.NewClientset(lease, readyPod("lights-a"), readyPod("lights-b"))
 
 	pod, err := leaderPod(t.Context(), kube, clusterTarget{namespace: "ops", lease: "lights", app: "lights"})

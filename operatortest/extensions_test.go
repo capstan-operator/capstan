@@ -139,8 +139,8 @@ func TestRequestGetReadsScopedObjectAndReturnsNilWhenMissing(t *testing.T) {
 	})
 
 	cluster.Create(&corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "creds"},
-		Data:       map[string][]byte{"token": []byte("abc123")},
+		Name: "creds",
+		Data: map[string][]byte{"token": []byte("abc123")},
 	})
 
 	cluster.AssertThat[fixture.Cache]("sessions", "secret value in status", func(s *fixture.Cache) bool {

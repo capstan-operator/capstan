@@ -4,13 +4,12 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 func secretNamed(namespace, name string) *corev1.Secret {
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}
+	return &corev1.Secret{Namespace: namespace, Name: name}
 }
 
 func subjectsOf(requests []reconcile.Request) []string {
@@ -69,7 +68,7 @@ func TestADroppedSubjectIsReadByNoOne(t *testing.T) {
 	if got := tracker.readersOf(secretNamed("ns", "creds")); len(got) != 0 {
 		t.Fatalf("readers = %v, want none", got)
 	}
-	if got := tracker.readersOf(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "any"}}); len(got) != 0 {
+	if got := tracker.readersOf(&corev1.ConfigMap{Namespace: "ns", Name: "any"}); len(got) != 0 {
 		t.Fatalf("list readers = %v, want none", got)
 	}
 }
@@ -96,7 +95,7 @@ func TestAListReachesTheSubjectsThatListedTheKindInThatNamespaceOnly(t *testing.
 	cluster.list(&corev1.ConfigMap{}, "")
 	cluster.finish()
 
-	got := subjectsOf(tracker.readersOf(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "a", Name: "x"}}))
+	got := subjectsOf(tracker.readersOf(&corev1.ConfigMap{Namespace: "a", Name: "x"}))
 
 	if len(got) != 2 {
 		t.Fatalf("readers = %v, want the gauge of a and the cluster-scoped zone", got)
