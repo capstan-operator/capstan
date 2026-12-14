@@ -12,7 +12,7 @@ import (
 
 // Now returns the current time from the application clock carried in ctx. In
 // production this matches [time.Now], while tests can freeze or advance it
-// using laraveltest.Travel or laraveltest.Freeze.
+// using operatortest.Cluster.Travel or operatortest.Cluster.FreezeTime.
 //
 // Capstan reads the clock through Now for sessions, cache expiration, signed
 // URLs, rate limits, delayed jobs, and model timestamps. Reading time through

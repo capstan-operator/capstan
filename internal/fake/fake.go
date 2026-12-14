@@ -114,7 +114,7 @@ func Test(ctx context.Context, function string) testing.TB {
 }
 
 // A Client is a test client of an application, such as a
-// *laraveltest.Client, whose Context carries the application and the test.
+// *operatortest.Operator, whose Context carries the application and the test.
 type Client interface {
 	Context() context.Context
 }

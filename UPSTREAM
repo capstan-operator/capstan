@@ -32,17 +32,22 @@ rewrite:
   Laravel reads the clock => Capstan reads the clock
   Laravel's built-in => Capstan's built-in
   Laravel's messages => Capstan's messages
+  for HTTP requests, console commands, queued jobs, database queries, cache => for reconciles, webhooks, commands, scheduled tasks,
+  operations, and outgoing HTTP requests. Call => and requests of the HTTP client. Call
+  using laraveltest.Travel or laraveltest.Freeze. => using operatortest.Cluster.Travel or operatortest.Cluster.FreezeTime.
+  client created by laravel.New for an application. => client that operator.NewContext creates for an operator.
+  *laraveltest.Client, whose Context => *operatortest.Operator, whose Context
 checksums:
   console sha256:e76277c65b01fb0581aa30a70712b5ac0a4296a0bac332ebbc2f636a6914d94f
-  date sha256:82bc0905148847ccdcda4c29553ca886739c6dca402fed2e1ad87fc9d3c1ffce
+  date sha256:449e017754d52c10c1567d0fc714eb66bc4f31be66e257581e39569d01ca4502
   process sha256:8f7c34ca5e7447773e413122c175460d09b2c91bb345585ee79095115c927f90
-  httpclient sha256:1ad8d90b9d80b58fae09bba7e972da8712e073d3ded76ecf8f7b5a02f45177c6
+  httpclient sha256:0a3c7f185bc1120f1e8acaa9e70521f8ef95de4610a59e631cce176e02c739aa
   httpclienttest sha256:700a5a97fb82b80a146d2d3d7a74b47431d2636b5876def2a127c79d2a64aadf
-  tracing sha256:fb329ebfa75db3c62b0ccff4431b0e03ba4c7a2956f6a201e7b7908601229292
+  tracing sha256:ebe1831fec78be4e58401df4e8a26e906995c37286e3ebc1e84fb6a3cda7239e
   log sha256:2a4386a69d078c5d7a44519dbfd1367a8f8ad04c1310c9d142f8d5cc981673ca
   internal/terminal sha256:cd6923a963ca3031b75062b1944de0a1e41740e3786a74d23143911a2d354105
   internal/scope sha256:42d97c1e80f248d80c915e12d0daec3e85a935f5df76eac80896ac921ff4927b
-  internal/fake sha256:54a55af9af3345cec57fbf9feca8e90bbe2451886926ca1877c368cae21d8431
+  internal/fake sha256:f5b4902eafb9d53da0fbdaa173cbeec3500c9838ad7b30e6372de0cc7aba417c
   internal/cause sha256:5d9eb155c97f304a4804a1328450fa94c321c7f9e9250e717cc38e37c9f5078d
   internal/telemetry sha256:f763c3e165b462c63b2e275f9e9140ce848e3f9ced8e76ce3f032f06e6f61d19
   internal/values sha256:4969ed297dbd5445a14d1ace8e9a7f2e3e151bd9e48ecc20ef85075d007fb1ec
