@@ -62,8 +62,8 @@ homebrew_casks:
   - name: capstan
     ids: [capstan]
     binaries: [capstan]
-    homepage: https://capstan-operator.github.io
-    description: Command line tool for Capstan, the Kubernetes operator framework
+    homepage: https://capstan-operator.github.io/
+    description: Command-line tool for Capstan, the Kubernetes operator framework
     skip_upload: '{{ if index .Env "HOMEBREW_TAP_TOKEN" }}auto{{ else }}true{{ end }}'
     repository:
       owner: capstan-operator
