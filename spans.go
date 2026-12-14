@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/capstan-operator/capstan/internal/telemetry"
 )
@@ -73,6 +74,20 @@ func endReconcileSpan(span trace.Span, res reconcile.Result, err error) {
 func noteGeneration(ctx context.Context, obj client.Object) {
 	if span := trace.SpanFromContext(ctx); span.IsRecording() {
 		span.SetAttributes(attribute.Int64("generation", obj.GetGeneration()))
+	}
+}
+
+func noteAdmission(ctx context.Context, resp admission.Response, mutating bool) {
+	span := trace.SpanFromContext(ctx)
+	if !span.IsRecording() {
+		return
+	}
+	span.SetAttributes(attribute.Bool("webhook.allowed", resp.Allowed))
+	if !resp.Allowed && resp.Result != nil {
+		span.SetAttributes(attribute.String("webhook.reason", resp.Result.Message))
+	}
+	if mutating {
+		span.SetAttributes(attribute.Bool("webhook.patched", len(resp.Patches) > 0))
 	}
 }
 

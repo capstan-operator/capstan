@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -133,7 +134,7 @@ func start(ctx context.Context, exporter sdktrace.SpanExporter, protocol string,
 }
 
 func newResource(ctx context.Context, name string) (*resource.Resource, error) {
-	attrs := []attribute.KeyValue{attribute.String("service.name", name)}
+	attrs := []attribute.KeyValue{attribute.String("service.name", name), attribute.String("service.instance.id", uuid.NewString())}
 	if version := mainVersion(); version != "" {
 		attrs = append(attrs, attribute.String("service.version", version))
 	}
@@ -177,10 +178,7 @@ func Describe() string {
 	if !Enabled() {
 		return "off"
 	}
-	protocol, err := ProtocolFromEnv()
-	if err != nil {
-		return "off, " + err.Error()
-	}
+	protocol, _ := ProtocolFromEnv()
 
 	return fmt.Sprintf("on, %s (%s)", EndpointFromEnv(), protocol)
 }

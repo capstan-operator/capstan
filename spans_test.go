@@ -3,19 +3,27 @@ package operator
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	oteltrace "go.opentelemetry.io/otel/trace"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/telemetry"
@@ -208,5 +216,75 @@ func TestSpansOfACommandAreFlushedToTheCollectorWhenTheCommandEnds(t *testing.T)
 	}
 	if telemetry.Tracer(t.Context()) != nil {
 		t.Fatal("the tracer is still installed after the command ended")
+	}
+}
+
+func admissionSpan(t *testing.T, phase webhookPhase, run func(*Request, client.Object, client.Object) error) tracetest.SpanStub {
+	t.Helper()
+	ctx, exporter := tracedContext(t)
+	w := &Webhook{phase: phase, subject: reflect.TypeFor[*corev1.ConfigMap](), run: run}
+	handler := &admissionHandler{
+		group:    &webhookGroup{phase: phase, handlers: []*Webhook{w}},
+		reader:   &reconciler{binding: &Binding{}},
+		declared: &Binding{},
+		budget:   time.Second,
+	}
+	raw, err := json.Marshal(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "theme", Namespace: "caches"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := admission.Request{}
+	req.Object.Raw = raw
+	ctx, end := telemetry.Start(ctx, "webhook /admit")
+	handler.Handle(ctx, req)
+	end(nil)
+
+	return spanNamed(t, exporter, "webhook /admit")
+}
+
+func spanAttr(span tracetest.SpanStub, key string) (attribute.Value, bool) {
+	for _, kv := range span.Attributes {
+		if string(kv.Key) == key {
+			return kv.Value, true
+		}
+	}
+
+	return attribute.Value{}, false
+}
+
+func TestAWebhookSpanSaysAnAcceptedObjectWasAllowed(t *testing.T) {
+	span := admissionSpan(t, validatingPhase, func(*Request, client.Object, client.Object) error { return nil })
+
+	allowed, _ := spanAttr(span, "webhook.allowed")
+	_, hasReason := spanAttr(span, "webhook.reason")
+	if !allowed.AsBool() || hasReason || span.Status.Code == codes.Error {
+		t.Fatalf("attributes = %v, status = %v", span.Attributes, span.Status)
+	}
+}
+
+func TestAWebhookSpanSaysARefusedObjectWasDeniedWithTheReasonAndIsNotAFailure(t *testing.T) {
+	span := admissionSpan(t, validatingPhase, func(*Request, client.Object, client.Object) error {
+		return Invalid("data.theme", "dark is not allowed")
+	})
+
+	allowed, _ := spanAttr(span, "webhook.allowed")
+	reason, _ := spanAttr(span, "webhook.reason")
+	if allowed.AsBool() || !strings.Contains(reason.AsString(), "dark is not allowed") || span.Status.Code == codes.Error {
+		t.Fatalf("attributes = %v, status = %v", span.Attributes, span.Status)
+	}
+}
+
+func TestAMutatingWebhookSpanSaysWhetherItReturnedAPatch(t *testing.T) {
+	changed := admissionSpan(t, mutatingPhase, func(_ *Request, obj, _ client.Object) error {
+		obj.SetLabels(map[string]string{"tier": "standard"})
+
+		return nil
+	})
+	unchanged := admissionSpan(t, mutatingPhase, func(*Request, client.Object, client.Object) error { return nil })
+
+	patched, _ := spanAttr(changed, "webhook.patched")
+	notPatched, ok := spanAttr(unchanged, "webhook.patched")
+	if !patched.AsBool() || !ok || notPatched.AsBool() {
+		t.Fatalf("changed = %v, unchanged = %v", changed.Attributes, unchanged.Attributes)
 	}
 }

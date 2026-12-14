@@ -227,3 +227,30 @@ func TestAContextTracerWinsOverTheInstalledOne(t *testing.T) {
 		t.Fatal("the context tracer did not win, or the installed tracer is not the fallback")
 	}
 }
+
+func instanceID(t *testing.T) string {
+	t.Helper()
+	exporter := &scriptedExporter{}
+	p := tracing(t, exporter, nil, "caches")
+	if err := emit(t, p, "reconcile Cache"); err != nil {
+		t.Fatal(err)
+	}
+
+	return resourceOf(t, exporter)["service.instance.id"]
+}
+
+func TestEachStartGetsItsOwnInstanceId(t *testing.T) {
+	first, second := instanceID(t), instanceID(t)
+
+	if first == "" || second == "" || first == second {
+		t.Fatalf("first = %q, second = %q", first, second)
+	}
+}
+
+func TestTheInstanceIdFromTheEnvironmentWins(t *testing.T) {
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.instance.id=fixed")
+
+	if got := instanceID(t); got != "fixed" {
+		t.Fatalf("service.instance.id = %q", got)
+	}
+}

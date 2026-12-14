@@ -68,6 +68,13 @@ func kindsOf(reads []kindRead) []schema.GroupVersionKind {
 }
 
 func (h *admissionHandler) Handle(ctx context.Context, req admission.Request) admission.Response {
+	resp := h.decide(ctx, req)
+	noteAdmission(ctx, resp, h.group.phase == mutatingPhase)
+
+	return resp
+}
+
+func (h *admissionHandler) decide(ctx context.Context, req admission.Request) admission.Response {
 	ctx, cancel := context.WithTimeout(withApplication(ctx), h.budget)
 	defer cancel()
 

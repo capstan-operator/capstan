@@ -47,6 +47,7 @@ Each span also carries the resource of the operator:
 |---|---|
 | `service.name` | `OTEL_SERVICE_NAME`, else `Options.Name` |
 | `service.version` | The version of the main module, when the binary knows it |
+| `service.instance.id` | A random UUID that changes on every start, so you can filter one run. `OTEL_RESOURCE_ATTRIBUTES` overrides it |
 | `k8s.pod.name` | `POD_NAME`, when set |
 | `k8s.namespace.name` | `POD_NAMESPACE`, when set |
 
@@ -65,12 +66,12 @@ Each span also carries the resource of the operator:
 | `exec`, `logs` | `namespace`, `pod`, `container` |
 | `command <name>` | `command` |
 | `schedule <name>` | `task` |
-| `webhook <path>` | `path`, `http.response.status_code` |
+| `webhook <path>` | `path`, `http.response.status_code`, `webhook.allowed`, `webhook.reason` (when denied), `webhook.patched` (mutation only) |
 | `GET`, `POST` and the other methods | The attributes of the [HTTP client](services.md#reusable-http-clients) |
 
 The reconcile span is the root. The reads, writes and calls of that reconcile are its children, and so are the spans that you add. `result` is `ok`, `requeue` or `error`. `requeue_after` is set when the reconcile asks to run again, such as `30s`. A failed reconcile marks its span with the status `Error` and the message of the error. An error from your handler goes through the redaction of [Error Handling](errors.md#keeping-secrets-out-of-messages) first.
 
-A `get` or a `list` is a read of the cluster. A read from the cache is fast, and you see it as a short span. The `webhook` span continues the trace of the caller when the request has a `traceparent` header. The API server sends none, so a webhook call starts a trace of its own.
+A `get` or a `list` is a read of the cluster. A read from the cache is fast, and you see it as a short span. A denied object is not a failure, so the span keeps its status and says `webhook.allowed=false` with the message in `webhook.reason`. A mutating webhook sets `webhook.patched` to whether it changed the object. The `webhook` span continues the trace of the caller when the request has a `traceparent` header. The API server sends none, so a webhook call starts a trace of its own.
 
 The HTTP client makes a client span for each attempt, below the span of the context you pass. Pass the request, as in `httpclient.Get(r, url)`, and the call lands inside the reconcile. A call with a context that holds no span makes no span.
 
@@ -112,13 +113,13 @@ The request is a context of the reconcile span, so the line carries both ids. A 
 
 The starter image sets the endpoint for you, and a cluster often has no collector. This is normal. The operator never fails and never waits for an export. A reconcile ends at the same time with a collector or without one.
 
-When an export fails, the operator writes one warning and stays quiet until an export works again:
+The warning comes when an export fails, not when the collector goes away. An open gRPC connection to a collector pod can keep working after its Service is removed, so the warning can come late. The operator writes one warning and stays quiet until an export works again:
 
 ```text
 level=WARN msg="cannot export traces, unset OTEL_EXPORTER_OTLP_ENDPOINT to turn tracing off or run a collector at the endpoint" endpoint=http://otel-collector:4317 protocol=grpc err="..."
 ```
 
-When the collector comes back, the operator writes one more line:
+When the collector comes back, the operator writes one more line. It can come minutes later, because the exporter backs off between its tries:
 
 ```text
 level=INFO msg="trace export recovered" endpoint=http://otel-collector:4317 protocol=grpc
@@ -126,14 +127,16 @@ level=INFO msg="trace export recovered" endpoint=http://otel-collector:4317 prot
 
 To remove the warning, unset the variable or run a collector at the endpoint.
 
+A long-running operator never waits for the collector. A short command, such as `capstan about` or a console command, sends its spans when it exits. When the endpoint is set but nothing answers, that exit waits up to 3 seconds.
+
 <a name="trying-it-locally"></a>
 ## Trying it locally
 
-Jaeger takes OTLP and shows the traces in a browser. Start it with the all-in-one image:
+Jaeger takes OTLP and shows the traces in a browser. Start Jaeger v2. It takes OTLP over gRPC on port 4317 and over HTTP on port 4318 with no setting, and it serves the interface on port 16686:
 
 ```shell
 docker run --rm --name jaeger -p 16686:16686 -p 4317:4317 -p 4318:4318 \
-  -e COLLECTOR_OTLP_ENABLED=true jaegertracing/all-in-one:latest
+  jaegertracing/jaeger:latest
 ```
 
 Run the operator with the endpoint of the container:
