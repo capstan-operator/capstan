@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gkampitakis/go-snaps/snaps"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan"
@@ -58,6 +59,7 @@ func TestScheduleListPrintsTasksCronAndNextRunUsingTestClockAndConfig(t *testing
 		AssertSuccess().
 		AssertRow("usage-scan", "*/5 * * * *").
 		AssertRow("nightly-cleanup", "30 2 * * *")
+	snaps.MatchSnapshot(t, out.Stdout)
 
 	if !strings.Contains(out.Stdout, "2026-12-10T14:15:00Z") {
 		t.Fatalf("missing next run for usage-scan in stdout:\n%s", out.Stdout)

@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/gkampitakis/go-snaps/snaps"
+
 	"github.com/capstan-operator/capstan/console"
 )
 
@@ -185,14 +187,7 @@ func TestATableHasABorder(t *testing.T) {
 
 	c.Table([]string{"Name", "Email"}, [][]string{{"Taylor", "taylor@laravel.com"}})
 
-	want := "┌────────┬────────────────────┐\n" +
-		"│ Name   ┆ Email              │\n" +
-		"╞════════╪════════════════════╡\n" +
-		"│ Taylor ┆ taylor@laravel.com │\n" +
-		"└────────┴────────────────────┘\n"
-	if stdout.String() != want {
-		t.Errorf("Table printed:\n%s\nwant:\n%s", stdout.String(), want)
-	}
+	snaps.MatchSnapshot(t, stdout.String())
 }
 
 func TestFormattedMessages(t *testing.T) {

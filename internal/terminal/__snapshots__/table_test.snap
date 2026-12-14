@@ -1,0 +1,64 @@
+
+[TestATableWrapsToTheWidth - 1]
+┌─────────────────┬───────────┬──────────────────┐
+│ Task            │ Schedule  │ Command          │
+├─────────────────┼───────────┼──────────────────┤
+│ reports:generat │ 0 6 * * * │ app              │
+│ e               │           │ reports:generate │
+│                 │           │ --format=pdf --  │
+│                 │           │ to=finance       │
+│ prune           │ * * * * * │ app prune        │
+└─────────────────┴───────────┴──────────────────┘
+
+---
+
+[TestATableNarrowerThanItsFirstColumnStillRenders - 1]
+┌─────┬─────┬──────┐
+│ Ta… │ Sc… │ Com… │
+├─────┼─────┼──────┤
+│ rep │ 0 6 │ app  │
+│ ort │ * * │ repo │
+│ s:g │ *   │ rts: │
+│ ene │     │ gene │
+│ rat │     │ rate │
+│ e   │     │ --fo │
+│     │     │ rmat │
+│     │     │ =pdf │
+│     │     │ --to │
+│     │     │ =fin │
+│     │     │ ance │
+└─────┴─────┴──────┘
+
+---
+
+[TestATableOffATerminalDoesNotWrap - 1]
+┌──────────────────┬───────────┬────────────────────────────────────────────────┐
+│ Task             │ Schedule  │ Command                                        │
+├──────────────────┼───────────┼────────────────────────────────────────────────┤
+│ reports:generate │ 0 6 * * * │ app reports:generate --format=pdf --to=finance │
+│ prune            │ * * * * * │ app prune                                      │
+└──────────────────┴───────────┴────────────────────────────────────────────────┘
+
+---
+
+[TestABoxedTableKeepsPaintedCellsWhole - 1]
+┌───────────┬──────────────────┐
+│ Status    │ Note             │
+├───────────┼──────────────────┤
+│ [38;2;0;212;146mCompleted[0m │ the import       │
+│           │ finished after   │
+│           │ reading every    │
+│           │ row              │
+└───────────┴──────────────────┘
+
+---
+
+[TestABoxedTableHandlesJaggedRows - 1]
+┌───┬───┐
+│ A │ B │
+├───┼───┤
+│ 1 │   │
+│ 2 │ 3 │
+└───┴───┘
+
+---

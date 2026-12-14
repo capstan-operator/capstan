@@ -67,3 +67,44 @@ Flags:
   -h, --help   help for migrate
 
 ---
+
+[TestAboutRendersItsTablesWithoutEscapes - 1]
+┌──────────────┬──────────────────────┐
+│ Property     │ Value                │
+├──────────────┼──────────────────────┤
+│ Name         │ sessions             │
+│ Group        │ cache.example.com    │
+│ Metrics port │ 8080                 │
+│ Health port  │ 8081                 │
+│ Debug port   │ 8082, 127.0.0.1 only │
+│ Probe paths  │ /healthz, /readyz    │
+│ Tracing      │ off                  │
+└──────────────┴──────────────────────┘
+
+┌─────────┬──────────────────────┬─────────────┬────────────┐
+│ Kind    │ API version          │ Short names │ Scope      │
+├─────────┼──────────────────────┼─────────────┼────────────┤
+│ Beacon  │ light.example.com/v1 │             │ Namespaced │
+│ Lantern │ light.example.com/v1 │ ln          │ Namespaced │
+└─────────┴──────────────────────┴─────────────┴────────────┘
+
+---
+
+[TestTheListCommandRendersItsTable - 1]
+┌───────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Command       │ Description                                                                                                  │
+├───────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ about         │ Show the operator name, group and kinds                                                                      │
+│ build         │ Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes        │
+│ explain       │ Say why an object is in its state                                                                            │
+│ install       │ Apply the CRDs to the current cluster                                                                        │
+│ make:resource │ Create a resource: API types, controller, factory and tests                                                  │
+│ make:settings │ Create a cluster-scoped kind that an admin edits while the operator runs                                     │
+│ make:version  │ Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test                │
+│ migrate       │ Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status │
+│ run           │ Run the controllers until the process is stopped, with --local no port is served until a port flag is given  │
+│ schedule:list │ List the scheduled tasks and their next run time                                                             │
+│ addr          │ Print the configured address                                                                                 │
+└───────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+---
