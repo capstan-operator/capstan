@@ -265,3 +265,32 @@ func refreshParents(p *props) {
 		p.Properties[name] = child
 	}
 }
+
+// DropAddedParentDefaults removes from current the default that the first defaulted child gave to an object with no properties in old.
+func DropAddedParentDefaults(old, current *apiextensionsv1.CustomResourceDefinition) {
+	for _, cv := range current.Spec.Versions {
+		for _, ov := range old.Spec.Versions {
+			if cv.Name == ov.Name && cv.Schema != nil && ov.Schema != nil && cv.Schema.OpenAPIV3Schema != nil && ov.Schema.OpenAPIV3Schema != nil {
+				dropAddedParents(ov.Schema.OpenAPIV3Schema, cv.Schema.OpenAPIV3Schema)
+			}
+		}
+	}
+}
+
+func dropAddedParents(old, current *props) {
+	for name, child := range current.Properties {
+		before, ok := old.Properties[name]
+		if !ok {
+			continue
+		}
+		dropAddedParents(&before, &child)
+		if child.Type == "object" && before.Type == "object" && len(before.Properties) == 0 && before.AdditionalProperties == nil && !isTrue(before.XPreserveUnknownFields) && before.Default == nil && child.Default != nil {
+			if value, err := childDefaults(child); err == nil && value != nil && string(value.Raw) == string(child.Default.Raw) {
+				child.Default = nil
+			}
+		}
+		current.Properties[name] = child
+	}
+}
+
+func isTrue(b *bool) bool { return b != nil && *b }

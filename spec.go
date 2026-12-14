@@ -2,6 +2,7 @@ package operator
 
 import (
 	"cmp"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -150,6 +151,10 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		}
 	}
 
+	if err := checkPermissions(opts.Permissions, target.watchNamespace != ""); err != nil {
+		return nil, err
+	}
+
 	certs := certificateRules(opts, defs, validating, mutating)
 	var extra []runtime.Object
 	if len(certs.namespaced) > 0 {
@@ -166,7 +171,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 			return nil, err
 		}
 
-		return append([]runtime.Object{clusterRole(append(rules, certs.cluster...))}, extra...), nil
+		return append([]runtime.Object{clusterRole(slices.Concat(rules, certs.cluster, opts.Permissions))}, extra...), nil
 	}
 	if hasClusterScopedSubject(opts) {
 		return nil, fmt.Errorf("--watch-namespace cannot be used: a controller reconciles a cluster-scoped kind, which no namespace holds")
@@ -175,7 +180,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 	if err != nil {
 		return nil, err
 	}
-	roles := []runtime.Object{role(opts.Name, target.watchNamespace, scoped.Namespaced)}
+	roles := []runtime.Object{role(opts.Name, target.watchNamespace, slices.Concat(scoped.Namespaced, opts.Permissions))}
 	if cluster := append(scoped.Cluster, certs.cluster...); len(cluster) > 0 {
 		roles = append(roles, clusterRole(cluster))
 	}
@@ -188,11 +193,30 @@ func parseFlags(command, usage string, args []string, define func(*flag.FlagSet)
 	fs.SetOutput(io.Discard)
 	define(fs)
 	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w\nusage: %s", err, usage)
+		return flagError(fs, err, usage)
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q\nusage: %s", fs.Arg(0), usage)
 	}
 
 	return nil
+}
+
+type helpRequested struct{ text string }
+
+func (h *helpRequested) Error() string { return h.text }
+
+func flagError(fs *flag.FlagSet, err error, usage string) error {
+	if !errors.Is(err, flag.ErrHelp) {
+		return fmt.Errorf("%w\nusage: %s", err, usage)
+	}
+	var text strings.Builder
+	fmt.Fprintf(&text, "usage: %s\n", usage)
+	fs.VisitAll(func(f *flag.Flag) {
+		if f.Usage != "" {
+			fmt.Fprintf(&text, "  --%s  %s\n", f.Name, f.Usage)
+		}
+	})
+
+	return &helpRequested{text: strings.TrimRight(text.String(), "\n")}
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
@@ -107,6 +108,51 @@ func TestTheLinesOfAnotherRunKeepTheirValues(t *testing.T) {
 	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.InfoContext(second, "only-in-first") })
 
 	if !strings.Contains(out, "only-in-first") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestCertRotatorStartupRacesAreLoggedAtInfoAndOtherRotatorErrorsStayErrors(t *testing.T) {
+	conflict := errors.New(`Operation cannot be fulfilled on secrets "demo-certs": the object has been modified; please apply your changes to the latest version and try again`)
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) {
+		l.Error("could not refresh CA and server certs", "err", conflict)
+		l.Error("secret is not well-formed, cannot update webhook configurations", "err", errors.New("missing ca.crt"))
+		l.Error("could not refresh CA and server certs", "err", errors.New("secrets is forbidden"))
+		l.Error("max retries for checking certs existence", "err", conflict)
+	})
+
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	levels := make([]string, len(lines))
+	for i, line := range lines {
+		levels[i] = strings.Fields(line)[1]
+	}
+	if want := []string{"level=INFO", "level=INFO", "level=ERROR", "level=ERROR"}; strings.Join(levels, " ") != strings.Join(want, " ") {
+		t.Fatalf("levels = %v\n%s", levels, out)
+	}
+}
+
+func TestTheNotWellFormedSecretStaysAnErrorAfterTheStartupWindow(t *testing.T) {
+	var buf bytes.Buffer
+	handler := newLogger(&buf, slog.LevelInfo).Handler()
+	late := time.Now().Add(certStartupWindow + time.Minute)
+	rec := slog.NewRecord(late, slog.LevelError, "secret is not well-formed, cannot update webhook configurations", 0)
+
+	if err := handler.Handle(t.Context(), rec); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(buf.String(), "level=ERROR") {
+		t.Fatalf("out = %q", buf.String())
+	}
+}
+
+func TestADowngradedCertLineIsDroppedWhenTheLevelIsError(t *testing.T) {
+	out := logged(t, slog.LevelError, func(l *slog.Logger) {
+		l.Error("secret is not well-formed, cannot update webhook configurations", "err", errors.New("missing ca.crt"))
+	})
+
+	if out != "" {
 		t.Fatalf("out = %q", out)
 	}
 }

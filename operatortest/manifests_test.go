@@ -610,3 +610,102 @@ type unregistered struct {
 }
 
 func (u *unregistered) DeepCopyObject() runtime.Object { return u }
+
+func bindEdit() rbacv1.PolicyRule {
+	return rbacv1.PolicyRule{APIGroups: []string{"rbac.authorization.k8s.io"}, Resources: []string{"clusterroles"}, ResourceNames: []string{"edit"}, Verbs: []string{"bind"}}
+}
+
+func TestPermissionsLandInTheClusterRoleThatBuildWrites(t *testing.T) {
+	opts := cacheOptions()
+	opts.Permissions = []rbacv1.PolicyRule{bindEdit()}
+	cluster := operatortest.New(t, opts)
+	dir := inTempProject(t)
+
+	cluster.Operator().Command("build").AssertSuccess()
+
+	data, err := os.ReadFile(filepath.Join(dir, "deploy/rbac/role.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := documents(t, string(data))
+	var role rbacv1.ClusterRole
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(docs[0].Object, &role); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(role.Rules, func(r rbacv1.PolicyRule) bool { return cmp.Equal(r, bindEdit()) }) {
+		t.Fatalf("no bind rule in:\n%s", data)
+	}
+	if !slices.ContainsFunc(role.Rules, func(r rbacv1.PolicyRule) bool { return slices.Contains(r.Resources, "caches") }) {
+		t.Fatalf("the generated rules are gone:\n%s", data)
+	}
+	dryRun(t, cluster.RESTConfig(), docs)
+}
+
+func TestPermissionsLandInTheNamespaceRoleWithWatchNamespace(t *testing.T) {
+	opts := cacheOptions()
+	opts.Permissions = []rbacv1.PolicyRule{bindEdit()}
+	cluster := operatortest.New(t, opts)
+	dir := inTempProject(t)
+
+	cluster.Operator().Command("build", "--watch-namespace=apps").AssertSuccess()
+
+	data, err := os.ReadFile(filepath.Join(dir, "deploy/rbac/role.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := documents(t, string(data))
+	for _, ns := range []string{"apps", "caches"} {
+		cluster.Create(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})
+	}
+	dryRun(t, cluster.RESTConfig(), docs)
+	for _, doc := range docs {
+		has := strings.Contains(documentOf(t, doc), `"bind"`)
+		if want := doc.GetKind() == "Role" && doc.GetNamespace() == "apps"; has != want {
+			t.Errorf("%s %s has the bind rule = %v, want %v", doc.GetKind(), doc.GetName(), has, want)
+		}
+	}
+}
+
+func TestPermissionsThatCannotWorkFailBuild(t *testing.T) {
+	cases := map[string]rbacv1.PolicyRule{
+		"mixed resources and urls": {APIGroups: []string{""}, Resources: []string{"secrets"}, NonResourceURLs: []string{"/healthz"}, Verbs: []string{"get"}},
+		"no verbs":                 {APIGroups: []string{""}, Resources: []string{"secrets"}},
+		"no resources":             {APIGroups: []string{""}, Verbs: []string{"get"}},
+		"no api groups":            {Resources: []string{"secrets"}, Verbs: []string{"get"}},
+	}
+	for name, rule := range cases {
+		t.Run(name, func(t *testing.T) {
+			opts := cacheOptions()
+			opts.Permissions = []rbacv1.PolicyRule{rule}
+			cluster := operatortest.New(t, opts)
+			inTempProject(t)
+
+			out := cluster.Operator().Command("build")
+
+			if out.Code != 1 || !strings.Contains(out.Stderr, "Options.Permissions[0]") {
+				t.Fatalf("code=%d stderr=%q", out.Code, out.Stderr)
+			}
+		})
+	}
+}
+
+func TestNonResourceURLPermissionsWorkClusterWideAndFailWithWatchNamespace(t *testing.T) {
+	opts := cacheOptions()
+	opts.Permissions = []rbacv1.PolicyRule{{NonResourceURLs: []string{"/healthz"}, Verbs: []string{"get"}}}
+	cluster := operatortest.New(t, opts)
+	dir := inTempProject(t)
+
+	cluster.Operator().Command("build").AssertSuccess()
+	out := cluster.Operator().Command("build", "--watch-namespace=apps")
+
+	data, err := os.ReadFile(filepath.Join(dir, "deploy/rbac/role.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "/healthz") {
+		t.Fatalf("no nonResourceURLs rule:\n%s", data)
+	}
+	if out.Code != 1 || !strings.Contains(out.Stderr, "a Role cannot hold") {
+		t.Fatalf("code=%d stderr=%q", out.Code, out.Stderr)
+	}
+}

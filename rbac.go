@@ -227,3 +227,25 @@ func orderedVerbs(key string) []string {
 
 	return verbs
 }
+
+func checkPermissions(rules []rbacv1.PolicyRule, inNamespace bool) error {
+	for i, r := range rules {
+		if len(r.Verbs) == 0 {
+			return fmt.Errorf("Options.Permissions[%d] has no verbs", i)
+		}
+		if len(r.Resources) == 0 && len(r.NonResourceURLs) == 0 {
+			return fmt.Errorf("Options.Permissions[%d] names no resources and no nonResourceURLs", i)
+		}
+		if len(r.Resources) > 0 && len(r.NonResourceURLs) > 0 {
+			return fmt.Errorf("Options.Permissions[%d] mixes resources and nonResourceURLs, write two rules", i)
+		}
+		if inNamespace && len(r.NonResourceURLs) > 0 {
+			return fmt.Errorf("Options.Permissions[%d] has nonResourceURLs, which a Role cannot hold: --watch-namespace cannot be used", i)
+		}
+		if len(r.Resources) > 0 && len(r.APIGroups) == 0 {
+			return fmt.Errorf("Options.Permissions[%d] has resources and no apiGroups, use \"\" for the core group", i)
+		}
+	}
+
+	return nil
+}

@@ -123,6 +123,11 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 			Message: "the only allowed name is " + name,
 		})
 	}
+	for i := range root.XValidations {
+		if root.XValidations[i].FieldPath == "" {
+			root.XValidations[i].FieldPath = ".metadata"
+		}
+	}
 	if s, ok := sample.(shortNamer); ok {
 		names.ShortNames = s.ShortNames()
 	}

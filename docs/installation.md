@@ -55,7 +55,7 @@ go install github.com/capstan-operator/capstan/cmd/capstan@latest
 Run `capstan version` to check the install.
 
 > [!NOTE]
-> `OPERATOR_CLI_SOURCE` is only for developing the framework itself. When it names a folder that holds `framework/` and `operator/`, `capstan new` copies the starter from that folder and points `go.mod` at the local framework. Leave it unset to use the latest starter and the latest release.
+> `OPERATOR_CLI_SOURCE` is only for developing the framework itself. When it names a folder that holds `framework/` and `operator/`, `capstan new` copies the starter from that folder and points `go.mod` at the local framework. The `replace` line holds a path on your machine, so `docker build` cannot read it and `go mod download` fails in the starter `Dockerfile`. Build the image only from a project made without `OPERATOR_CLI_SOURCE`. Leave it unset to use the latest starter and the latest release.
 
 <a name="updating-the-cli"></a>
 ### Updating the CLI

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	appsv1 "k8s.io/api/apps/v1"
@@ -71,6 +72,19 @@ func TestNoCommandListsTheBuiltInAndTheOwnCommands(t *testing.T) {
 
 	if code != 0 || !strings.Contains(stdout, "about") || !strings.Contains(stdout, "addr") {
 		t.Fatalf("code=%d stdout=%q", code, stdout)
+	}
+}
+
+func TestTheListCommandListsInstallScheduleListAndTheOwnCommands(t *testing.T) {
+	code, stdout, _ := execute(t, operator.Options{Commands: []operator.Command{reading{}}}, "list")
+
+	if code != 0 {
+		t.Fatalf("code=%d stdout=%q", code, stdout)
+	}
+	for _, want := range []string{"install", "schedule:list", "addr"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("no %q in %q", want, stdout)
+		}
 	}
 }
 
@@ -457,4 +471,36 @@ func TestMakeSettingsRefusesBadArguments(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHelpOnEveryBuiltInCommandPrintsItsUsageAndExitsZeroWithoutReachingACluster(t *testing.T) {
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "missing"))
+	commands := []string{"about", "build", "explain", "install", "make:resource", "make:settings", "make:version", "migrate", "run", "schedule:list"}
+
+	for _, command := range commands {
+		code, stdout, stderr := execute(t, operator.Options{}, command, "--help")
+
+		if code != 0 || !strings.Contains(stdout, "usage: "+command) || stderr != "" || strings.Contains(stdout, "help requested") {
+			t.Errorf("%s: code=%d stdout=%q stderr=%q", command, code, stdout, stderr)
+		}
+	}
+}
+
+func TestACommandThatReturnsFlagErrHelpExitsZeroAndPrintsNothing(t *testing.T) {
+	code, stdout, stderr := execute(t, operator.Options{Commands: []operator.Command{helpful{}}}, "helpful", "--help")
+
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+type helpful struct{}
+
+func (helpful) Name() string        { return "helpful" }
+func (helpful) Description() string { return "Parses its own flags" }
+func (helpful) Run(_ context.Context, c *console.Console) error {
+	fs := flag.NewFlagSet("helpful", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	return fs.Parse(c.Args)
 }

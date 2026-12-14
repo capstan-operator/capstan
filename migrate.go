@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"slices"
 
@@ -29,6 +30,9 @@ func (migrateStorage) Description() string {
 }
 
 func (m migrateStorage) Run(ctx context.Context, c *console.Console) error {
+	if err := parseFlags("migrate", "migrate", c.Args, func(*flag.FlagSet) {}); err != nil {
+		return err
+	}
 	api := ClientFrom(ctx)
 	if api == nil {
 		cfg, err := ctrl.GetConfig()

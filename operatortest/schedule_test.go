@@ -67,6 +67,25 @@ func TestScheduleListPrintsTasksCronAndNextRunUsingTestClockAndConfig(t *testing
 	}
 }
 
+func TestScheduleListSaysYesUnderWithoutOverlapForATaskThatSkipsOverlappingRuns(t *testing.T) {
+	opts := operator.Options{Schedule: func(_ context.Context, s *schedule.Schedule) {
+		s.Call("guarded", func(context.Context) error { return nil }).Hourly().WithoutOverlapping()
+		s.Call("free", func(context.Context) error { return nil }).Hourly()
+	}}
+
+	out := operatortest.New(t, opts).Operator().Command("schedule:list").AssertSuccess().Stdout
+
+	overlap := map[string]string{}
+	for line := range strings.SplitSeq(out, "\n") {
+		if cells := strings.Fields(strings.NewReplacer("│", " ", "|", " ").Replace(line)); len(cells) > 1 {
+			overlap[cells[0]] = cells[len(cells)-1]
+		}
+	}
+	if !strings.Contains(out, "Without overlap") || overlap["guarded"] != "yes" || overlap["free"] != "no" {
+		t.Fatalf("schedule:list:\n%s", out)
+	}
+}
+
 func TestInvalidScheduleFailsScheduleListAndServe(t *testing.T) {
 	opts := operator.Options{
 		Name: "caches",

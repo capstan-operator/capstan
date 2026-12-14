@@ -85,6 +85,8 @@ func (s *BucketSpec) Rules() schema.Rules {
 
 In the expression, `self` is the object that the `Rules` method belongs to. Use `oldSelf` to compare with the stored object. A rule that uses `oldSelf` runs on updates only.
 
+A `Rules` method on the kind itself, such as `func (b *Bucket) Rules()`, puts a rule on the whole object, so `self` includes `metadata`. The API server reports a failure of such a rule at the path `metadata`.
+
 <a name="rules-for-nested-fields"></a>
 ## Rules for nested fields
 

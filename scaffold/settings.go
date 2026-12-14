@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"k8s.io/apimachinery/pkg/version"
 )
 
 const settingsSuffix = "Settings"
@@ -20,6 +23,10 @@ func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
 	if !strings.HasSuffix(kind, settingsSuffix) || kind == settingsSuffix {
 		return Resource{}, fmt.Errorf("kind %q must end in %s and name what it configures, such as Postgres%s", kind, settingsSuffix, settingsSuffix)
 	}
+	apiVersion, err := ResolveVersion(root, apiVersion)
+	if err != nil {
+		return Resource{}, err
+	}
 	if group == "" {
 		known, err := GroupOf(root, apiVersion)
 		if err != nil {
@@ -29,6 +36,35 @@ func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
 	}
 
 	return NewResourceWithVersion(kind, group, apiVersion, "")
+}
+
+// ResolveVersion returns requested when set. Otherwise it returns the only API version under root, v1 when there is none, and an error that lists the versions when there are several.
+func ResolveVersion(root, requested string) (string, error) {
+	if requested != "" {
+		return requested, nil
+	}
+	found := existingVersions(root)
+	switch len(found) {
+	case 0:
+		return defaultVersion, nil
+	case 1:
+		return found[0], nil
+	}
+
+	return "", fmt.Errorf("the project has several API versions (%s): pass --version", strings.Join(found, ", "))
+}
+
+func existingVersions(root string) []string {
+	dirs, _ := os.ReadDir(filepath.Join(root, "api"))
+	var found []string
+	for _, d := range dirs {
+		if _, err := os.Stat(filepath.Join(root, "api", d.Name(), "groupversion.go")); err == nil && versionName.MatchString(d.Name()) {
+			found = append(found, d.Name())
+		}
+	}
+	slices.SortFunc(found, version.CompareKubeAwareVersionStrings)
+
+	return found
 }
 
 var ErrNoGroupVersion = errors.New("groupversion.go does not exist")

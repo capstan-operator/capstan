@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"time"
 
@@ -16,6 +17,9 @@ func (scheduleList) Name() string        { return "schedule:list" }
 func (scheduleList) Description() string { return "List the scheduled tasks and their next run time" }
 
 func (s scheduleList) Run(ctx context.Context, c *console.Console) error {
+	if err := parseFlags("schedule:list", "schedule:list", c.Args, func(*flag.FlagSet) {}); err != nil {
+		return err
+	}
 	if s.opts.Schedule == nil {
 		c.Info("no scheduled tasks registered")
 
@@ -46,13 +50,13 @@ func (s scheduleList) Run(ctx context.Context, c *console.Console) error {
 		if !item.Next.IsZero() {
 			next = item.Next.UTC().Format(time.RFC3339)
 		}
-		overlap := "yes"
+		overlap := "no"
 		if item.WithoutOverlapping {
-			overlap = "no"
+			overlap = "yes"
 		}
 		rows[i] = []string{item.Name, item.Expression, next, overlap}
 	}
-	c.Table([]string{"Task", "Expression", "Next Run", "Overlap"}, rows)
+	c.Table([]string{"Task", "Expression", "Next Run", "Without overlap"}, rows)
 
 	return nil
 }

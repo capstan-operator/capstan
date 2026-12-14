@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -28,6 +27,9 @@ func (makeResource) Run(ctx context.Context, c *console.Console) error {
 	}
 	root, err := os.Getwd()
 	if err != nil {
+		return err
+	}
+	if version, err = scaffold.ResolveVersion(root, version); err != nil {
 		return err
 	}
 	if strings.TrimSpace(group) == "" {
@@ -74,18 +76,18 @@ func resolveGroup(ctx context.Context, c *console.Console, root, version string)
 }
 
 func parseResourceArgs(args []string) (kind, group, version, short, field string, err error) {
-	const usage = "usage: make:resource NAME [--group=GROUP] [--version=VERSION] [--short=SHORT] [--field=FIELD]"
+	const usage = "make:resource NAME [--group=GROUP] [--version=VERSION] [--short=SHORT] [--field=FIELD]"
 	fs := flag.NewFlagSet("make:resource", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go, else asked")
-	fs.StringVar(&version, "version", "v1", "API version, such as v1 or v1alpha1")
+	fs.StringVar(&version, "version", "", "API version, such as v1 or v1alpha1, default the only version of the project, else v1")
 	fs.StringVar(&short, "short", "", "short name for kubectl")
 	fs.StringVar(&field, "field", "", "name of the spec field that the reconcile copies into the status, default message")
 
 	var positional []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
-			return "", "", "", "", "", fmt.Errorf("%w\n%s", err, usage)
+			return "", "", "", "", "", flagError(fs, err, usage)
 		}
 		args = fs.Args()
 		if len(args) > 0 {
@@ -95,7 +97,7 @@ func parseResourceArgs(args []string) (kind, group, version, short, field string
 	}
 
 	if len(positional) != 1 {
-		return "", "", "", "", "", errors.New(usage)
+		return "", "", "", "", "", errors.New("usage: " + usage)
 	}
 
 	return positional[0], group, version, short, field, nil
@@ -134,16 +136,16 @@ func (makeSettings) Run(_ context.Context, c *console.Console) error {
 }
 
 func parseSettingsArgs(args []string) (kind, group, version string, err error) {
-	const usage = "usage: make:settings NAME [--group=GROUP] [--version=VERSION]"
+	const usage = "make:settings NAME [--group=GROUP] [--version=VERSION]"
 	fs := flag.NewFlagSet("make:settings", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go")
-	fs.StringVar(&version, "version", "v1", "API version, such as v1")
+	fs.StringVar(&version, "version", "", "API version, such as v1, default the only version of the project, else v1")
 
 	var positional []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
-			return "", "", "", fmt.Errorf("%w\n%s", err, usage)
+			return "", "", "", flagError(fs, err, usage)
 		}
 		args = fs.Args()
 		if len(args) > 0 {
@@ -152,7 +154,7 @@ func parseSettingsArgs(args []string) (kind, group, version string, err error) {
 		}
 	}
 	if len(positional) != 1 {
-		return "", "", "", errors.New(usage)
+		return "", "", "", errors.New("usage: " + usage)
 	}
 
 	return positional[0], group, version, nil
@@ -167,14 +169,20 @@ func (makeVersion) Description() string {
 }
 
 func (makeVersion) Run(_ context.Context, c *console.Console) error {
-	if len(c.Args) != 2 {
-		return errors.New("usage: make:version VERSION KIND")
+	const usage = "make:version VERSION KIND"
+	fs := flag.NewFlagSet("make:version", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(c.Args); err != nil {
+		return flagError(fs, err, usage)
+	}
+	if fs.NArg() != 2 {
+		return errors.New("usage: " + usage)
 	}
 	root, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	version, err := scaffold.NewVersion(root, c.Args[0], c.Args[1])
+	version, err := scaffold.NewVersion(root, fs.Arg(0), fs.Arg(1))
 	if err != nil {
 		return err
 	}
