@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -20,7 +22,7 @@ import (
 var nameFormat = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
 
 // Dirs are the folders of the output directory that Files fills.
-var Dirs = []string{"crds", "rbac", "settings", "webhooks"}
+var Dirs = []string{"crds", "operator", "rbac", "settings", "webhooks"}
 
 // Spec is everything the files are built from.
 type Spec struct {
@@ -31,6 +33,11 @@ type Spec struct {
 	Settings    []*unstructured.Unstructured
 	Validating  *admissionregistrationv1.ValidatingWebhookConfiguration
 	Mutating    *admissionregistrationv1.MutatingWebhookConfiguration
+
+	ServiceAccount *corev1.ServiceAccount
+	Bindings       []runtime.Object
+	Service        *corev1.Service
+	Deployment     *appsv1.Deployment
 }
 
 func (s Spec) validate() error {
@@ -79,6 +86,10 @@ func (s Spec) Files() (map[string][]byte, error) {
 		files["rbac/member-role.yaml"] = join(docs...)
 	}
 
+	if err := s.operatorFiles(files); err != nil {
+		return nil, err
+	}
+
 	if s.Validating != nil {
 		doc, err := document(s.Validating)
 		if err != nil {
@@ -107,6 +118,41 @@ func (s Spec) Files() (map[string][]byte, error) {
 	}
 
 	return files, nil
+}
+
+func (s Spec) operatorFiles(files map[string][]byte) error {
+	if len(s.Bindings) > 0 {
+		docs := make([][]byte, len(s.Bindings))
+		for i, binding := range s.Bindings {
+			doc, err := document(binding)
+			if err != nil {
+				return err
+			}
+			docs[i] = doc
+		}
+		files["operator/bindings.yaml"] = join(docs...)
+	}
+	single := []struct {
+		name string
+		obj  runtime.Object
+		set  bool
+	}{
+		{"operator/serviceaccount.yaml", s.ServiceAccount, s.ServiceAccount != nil},
+		{"operator/service.yaml", s.Service, s.Service != nil},
+		{"operator/deployment.yaml", s.Deployment, s.Deployment != nil},
+	}
+	for _, f := range single {
+		if !f.set {
+			continue
+		}
+		doc, err := document(f.obj)
+		if err != nil {
+			return err
+		}
+		files[f.name] = doc
+	}
+
+	return nil
 }
 
 // Install renders the CRDs as one multi-document YAML.

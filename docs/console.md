@@ -210,7 +210,7 @@ capstan schedule:list
 | Command | What it does |
 |---|---|
 | `about` | Shows the name, the group, the ports, the framework version and the kinds |
-| `build` | Writes the CRDs, the RBAC and the webhook configurations to `deploy/`, and checks for [breaking changes](versions.md#catching-breaking-changes) |
+| `build` | Writes the CRDs, the RBAC, the Deployment and the webhook configurations to `deploy/`, and checks for [breaking changes](versions.md#catching-breaking-changes) |
 | `install` | Applies the CRDs to the cluster in your kubeconfig |
 | `make:resource` | Writes a [resource](resources.md) with its controller, factory and test |
 | `make:settings` | Writes a [settings kind](settings.md) |

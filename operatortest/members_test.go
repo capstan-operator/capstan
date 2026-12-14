@@ -426,7 +426,11 @@ func TestAnOperatorWithoutMembersKeepsItsBuildOutputAndItsAbout(t *testing.T) {
 
 	cluster.Operator().Command("build").AssertSuccess()
 
-	want := []string{"crds/caches.cache.example.com.yaml", "crds/cachesettings.cache.example.com.yaml", "rbac/role.yaml", "settings/cluster.yaml"}
+	want := []string{
+		"crds/caches.cache.example.com.yaml", "crds/cachesettings.cache.example.com.yaml",
+		"operator/bindings.yaml", "operator/deployment.yaml", "operator/serviceaccount.yaml",
+		"rbac/role.yaml", "settings/cluster.yaml",
+	}
 	if diff := cmp.Diff(want, listing(t, filepath.Join(dir, "deploy"))); diff != "" {
 		t.Fatalf("files (-want +got):\n%s", diff)
 	}
