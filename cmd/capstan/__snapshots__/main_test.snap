@@ -1,0 +1,29 @@
+
+[TestAKubeconfigWithoutAContextSaysNoClusterIsReachableAndOffersTheFlags - 1]
+error: no cluster reachable
+   = cause: the kubeconfig has no current context
+   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
+   = help: create a local cluster with `kind create cluster`
+   = help: or pass --kubeconfig and --context to pick a cluster you have
+
+---
+
+[TestADevFlagThatDoesNotExistIsAnErrorLineWithTheUsageAsItsHelp - 1]
+error: flag provided but not defined: -nope
+   = help: usage: capstan dev [--kubeconfig=<file>] [--context=<name>] [--yes] [--metrics-port=8080] [--health-port=0] [--webhook-port=9443] [--debug-port=<free port>]
+
+---
+
+[TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp - 1]
+error: expected one project name
+   = help: usage: capstan new <name>
+
+---
+
+[TestForwardingOutsideAProjectFailsFastWhenGoHangs - 1]
+error: not in a capstan project
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---

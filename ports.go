@@ -2,9 +2,11 @@ package operator
 
 import (
 	"context"
-	"fmt"
 	"net"
+	"os"
 	"strconv"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const (
@@ -13,6 +15,8 @@ const (
 	webhookFlag = "webhook-port"
 	debugFlag   = "debug-port"
 )
+
+var commandLine = func() []string { return os.Args[1:] }
 
 type portsKey struct{}
 
@@ -42,7 +46,7 @@ func checkPortFree(port int, flag string) error {
 	}
 	l, err := net.Listen("tcp", portAddr(port))
 	if err != nil {
-		return fmt.Errorf("port %d is in use: pass --%s", port, flag)
+		return diag.PortInUse(commandLine(), port, flag)
 	}
 
 	return l.Close()

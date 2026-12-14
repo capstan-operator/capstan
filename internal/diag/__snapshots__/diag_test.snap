@@ -1,0 +1,105 @@
+
+[TestAFullDiagnosticShowsTheLocationTheCauseTheNoteAndEveryHelp - 1]
+error: cannot rewrite greetings.hello.example.com, the conversion webhook is not running
+  --> Greeting default/jing
+   |
+   = cause: service "hello-world" not found in namespace hello-world
+   = note: the API server calls the operator to convert each object
+   = help: run `capstan dev` in another terminal, then `capstan migrate` again
+   = help: or deploy the operator first, see https://capstan-operator.github.io/docs/0.x/deployment/
+
+---
+
+[TestAMinimalDiagnosticIsOneErrorLine - 1]
+error: nothing to do
+
+---
+
+[TestAPlainErrorIsOneErrorLine - 1]
+error: boom
+
+---
+
+[TestADiagnosticWrappedInAnotherErrorIsStillRendered - 1]
+error: bad flag
+   = help: usage: migrate
+
+---
+
+[TestEachLineOfANoteAlignsUnderTheFirst - 1]
+error: m
+   = note: with two versions, the API server calls the operator
+           to convert each object
+
+---
+
+[TestASnippetShowsTheLineAndMarksTheSpanWithItsLabel - 1]
+error: the schema broke
+  --> api/v1/schema.json:12
+   |
+12 |     "type": "string"
+   |             ^^^^^^^^ was an integer
+   |
+   = help: run `capstan make:version v2 Greeting`
+
+---
+
+[TestAWideLineNumberWidensTheGutter - 1]
+error: m
+    --> f:1000
+     |
+1000 | x
+     | ^
+     |
+
+---
+
+[TestColourPaintsTheErrorRedTheMarksBlueAndTheHelpCyan - 1]
+[1;31merror:[0m cannot rewrite greetings.hello.example.com, the conversion webhook is not running
+  [1;34m-->[0m Greeting default/jing
+   [1;34m|[0m
+   [1;34m=[0m cause: service "hello-world" not found in namespace hello-world
+   [1;34m=[0m note: the API server calls the operator to convert each object
+   [1;34m=[0m [36mhelp[0m: run `capstan dev` in another terminal, then `capstan migrate` again
+   [1;34m=[0m [36mhelp[0m: or deploy the operator first, see https://capstan-operator.github.io/docs/0.x/deployment/
+
+---
+
+[TestColourPaintsTheSnippetCaretsAndLabelRed - 1]
+[1;31merror:[0m the schema broke
+  [1;34m-->[0m api/v1/schema.json:12
+   [1;34m|[0m
+[1;34m12[0m [1;34m|[0m     "type": "string"
+   [1;34m|[0m             [1;31m^^^^^^^^[0m [1;31mwas an integer[0m
+   [1;34m|[0m
+
+---
+
+[TestAPlainErrorWithColourPaintsOnlyTheErrorWord - 1]
+[1;31merror:[0m boom
+
+---
+
+[TestAnUsageErrorCarriesTheUsageLineAsItsOnlyHelp - 1]
+error: missing name
+   = help: usage: make:thing NAME
+
+---
+
+[TestAMinimalDiagnosticWithColourPaintsOnlyTheErrorWord - 1]
+[1;31merror:[0m nothing to do
+
+---
+
+[TestAWrappedDiagnosticWithColourIsPaintedLikeTheDiagnostic - 1]
+[1;31merror:[0m bad flag
+   [1;34m=[0m [36mhelp[0m: usage: migrate
+
+---
+
+[TestAMultiLineNoteWithColourKeepsItsAlignment - 1]
+[1;31merror:[0m m
+   [1;34m=[0m note: with two versions, the API server calls the operator
+           to convert each object
+
+---

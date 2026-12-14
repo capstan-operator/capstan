@@ -1,0 +1,21 @@
+
+[TestAMakeCommandOutsideAProjectSaysItIsNotInACapstanProject - 1]
+error: not in a capstan project
+   = cause: open <dir>/go.mod: no such file or directory
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestAnUnknownFlagIsAnErrorLineWithTheUsageAsItsHelp - 1]
+error: flag provided but not defined: -nope
+   = help: usage: migrate
+
+---
+
+[TestAMissingArgumentIsAnErrorLineWithTheUsageAsItsHelp - 1]
+error: expected a version and a kind
+   = help: usage: make:version VERSION KIND
+
+---

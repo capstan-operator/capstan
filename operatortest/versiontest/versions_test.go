@@ -1,13 +1,17 @@
 package versiontest_test
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest"
@@ -15,10 +19,14 @@ import (
 	v2 "github.com/capstan-operator/capstan/operatortest/versiontest/widgets/v2"
 )
 
+func widgetsOptions() operator.Options {
+	return operator.Options{Name: "widgets", Group: "widget.example.com", Controllers: func(*operator.Router, *operator.Config) {}}
+}
+
 func widgets(t testing.TB) *operatortest.Cluster {
 	t.Helper()
 
-	return operatortest.New(t, operator.Options{Name: "widgets", Group: "widget.example.com", Controllers: func(*operator.Router, *operator.Config) {}})
+	return operatortest.New(t, widgetsOptions())
 }
 
 func widget(name string, modify ...func(*v1.Widget)) *v1.Widget {
@@ -171,4 +179,94 @@ func TestBuildWritesOneCRDWithBothVersionsAConversionWebhookAndTheRightsToInject
 			t.Errorf("the role lacks %q:\n%s", want, role)
 		}
 	}
+}
+
+func liveWidgetsCRD(t *testing.T, api client.Client) *unstructured.Unstructured {
+	t.Helper()
+	live := &unstructured.Unstructured{}
+	live.SetAPIVersion("apiextensions.k8s.io/v1")
+	live.SetKind("CustomResourceDefinition")
+	if err := api.Get(context.Background(), client.ObjectKey{Name: "widgets.widget.example.com"}, live); err != nil {
+		t.Fatal(err)
+	}
+
+	return live
+}
+
+func changeWidgetsCRD(t *testing.T, api client.Client, change func(spec map[string]any)) {
+	t.Helper()
+	live := liveWidgetsCRD(t, api)
+	change(live.Object["spec"].(map[string]any))
+	if err := api.Update(context.Background(), live); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storeWidgetsAs(version string) func(spec map[string]any) {
+	return func(spec map[string]any) {
+		for _, v := range spec["versions"].([]any) {
+			v := v.(map[string]any)
+			v["storage"] = v["name"] == version
+		}
+	}
+}
+
+func waitForWidgetConversionToFail(t *testing.T, api client.Client) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		list := &unstructured.UnstructuredList{}
+		list.SetAPIVersion("widget.example.com/v2")
+		list.SetKind("WidgetList")
+		if err := api.List(t.Context(), list); err != nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the API server kept converting through the removed webhook")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func TestMigrateWithTheConversionWebhookDownNamesTheObjectAndHowToStartTheOperator(t *testing.T) {
+	cluster := widgets(t)
+	api := cluster.Client()
+	original := liveWidgetsCRD(t, api).Object["spec"]
+	t.Cleanup(func() {
+		changeWidgetsCRD(t, api, func(spec map[string]any) {
+			spec["versions"] = original.(map[string]any)["versions"]
+			spec["conversion"] = original.(map[string]any)["conversion"]
+		})
+	})
+	changeWidgetsCRD(t, api, storeWidgetsAs("v1"))
+	cluster.Create(widget("w"))
+	changeWidgetsCRD(t, api, storeWidgetsAs("v2"))
+	changeWidgetsCRD(t, api, func(spec map[string]any) {
+		spec["conversion"] = map[string]any{"strategy": "Webhook", "webhook": map[string]any{
+			"conversionReviewVersions": []any{"v1"},
+			"clientConfig":             map[string]any{"service": map[string]any{"name": "gone", "namespace": "gone", "path": "/convert", "port": int64(443)}},
+		}}
+	})
+
+	waitForWidgetConversionToFail(t, api)
+
+	out := cluster.Operator().Command("migrate")
+
+	if out.Code != 1 {
+		t.Fatalf("code=%d stderr:\n%s", out.Code, out.Stderr)
+	}
+	operatortest.AssertSnapshot(t, out.Stderr[strings.Index(out.Stderr, "error:"):])
+}
+
+func TestMigrateWhenTheCRDIsNotInstalledSaysSoAndOffersInstall(t *testing.T) {
+	cluster := widgets(t)
+	empty := fake.NewClientBuilder().WithScheme(operator.Scheme()).Build()
+	var stdout, stderr bytes.Buffer
+
+	code := operator.Execute(operator.WithClient(cluster.Operator().Context(), empty), widgetsOptions(), []string{"migrate"}, strings.NewReader(""), &stdout, &stderr)
+
+	if code != 1 {
+		t.Fatalf("code=%d", code)
+	}
+	operatortest.AssertSnapshot(t, stderr.String())
 }

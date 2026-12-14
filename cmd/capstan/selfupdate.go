@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const maxBinarySize = 256 << 20
@@ -30,11 +32,11 @@ var downloadTimeout = 2 * time.Minute
 
 func selfUpdate(args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "usage: capstan self-update")
+		fail(diag.Usage("self-update takes no argument", "capstan self-update"))
 		return 1
 	}
 	if err := runSelfUpdate(os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 

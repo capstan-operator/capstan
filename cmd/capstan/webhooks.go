@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const (
@@ -73,7 +76,7 @@ func webhookHost(run commandRunner, node string, port int) (string, error) {
 func detectWebhookHost(run commandRunner, node string, port int) (string, error) {
 	listener, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 	if err != nil {
-		return "", fmt.Errorf("port %d is in use: pass --webhook-port", port)
+		return "", diag.PortInUse(os.Args[1:], port, "webhook-port")
 	}
 	defer listener.Close()
 	go func() {

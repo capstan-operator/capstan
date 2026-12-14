@@ -1,0 +1,20 @@
+
+[TestMigrateWithTheConversionWebhookDownNamesTheObjectAndHowToStartTheOperator - 1]
+error: cannot rewrite widgets.widget.example.com, the conversion webhook is not running
+  --> Widget objects
+   |
+   = cause: conversion webhook for widget.example.com/v1, Kind=Widget failed: Post "https://gone.gone.svc:443/convert?timeout=30s": service "gone" not found
+   = note: with two versions, the API server calls the operator to convert
+           each object, so the operator must run before a migrate
+   = help: run `capstan dev` in another terminal, then `capstan migrate` again
+   = help: or deploy the operator first, see https://capstan-operator.github.io/docs/0.x/deployment/
+
+---
+
+[TestMigrateWhenTheCRDIsNotInstalledSaysSoAndOffersInstall - 1]
+error: the CRD gadgets.widget.example.com is not installed
+   = cause: customresourcedefinitions.apiextensions.k8s.io "gadgets.widget.example.com" not found
+   = note: migrate rewrites the objects of a CRD that is in the cluster
+   = help: run `capstan install` to apply the CRDs, then run the command again
+
+---

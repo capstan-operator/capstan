@@ -8,9 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	ctrl "sigs.k8s.io/controller-runtime"
-
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const runUsage = "run [--local] [--webhook-cert-dir=<dir>] [--metrics-port=8080] [--health-port=8081] [--webhook-port=9443] [--debug-port=8082]"
@@ -28,7 +27,7 @@ func (r run) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := ctrl.GetConfig()
+	cfg, err := clusterConfig()
 	if err != nil {
 		return err
 	}
@@ -51,7 +50,7 @@ func runContext(ctx context.Context, args []string) (context.Context, error) {
 	}
 	if certDir != "" {
 		if !local {
-			return ctx, fmt.Errorf("--%s needs --local\nusage: %s", webhookCertDirFlag, runUsage)
+			return ctx, diag.Usage(fmt.Sprintf("--%s needs --local", webhookCertDirFlag), runUsage)
 		}
 		port := served.webhook
 		if !given {

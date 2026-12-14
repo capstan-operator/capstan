@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,16 +11,16 @@ import (
 	"syscall"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const frameworkModule = "github.com/capstan-operator/capstan"
 
-var errNoProject = errors.New("not in a capstan project (no go.mod with " + frameworkModule + " found); run \"capstan new <name>\" first")
-
 func forward(args []string) int {
 	root, err := findRoot()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 	binary := filepath.Join(root, "bin", "app")
@@ -29,11 +28,11 @@ func forward(args []string) int {
 		return 1
 	}
 	if err := os.Chdir(root); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 	err = syscall.Exec(binary, append([]string{binary}, args...), os.Environ())
-	fmt.Fprintln(os.Stderr, "cannot run the project:", err)
+	fail(fmt.Errorf("cannot run the project: %w", err))
 	return 1
 }
 
@@ -48,7 +47,7 @@ func findRoot() (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", errNoProject
+			return "", diag.NotInProject(nil)
 		}
 		dir = parent
 	}

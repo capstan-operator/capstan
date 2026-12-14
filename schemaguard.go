@@ -68,7 +68,7 @@ func schemaFiles(defs []*apiextensionsv1.CustomResourceDefinition) (map[string][
 
 // breakingChanges compares defs with the schema.json files under root and describes every breaking change.
 // A version with no schema.json has nothing to break.
-func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefinition) ([]string, error) {
+func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefinition) ([]breakage, error) {
 	cfg, err := config.Load("")
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefiniti
 		return nil, err
 	}
 
-	var problems []string
+	var problems []breakage
 	for _, version := range versionsOf(defs) {
 		data, err := os.ReadFile(filepath.Join(root, schemaPath(version)))
 		if errors.Is(err, os.ErrNotExist) {
@@ -97,12 +97,18 @@ func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefiniti
 			crd.RefreshParentDefaults(old)
 			current := findDefinition(definitionsOf(defs, version), old.Name)
 			if current == nil {
-				problems = append(problems, fmt.Sprintf("%s %s: the kind is gone", version, old.Name))
+				problems = append(problems, breakage{version: version, crd: old.Name, kind: old.Spec.Names.Kind, text: fmt.Sprintf("%s %s: the kind is gone", version, old.Name)})
 				continue
 			}
 			crd.DropAddedParentDefaults(old, current)
 			if results := checker.Run(old, current); results.HasFailures() {
-				problems = append(problems, fmt.Sprintf("%s %s:\n%s", version, old.Name, strings.TrimSpace(results.RenderPlainText())))
+				problems = append(problems, breakage{
+					version:    version,
+					crd:        old.Name,
+					kind:       old.Spec.Names.Kind,
+					properties: failedProperties(results),
+					text:       fmt.Sprintf("%s %s:\n%s", version, old.Name, strings.TrimSpace(results.RenderPlainText())),
+				})
 			}
 		}
 	}

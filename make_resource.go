@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/scaffold"
 )
 
@@ -97,7 +98,7 @@ func parseResourceArgs(args []string) (kind, group, version, short, field string
 	}
 
 	if len(positional) != 1 {
-		return "", "", "", "", "", errors.New("usage: " + usage)
+		return "", "", "", "", "", diag.Usage("expected exactly one name", usage)
 	}
 
 	return positional[0], group, version, short, field, nil
@@ -154,7 +155,7 @@ func parseSettingsArgs(args []string) (kind, group, version string, err error) {
 		}
 	}
 	if len(positional) != 1 {
-		return "", "", "", errors.New("usage: " + usage)
+		return "", "", "", diag.Usage("expected exactly one name", usage)
 	}
 
 	return positional[0], group, version, nil
@@ -176,7 +177,7 @@ func (makeVersion) Run(_ context.Context, c *console.Console) error {
 		return flagError(fs, err, usage)
 	}
 	if fs.NArg() != 2 {
-		return errors.New("usage: " + usage)
+		return diag.Usage("expected a version and a kind", usage)
 	}
 	root, err := os.Getwd()
 	if err != nil {

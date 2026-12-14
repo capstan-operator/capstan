@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 func main() {
@@ -11,6 +13,10 @@ func main() {
 		checkForUpdate(os.Stderr)
 	}
 	os.Exit(run(args))
+}
+
+func fail(err error) {
+	diag.Render(os.Stderr, err, diag.Color(os.Stderr))
 }
 
 func run(args []string) int {

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 type fakeDocker struct {
@@ -165,7 +167,9 @@ func TestAWebhookPortThatIsInUseIsRefusedNamingTheFlag(t *testing.T) {
 
 	_, err = detectWebhookHost((&fakeDocker{}).run, "orders-control-plane", l.Addr().(*net.TCPAddr).Port)
 
-	if err == nil || !strings.Contains(err.Error(), "--webhook-port") {
-		t.Fatalf("err = %v", err)
+	var out strings.Builder
+	diag.Render(&out, err, false)
+	if got := out.String(); !strings.HasPrefix(got, "error: port "+strconv.Itoa(l.Addr().(*net.TCPAddr).Port)+" is in use\n") || !strings.Contains(got, "= help: run the same command with a free port: capstan ") || !strings.Contains(got, "--webhook-port=") {
+		t.Fatalf("got:\n%s", got)
 	}
 }

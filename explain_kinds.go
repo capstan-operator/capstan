@@ -8,6 +8,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 
 	"github.com/capstan-operator/capstan/crd"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 type explainKind struct {
@@ -73,7 +74,7 @@ func resolveExplainKind(kinds []explainKind, word string) (explainKind, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return explainKind{}, fmt.Errorf("unknown kind %q, the operator reconciles %s", word, describeExplainKinds(kinds))
+		return explainKind{}, unknownExplainKind(word, kinds)
 	}
 	names := make([]string, len(found))
 	for i, k := range found {
@@ -96,4 +97,16 @@ func describeExplainKinds(kinds []explainKind) string {
 	}
 
 	return strings.Join(names, ", ")
+}
+
+func unknownExplainKind(word string, kinds []explainKind) *diag.Diagnostic {
+	d := &diag.Diagnostic{
+		Message: fmt.Sprintf("unknown kind %q", word),
+		Notes:   []string{"the operator reconciles " + describeExplainKinds(kinds)},
+	}
+	if len(kinds) > 0 {
+		d.Helps = []string{"run `capstan explain " + kinds[0].Kind + "/<name>` with one of these kinds"}
+	}
+
+	return d
 }

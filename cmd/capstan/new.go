@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const sourceEnv = "OPERATOR_CLI_SOURCE"
@@ -28,7 +30,7 @@ var (
 
 func newProject(args []string) int {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, "usage: capstan new <name>")
+		fail(diag.Usage("expected one project name", "capstan new <name>"))
 		return 1
 	}
 	name := args[0]
@@ -36,16 +38,16 @@ func newProject(args []string) int {
 	if os.Getenv(sourceEnv) != "" {
 		var err error
 		if source, err = resolveSource(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fail(err)
 			return 1
 		}
 	}
 	if err := checkTarget(name); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 	if err := fillProject(name, source); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 	steps := []struct {

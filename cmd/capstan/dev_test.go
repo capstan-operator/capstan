@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 func fakeProject(t *testing.T, module string) string {
@@ -288,4 +290,35 @@ func TestAirShutdownLinesAreHiddenOnlyAfterShutdownStarts(t *testing.T) {
 	if out.String() != want {
 		t.Errorf("filtered output = %q, want %q", out.String(), want)
 	}
+}
+
+func TestAKubeconfigWithoutAContextSaysNoClusterIsReachableAndOffersTheFlags(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := resolveCluster(file, "", "", "")
+
+	var out strings.Builder
+	diag.Render(&out, err, false)
+	matchSnapshot(t, out.String())
+}
+
+func TestADevFlagThatDoesNotExistIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "dev", "--nope")
+
+	if code != 2 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
+}
+
+func TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "new")
+
+	if code != 1 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
 }

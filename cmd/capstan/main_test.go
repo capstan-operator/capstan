@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gkampitakis/go-snaps/snaps"
 )
 
 var (
@@ -304,9 +306,7 @@ func TestForwardingOutsideAProjectFailsFastWhenGoHangs(t *testing.T) {
 		cmd.Process.Kill()
 		t.Fatalf("capstan about outside a project did not return, output: %q", out.String())
 	}
-	if !strings.Contains(out.String(), `run "capstan new <name>" first`) {
-		t.Errorf("output = %q, want the hint to run capstan new", out.String())
-	}
+	matchSnapshot(t, out.String())
 }
 
 func TestVersionCommandsPrintTheVersionOutsideAProject(t *testing.T) {
@@ -417,4 +417,9 @@ func Options() operator.Options {
 	if code != 0 || strings.TrimSpace(own) != "USER-LIST-OUTPUT" {
 		t.Fatalf("capstan -- list (%d):\n%s", code, own)
 	}
+}
+
+func matchSnapshot(t *testing.T, text string) {
+	t.Helper()
+	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, text)
 }
