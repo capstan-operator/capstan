@@ -16,6 +16,7 @@ type upstream struct {
 	Date       string
 	Paths      []string
 	Exclude    map[string]string
+	Rewrite    []rewriteRule
 	Checksums  map[string]string
 }
 
@@ -42,6 +43,12 @@ func readUpstream(file string) (upstream, error) {
 			case "exclude":
 				file, reason, _ := strings.Cut(strings.TrimSpace(line), " ")
 				u.Exclude[file] = strings.TrimSpace(reason)
+			case "rewrite":
+				from, to, ok := strings.Cut(strings.TrimSpace(line), " => ")
+				if !ok {
+					return upstream{}, fmt.Errorf("%s: malformed rewrite line %q", file, line)
+				}
+				u.Rewrite = append(u.Rewrite, rewriteRule{from, to})
 			case "checksums":
 				if len(fields) != 2 {
 					return upstream{}, fmt.Errorf("%s: malformed checksum line %q", file, line)
@@ -64,7 +71,7 @@ func readUpstream(file string) (upstream, error) {
 			u.Commit = value
 		case "date":
 			u.Date = value
-		case "paths", "exclude", "checksums":
+		case "paths", "exclude", "rewrite", "checksums":
 			section = key
 		default:
 			return upstream{}, fmt.Errorf("%s: unknown key %q", file, key)
@@ -93,6 +100,12 @@ func (u upstream) render() string {
 		b.WriteString("exclude:\n")
 		for _, f := range slices.Sorted(maps.Keys(u.Exclude)) {
 			fmt.Fprintf(&b, "  %s %s\n", f, u.Exclude[f])
+		}
+	}
+	if len(u.Rewrite) > 0 {
+		b.WriteString("rewrite:\n")
+		for _, r := range u.Rewrite {
+			fmt.Fprintf(&b, "  %s => %s\n", r.From, r.To)
 		}
 	}
 	if len(u.Checksums) > 0 {

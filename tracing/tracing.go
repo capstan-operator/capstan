@@ -1,7 +1,7 @@
 // Package tracing creates custom OpenTelemetry spans within your application's
 // traces.
 //
-// When OTEL_EXPORTER_OTLP_ENDPOINT is set, Laravel exports traces automatically
+// When OTEL_EXPORTER_OTLP_ENDPOINT is set, Capstan exports traces automatically
 // for HTTP requests, console commands, queued jobs, database queries, cache
 // operations, and outgoing HTTP requests. Call [Start] to wrap a section of
 // your own code in a span so traces show which operation triggered a slow query

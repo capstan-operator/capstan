@@ -20,7 +20,7 @@ import (
 	"go.laravel.com.evil/x"
 )
 
-// Keep this comment.
+// Laravel calls this and Laravel-Go answers.
 func Run() { fmt.Println(scope.X, other.Y, x.Z) }
 
 var (
@@ -29,6 +29,8 @@ var (
 	raw    = ` + "`go.laravel.com/raw`" + `
 	other2 = "go.laravel.com.evil"
 	prose  = "see go.laravel.com/docs"
+	agent  = "Laravel-Go"
+	other3 = "Laravel is untouched"
 )
 `
 
@@ -70,7 +72,7 @@ func fixture(t *testing.T) (root, source string) {
 	root = t.TempDir()
 	write(t, filepath.Join(root, "go.mod"), "module example.com/local\n\ngo 1.27\n")
 	write(t, filepath.Join(root, "pkg", "stale.go"), "package pkg\n")
-	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\nexclude:\n  pkg/needs_laravel_test.go needs the laravel app\n")
+	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\nexclude:\n  pkg/needs_laravel_test.go needs the laravel app\nrewrite:\n  Laravel calls => Capstan calls\n  Laravel-Go => Capstan\n")
 	return root, "file://" + source
 }
 
@@ -116,7 +118,7 @@ func TestSyncSkipsExcludedFilesAndKeepsThemInUpstream(t *testing.T) {
 		t.Fatalf("excluded file was copied: %v", err)
 	}
 	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
-	if !strings.Contains(string(upstream), "exclude:\n  pkg/needs_laravel_test.go needs the laravel app\n") {
+	if !strings.Contains(string(upstream), "exclude:\n  pkg/needs_laravel_test.go needs the laravel app\nrewrite:\n  Laravel calls => Capstan calls\n  Laravel-Go => Capstan\n") {
 		t.Fatalf("exclude section was lost:\n%s", upstream)
 	}
 }

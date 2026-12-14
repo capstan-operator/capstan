@@ -77,7 +77,7 @@ func fetchLatest(repository, branch, dir string) (commit, version, date string, 
 	return
 }
 
-func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string) error {
+func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string, rules []rewriteRule) error {
 	src := filepath.Join(srcRoot, filepath.FromSlash(path))
 	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
 	if _, err := os.Stat(src); err != nil {
@@ -102,7 +102,7 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 			return err
 		}
 		if strings.HasSuffix(p, ".go") {
-			if data, err = rewriteModulePaths(data, p, localModule); err != nil {
+			if data, err = rewriteSource(data, p, localModule, rules); err != nil {
 				return err
 			}
 		}
@@ -159,7 +159,7 @@ func runSync(root, source, branch string) error {
 		return err
 	}
 	for _, p := range u.Paths {
-		if err := copyPath(tmp, root, p, module, u.Exclude); err != nil {
+		if err := copyPath(tmp, root, p, module, u.Exclude, u.Rewrite); err != nil {
 			return err
 		}
 	}

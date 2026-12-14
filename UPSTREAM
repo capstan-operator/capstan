@@ -23,15 +23,24 @@ exclude:
   date/date_test.go needs the at helper of date/calendar_test.go
   httpclienttest/httpclienttest_test.go needs web, routing, config and laraveltest
   log/log_test.go needs web
+rewrite:
+  Laravel-Go => Capstan
+  Laravel exports traces => Capstan exports traces
+  Laravel calls the => Capstan calls the
+  Laravel passes a => Capstan passes a
+  Laravel prints => Capstan prints
+  Laravel reads the clock => Capstan reads the clock
+  Laravel's built-in => Capstan's built-in
+  Laravel's messages => Capstan's messages
 checksums:
-  console sha256:9689476397f8ae6bc751ad5073af6f823cb1f436c536fb288ee147f0ae577856
-  date sha256:deebabb504fa4888ec6af2a93e7334d91a2b812a6195723eb44c3bd449824aa2
+  console sha256:e76277c65b01fb0581aa30a70712b5ac0a4296a0bac332ebbc2f636a6914d94f
+  date sha256:82bc0905148847ccdcda4c29553ca886739c6dca402fed2e1ad87fc9d3c1ffce
   process sha256:8f7c34ca5e7447773e413122c175460d09b2c91bb345585ee79095115c927f90
-  httpclient sha256:6d8677c4dc9b0e22b62c798613034d7a1bc0e1d074ffbd1e2db52d228367eb6f
+  httpclient sha256:1ad8d90b9d80b58fae09bba7e972da8712e073d3ded76ecf8f7b5a02f45177c6
   httpclienttest sha256:700a5a97fb82b80a146d2d3d7a74b47431d2636b5876def2a127c79d2a64aadf
-  tracing sha256:e2cafb3fcc28371645864372f53c99e525b7fa122d80093fe00774bcd52806b7
+  tracing sha256:fb329ebfa75db3c62b0ccff4431b0e03ba4c7a2956f6a201e7b7908601229292
   log sha256:2a4386a69d078c5d7a44519dbfd1367a8f8ad04c1310c9d142f8d5cc981673ca
-  internal/terminal sha256:d930a3a5a57faf69683461aec800407f5bba156ff36a66afbb1629cfb1464b92
+  internal/terminal sha256:cd6923a963ca3031b75062b1944de0a1e41740e3786a74d23143911a2d354105
   internal/scope sha256:42d97c1e80f248d80c915e12d0daec3e85a935f5df76eac80896ac921ff4927b
   internal/fake sha256:54a55af9af3345cec57fbf9feca8e90bbe2451886926ca1877c368cae21d8431
   internal/cause sha256:5d9eb155c97f304a4804a1328450fa94c321c7f9e9250e717cc38e37c9f5078d

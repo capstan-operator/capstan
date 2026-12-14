@@ -1,5 +1,5 @@
 // Package terminal paints console output: the tones and markers of
-// Laravel's messages, help, and tables, colored when the stream is a
+// Capstan's messages, help, and tables, colored when the stream is a
 // terminal that shows colors.
 package terminal
 

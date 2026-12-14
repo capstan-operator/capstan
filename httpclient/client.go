@@ -100,7 +100,7 @@ type Options struct {
 	// [slog.Default] is used.
 	Logger *slog.Logger
 	// UserAgent is the default User-Agent header sent when a request does not
-	// set its own. An empty value defaults to "Laravel-Go".
+	// set its own. An empty value defaults to "Capstan".
 	UserAgent string
 }
 
@@ -138,7 +138,7 @@ func New(options Options) *Client {
 		pool:           pool,
 		connectTimeout: 10 * time.Second,
 		timeout:        30 * time.Second,
-		header:         http.Header{"User-Agent": {cmp.Or(options.UserAgent, "Laravel-Go")}},
+		header:         http.Header{"User-Agent": {cmp.Or(options.UserAgent, "Capstan")}},
 	}
 }
 
