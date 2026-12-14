@@ -1,0 +1,78 @@
+version: 2
+
+project_name: capstan
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: capstan
+    main: ./cmd/capstan
+    binary: capstan
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Tag }}
+
+archives:
+  - id: capstan
+    ids: [capstan]
+    formats: [tar.gz]
+    name_template: "capstan_{{ .Tag }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE.md
+      - LICENSE.laravel.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+  ids: [capstan]
+
+sboms:
+  - id: archive
+    artifacts: archive
+    ids: [capstan]
+
+signs:
+  - id: checksums
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    output: true
+
+changelog:
+  use: github-native
+
+release:
+  github:
+    owner: capstan-operator
+    name: capstan
+
+homebrew_casks:
+  - name: capstan
+    ids: [capstan]
+    binaries: [capstan]
+    homepage: https://capstan-operator.github.io
+    description: Command line tool for Capstan, the Kubernetes operator framework
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_TOKEN" }}auto{{ else }}true{{ end }}'
+    repository:
+      owner: capstan-operator
+      name: homebrew-tap
+      branch: main
+      token: '{{ index .Env "HOMEBREW_TAP_TOKEN" }}'
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/capstan"]
+          end
