@@ -23,24 +23,24 @@
 <a name="introduction"></a>
 ## Introduction
 
-A Website must run in every region of a company, so users near Paris and users near Virginia get a fast answer. Each region is its own cluster. The operator runs in one cluster, the hub, and the `Website` objects live there. The Deployments must run in the others.
+A team must have its namespace in every region where its people work, so engineers in Paris and in Virginia deploy close to home. Each region is its own cluster. The operator runs in one cluster, the hub, and the `Team` objects live there. The namespaces must exist in the others.
 
-A member is a cluster that the hub operator writes to. Declare `Members` on the controller, and return `operator.To` with the objects for each member:
+A member is a cluster that the hub operator writes to. Declare `Members` on the controller, and return `operator.To` with the objects for each member. Here `Clusters` is a list of member names in the spec of the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator):
 
 ```go
-// controllers/website/reconcile.go
-package website
+// controllers/team/reconcile.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"acme/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, site *v1.Website) *operator.Result {
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	result := operator.Apply()
-	for _, region := range site.Spec.Regions {
-		result.To(region, deployment(site))
+	for _, cluster := range team.Spec.Clusters {
+		result.To(cluster, namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team))
 	}
 
 	return result
@@ -56,16 +56,16 @@ A member is a Secret in the namespace of the operator. The Secret has a label na
 
 ```shell
 kubectl create secret generic member-eu-1 \
-    --namespace websites \
+    --namespace team-operator \
     --from-file=kubeconfig=eu-1.kubeconfig
-kubectl label secret member-eu-1 --namespace websites cdn.acme.io/member=eu-1
+kubectl label secret member-eu-1 --namespace team-operator platform.acme.io/member=eu-1
 ```
 
 The operator watches these Secrets. A member that you add or remove takes effect without a restart. `r.Members()` returns the names of the members the operator knows now, sorted:
 
 ```go
-// controllers/website/reconcile.go
-for _, region := range r.Members() {
+// controllers/team/reconcile.go
+for _, cluster := range r.Members() {
 	...
 }
 ```
@@ -82,10 +82,13 @@ The controller declares that it uses members, and the kinds it applies to them:
 
 ```go
 // controllers/controllers.go
-c.Reconcile(website.Reconcile).
+c.Reconcile(team.Reconcile).
 	Members().
-	OwnsInMembers[appsv1.Deployment]().
-	OwnsInMembers[corev1.Service]()
+	OwnsInMembers[corev1.Namespace]().
+	OwnsInMembers[rbacv1.RoleBinding]().
+	OwnsInMembers[corev1.ResourceQuota]().
+	OwnsInMembers[networkingv1.NetworkPolicy]().
+	OwnsInMembers[batchv1.Job]()
 ```
 
 `To` fails for a kind that is not declared with `OwnsInMembers`. The framework needs the kinds to prune, to watch and to write the [permissions](#permissions).
@@ -93,41 +96,43 @@ c.Reconcile(website.Reconcile).
 <a name="choosing-the-members"></a>
 ### Choosing the members
 
-`operator.To(member, objects...)` server-side applies the objects in that member. Call `To` again on the result for the next member. An object with no name gets the name of the subject. A namespaced object with no namespace gets the namespace of the subject, so the namespace must exist in the member.
+`operator.To(member, objects...)` server-side applies the objects in that member. Call `To` again on the result for the next member. An object with no name gets the name of the subject. A namespaced object with no namespace gets the namespace of the subject. A `Team` is cluster-scoped, so its objects name their namespace, as the builders of the example do.
 
 A result may carry local objects as well:
 
 ```go
-// controllers/website/reconcile.go
-return operator.Apply(config(site)).To("eu-1", deployment(site)).To("us-1", deployment(site))
+// controllers/team/reconcile.go
+return operator.Apply(auditRecord(r, team)).To("eu-1", objects(team)...).To("us-1", objects(team)...)
 ```
+
+Here `objects` returns the namespace, the role binding, the quota, the network policy and the onboarding Job of the team.
 
 <a name="reading-from-members"></a>
 ## Reading from members
 
-A Website needs a TLS Secret in each region, and a person or another controller makes it there. The Website names it in `spec.tlsSecretName`. The reconcile must also know whether the pods of the Website run. The objects live in the member, so `r.Get` cannot see them. `r.Member` gives a reader for one member, with the reads of the [request](request.md):
+A team needs a pull Secret in each region, and a person or another controller makes it there. The Team names it in `spec.pullSecret`. The reconcile must also know whether the pods of the onboarding Job run. The objects live in the member, so `r.Get` cannot see them. `r.Member` gives a reader for one member, with the reads of the [request](request.md):
 
 ```go
-// controllers/website/reconcile.go
-package website
+// controllers/team/reconcile.go
+package team
 
 import (
-	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/capstan-operator/capstan"
 
-	"acme/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, site *v1.Website) *operator.Result {
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	eu := r.Member("eu-1")
 
-	cert, err := eu.Require[corev1.Secret](site.Spec.TLSSecretName)
+	secret, err := eu.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platform-system"))
 	if err != nil {
 		return operator.Fail(err)
 	}
-	deployment, err := eu.Owned[appsv1.Deployment]()
+	job, err := eu.Owned[batchv1.Job]()
 	if err != nil {
 		return operator.Fail(err)
 	}
@@ -135,7 +140,7 @@ func Reconcile(r *operator.Request, site *v1.Website) *operator.Result {
 }
 ```
 
-`Get`, `Require`, `Exists`, `List`, `GetKind`, `ListKind` and `Logs` take the same arguments and give the same results as on the request. A namespaced subject reads from its own namespace in the member, unless you pass `operator.In`. Each read comes from a cache in the operator, so it costs the member nothing.
+`Get`, `Require`, `Exists`, `List`, `GetKind`, `ListKind` and `Logs` take the same arguments and give the same results as on the request. A namespaced subject reads from its own namespace in the member, unless you pass `operator.In`. A cluster-scoped subject such as a `Team` always passes it. Each read comes from a cache in the operator, so it costs the member nothing.
 
 <a name="declaring-what-you-read"></a>
 ### Declaring what you read
@@ -144,9 +149,9 @@ A read of a kind that the controller did not declare fails. Declare the kinds ne
 
 ```go
 // controllers/controllers.go
-c.Reconcile(website.Reconcile).
+c.Reconcile(team.Reconcile).
 	Members().
-	OwnsInMembers[appsv1.Deployment]().
+	OwnsInMembers[batchv1.Job]().
 	ReadsInMembers[corev1.Secret]().
 	WatchesInMembers[corev1.Pod]().
 	ReadsLogsInMembers()
@@ -176,8 +181,8 @@ member eu-1: *v1.Secret is not declared on the controller, add ReadsInMembers or
 `Get` returns nil for an object that is not there. `Require` writes `Ready=False` with the reason `<Kind>Missing`, and its message names the member. `List` takes a label selector, as on the request:
 
 ```go
-// controllers/website/reconcile.go
-pods, err := r.Member("us-1").List[corev1.Pod](map[string]string{"app": site.Name})
+// controllers/team/reconcile.go
+pods, err := r.Member("us-1").List[corev1.Pod](map[string]string{"team": team.Name}, operator.In(namespaceName(team.Name)))
 ```
 
 A subject that read an object with a `Watches` declaration runs again when that object changes in the member. A subject that listed a kind runs again when any object of the kind changes in the namespace it listed.
@@ -190,8 +195,8 @@ The framework remembers every value that you read from a Secret in a member, as 
 `Owned` returns the object of a kind that the subject applied into the member, or nil when there is none. The framework finds it by the two labels of [the tracking](#how-the-framework-tracks-the-objects), so you do not rebuild its name. The kind must be declared with `OwnsInMembers`. Unlike `r.Owned`, it returns an error too, because the member may not answer.
 
 ```go
-// controllers/website/reconcile.go
-deployment, err := r.Member("eu-1").Owned[appsv1.Deployment]()
+// controllers/team/reconcile.go
+job, err := r.Member("eu-1").Owned[batchv1.Job]()
 ```
 
 With several objects of the kind, `Owned` returns the first by namespace and name.
@@ -202,13 +207,13 @@ With several objects of the kind, `Owned` returns the first by namespace and nam
 `PodsOf` returns the pods that the selector of a Deployment, StatefulSet, DaemonSet, ReplicaSet or Job selects, in the namespace of the workload, sorted by name. It reads the `matchLabels` and the `matchExpressions`. Any other kind, and a workload with no selector, gives an error. Declare `WatchesInMembers[corev1.Pod]()` or `ReadsInMembers[corev1.Pod]()`.
 
 ```go
-// controllers/website/reconcile.go
-deployment, err := eu.Owned[appsv1.Deployment]()
+// controllers/team/reconcile.go
+job, err := eu.Owned[batchv1.Job]()
 if err != nil {
 	return operator.Fail(err)
 }
-if deployment != nil {
-	pods, err := eu.PodsOf(deployment)
+if job != nil {
+	pods, err := eu.PodsOf(job)
 	...
 }
 ```
@@ -221,8 +226,8 @@ if deployment != nil {
 `GetKind` and `ListKind` read kinds that have no Go type. `Logs` reads the logs of a pod in the member, with the same options as on the request:
 
 ```go
-// controllers/website/reconcile.go
-out, err := r.Member("eu-1").Logs(pods[0].Name, operator.LogTail(20))
+// controllers/team/reconcile.go
+out, err := r.Member("eu-1").Logs(pods[0].Name, operator.LogTail(20), operator.In(namespaceName(team.Name)))
 ```
 
 See [Reading Objects](reading.md#reading-kinds-without-go-types) for the kinds and [the pod logs](reading.md#reading-pod-logs) for the options.
@@ -233,8 +238,8 @@ See [Reading Objects](reading.md#reading-kinds-without-go-types) for the kinds a
 A member that has no Secret makes each read fail with the reason `MemberUnknown`. A member that does not answer, or whose cache does not sync within ten seconds, makes it fail with `MemberUnreachable`. A cache that does not sync often means the member role lacks the kind: apply the role from `capstan build` again. Return the error with `operator.Fail`, and the subject shows `Ready=False` with a message that names the member. A read stops after ten seconds.
 
 ```go
-// controllers/website/reconcile.go
-if _, err := eu.Require[corev1.Secret](site.Spec.TLSSecretName); err != nil {
+// controllers/team/reconcile.go
+if _, err := eu.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platform-system")); err != nil {
 	return operator.Fail(err)
 }
 ```
@@ -251,9 +256,9 @@ The framework refuses to apply an object that exists in a member and does not ca
 <a name="pruning"></a>
 ### Pruning
 
-On a controller with `Members`, a result with `Apply` or `To` is the full desired state. It deletes the objects of the subject that it does not list, in every member. Remove a region from the spec, and the framework deletes the Deployment in that region.
+On a controller with `Members`, a result with `Apply` or `To` is the full desired state. It deletes the objects of the subject that it does not list, in every member. Remove a cluster from `spec.clusters`, and the framework deletes the namespace of the team in that cluster.
 
-A subject that drops its last region returns `operator.Apply()` or `operator.To("eu-1")` with no objects. Either deletes the objects of the subject in all members. A result with neither, such as `operator.RequeueAfter` or `operator.NotReady` alone, changes nothing in the members.
+A subject that drops its last cluster returns `operator.Apply()` or `operator.To("eu-1")` with no objects. Either deletes the objects of the subject in all members. A result with neither, such as `operator.RequeueAfter` or `operator.NotReady` alone, changes nothing in the members.
 
 `Keep` stops the pruning, as it does for `Apply`. A result with an explicit `NotReady` never prunes. A member that the operator cannot reach is never pruned.
 
@@ -269,7 +274,7 @@ If a recorded member is unreachable or unknown while the subject is deleted, the
 <a name="watching-the-members"></a>
 ### Watching the members
 
-A change to an applied object in a member runs the reconcile of its subject again. A person who edits the Deployment in `eu-1` by hand sees the framework apply it again. The framework also runs the reconcile again for every subject when a member is added or removed.
+A change to an applied object in a member runs the reconcile of its subject again. A person who edits the ResourceQuota in `eu-1` by hand sees the framework apply it again. The framework also runs the reconcile again for every subject when a member is added or removed.
 
 <a name="computing-ready"></a>
 ## Computing Ready
@@ -277,7 +282,7 @@ A change to an applied object in a member runs the reconcile of its subject agai
 The framework checks the objects in every member with the same rules as local objects, and writes one `Ready` condition. The message names the member of each object that is not ready:
 
 ```text
-member eu-1: Deployment web: Replicas: 0/1
+member eu-1: Job onboard: Job in progress. success:0, active: 1, failed: 0
 ```
 
 A member that has no Secret gives `Ready=False` with the reason `MemberUnknown`. A member that does not answer gives the reason `MemberUnreachable`. A member that refuses an object gives the reason `MemberApplyFailed`, and the reconcile retries with backoff. The message of each names the member. The other members still get their objects.
@@ -287,7 +292,7 @@ A member that has no Secret gives `Ready=False` with the reason `MemberUnknown`.
 
 With `Members`, `capstan build` adds the role `<name>-members` to `rbac/role.yaml`. It gives the hub `get`, `list` and `watch` on Secrets in the namespace of the operator, and nowhere else.
 
-`capstan build` also writes `rbac/member-role.yaml`. It is the ClusterRole that the credentials in a member kubeconfig need. It has one rule for each `OwnsInMembers` kind, `get`, `list` and `watch` for each kind that you [read](#reading-from-members), and `get` on `pods/log` with `ReadsLogsInMembers`. With `--watch-namespace`, it is a Role in that namespace for namespaced kinds, and a ClusterRole for cluster-scoped kinds, as for the hub. Apply it to each member, and bind it to the user or the service account of the kubeconfig.
+`capstan build` also writes `rbac/member-role.yaml`. It is the ClusterRole that the credentials in a member kubeconfig need. It has one rule for each `OwnsInMembers` kind, `get`, `list` and `watch` for each kind that you [read](#reading-from-members), and `get` on `pods/log` with `ReadsLogsInMembers`. With `--watch-namespace`, it is a Role in that namespace for namespaced kinds, and a ClusterRole for cluster-scoped kinds, as for the hub. Apply it to each member, and bind it to the user or the service account of the kubeconfig. The role follows the kinds only. The credentials also need the `bind` rule of `Options.Permissions` for the `edit` ClusterRole, because the RoleBinding of a team grants it in the member.
 
 <a name="testing-members"></a>
 ## Testing members
@@ -295,14 +300,14 @@ With `Members`, `capstan build` adds the role `<name>-members` to `rbac/role.yam
 `operatortest.WithMember` starts one more API server for the member and registers it with the operator. `cluster.Member` gives access to it, with the same assertions as the cluster:
 
 ```go
-// tests/feature/website_test.go
-func TestAWebsiteRunsInEachRegionItNames(t *testing.T) {
+// tests/feature/team_test.go
+func TestATeamGetsItsNamespaceInEachClusterItNames(t *testing.T) {
 	cluster := tests.New(t, operatortest.WithMember("eu-1"), operatortest.WithMember("us-1"))
 
-	cluster.Create(factory.Website(func(w *v1.Website) { w.Spec.Regions = []string{"eu-1", "us-1"} }))
+	cluster.Create(factory.Team(func(team *v1alpha1.Team) { team.Spec.Clusters = []string{"eu-1", "us-1"} }))
 
-	cluster.Member("eu-1").AssertExists[appsv1.Deployment]("web")
-	cluster.Member("us-1").AssertExists[appsv1.Deployment]("web")
+	cluster.Member("eu-1").AssertExists[corev1.Namespace]("team-alpha")
+	cluster.Member("us-1").AssertExists[corev1.Namespace]("team-alpha")
 }
 ```
 
@@ -313,10 +318,10 @@ func TestAWebsiteRunsInEachRegionItNames(t *testing.T) {
 A reconcile test without a cluster gives the reads of a member with `operatortest.WithMemberObjects("eu-1", objects...)` and `operatortest.WithMemberLogs("eu-1", pod, output)`. `Owned` returns the first object of its kind among those objects, and `PodsOf` reads the pods among them. The test reads the objects that the reconcile applies with `outcome.AppliedTo`:
 
 ```go
-// controllers/website/reconcile_test.go
-func TestAWebsiteAppliesItsDeploymentToEachRegion(t *testing.T) {
-	outcome := reconcile(t, factory.Website(func(w *v1.Website) { w.Spec.Regions = []string{"eu-1", "us-1"} }))
+// controllers/team/reconcile_test.go
+func TestATeamAppliesItsNamespaceToEachCluster(t *testing.T) {
+	_, outcome := reconcile(t, func(team *v1alpha1.Team) { team.Spec.Clusters = []string{"eu-1", "us-1"} })
 
-	outcome.AppliedTo[appsv1.Deployment]("us-1", "web")
+	outcome.AppliedTo[corev1.Namespace]("us-1", "team-alpha")
 }
 ```

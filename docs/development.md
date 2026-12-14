@@ -32,7 +32,7 @@ capstan dev
 The command never makes or deletes a cluster. Use any cluster you can reach. The starter holds a `kind.yaml` for a local [kind](https://kind.sigs.k8s.io) cluster, which needs Docker:
 
 ```shell
-kind create cluster --name website-operator --config kind.yaml --kubeconfig bin/kubeconfig
+kind create cluster --name team-operator --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
@@ -54,7 +54,12 @@ cluster: kind-kind (https://127.0.0.1:52000)
 The command writes the chosen context alone to `bin/dev/kubeconfig`, and the operator and `install` use that file. Git ignores `bin/`. Pass the file to `kubectl` when you look at the cluster:
 
 ```shell
-kubectl --kubeconfig bin/dev/kubeconfig get website
+kubectl --kubeconfig bin/dev/kubeconfig get teams
+```
+
+```text
+NAME    READY   NAMESPACE    AGE
+alpha   True    team-alpha   5s
 ```
 
 When the server is not local, the command asks before it does anything:
@@ -132,7 +137,7 @@ The command runs webhooks only on a kind cluster. On another cluster, the operat
 While `capstan dev` runs, ask the local operator why an object is in its state:
 
 ```shell
-capstan explain website/docs
+capstan explain team/alpha
 ```
 
 The command prints what the last reconcile read, applied and pruned, and how it computed `Ready`. See [Debugging](debugging.md).
@@ -154,7 +159,7 @@ go vet ./...
 capstan build --out=deploy --check
 ```
 
-`go test ./...` starts a real API server for the feature tests, so it needs no cluster. See [Testing](testing.md). To run one test, pass a package and a filter, such as `go test ./tests/feature -run TestWebsite`. Go caches passing runs. Pass `-count=1` to run them again after a change in the environment:
+`go test ./...` starts a real API server for the feature tests, so it needs no cluster. See [Testing](testing.md). To run one test, pass a package and a filter, such as `go test ./tests/feature -run TestATeam`. Go caches passing runs. Pass `-count=1` to run them again after a change in the environment:
 
 ```shell
 go test -count=1 ./...

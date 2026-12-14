@@ -20,24 +20,33 @@
 <a name="introduction"></a>
 ## Introduction
 
-A user writes what they want: a `StaticSite` with three replicas. Your operator must make the cluster match. If it changes the cluster step by step, it has to remember what it did, and a crash in the middle leaves a mess.
+A user writes what they want: a `Team` with two members and a quota of 2 CPUs. Your operator must make the cluster match. If it changes the cluster step by step, it has to remember what it did, and a crash in the middle leaves a mess.
 
 The framework asks for the end state instead. Your reconcile returns the objects that must exist. The framework creates the ones that are missing, updates the ones that differ, and deletes the ones that you no longer list.
 
 ```go
-// controllers/staticsite/reconcile.go
-package staticsite
+// controllers/team/reconcile.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"staticsite-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, site *v1.StaticSite) *operator.Result {
-	return operator.Apply(service(site), deployment(r, site))
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	team.Status.Namespace = namespaceName(team.Name)
+
+	return operator.Apply(
+		namespace(team),
+		roleBinding(team),
+		resourceQuota(team),
+		networkPolicy(team),
+	)
 }
 ```
+
+The code is [`controllers/team/reconcile.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/controllers/team/reconcile.go) of the team-operator example.
 
 The function may run many times for the same object, so it must give the same result for the same input. To learn when the framework calls it, read [Object Lifecycle](lifecycle.md#handling-a-request).
 
@@ -49,15 +58,19 @@ A reconcile is a function with the signature `func(*operator.Request, *Kind) *op
 The function does three things. It reads the spec of the subject and the objects around it. It builds the objects that must exist. It returns a result that says what to do with them.
 
 ```go
-// controllers/staticsite/reconcile.go
-func Reconcile(r *operator.Request, site *v1.StaticSite) *operator.Result {
-	if site.Spec.Repository == "" {
-		return operator.NotReady("NoRepository", "spec.repository is empty")
+// controllers/team/reconcile.go
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	if ns := r.Owned[corev1.Namespace](); ns != nil && ns.Status.Phase == corev1.NamespaceTerminating {
+		return operator.NotReady("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
 	}
 
-	objects := []client.Object{service(site), deployment(r, site)}
-	if len(site.Spec.Build.Commands) > 0 {
-		objects = append([]client.Object{buildScript(site)}, objects...)
+	objects := []client.Object{namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team)}
+	if team.Spec.PullSecret != "" {
+		secret, err := pullSecret(r, team)
+		if err != nil {
+			return operator.Fail(err)
+		}
+		objects = append(objects, secret)
 	}
 
 	return operator.Apply(objects...)
@@ -71,37 +84,36 @@ Do not call the Kubernetes client. Reads come from the cache through the request
 <a name="building-the-objects"></a>
 ## Building the objects
 
-An object is a normal Kubernetes type, such as `*corev1.Service`. Write one small function for each object, in its own file. You may then test each one alone.
+An object is a normal Kubernetes type, such as `*corev1.ResourceQuota`. Write one small function for each object, in its own file. You may then test each one alone.
 
 ```go
-// controllers/staticsite/service.go
-package staticsite
+// controllers/team/quota.go
+package team
 
 import (
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"github.com/capstan-operator/capstan"
-
-	"staticsite-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func service(site *v1.StaticSite) *corev1.Service {
-	return &corev1.Service{
-		Spec: corev1.ServiceSpec{
-			Selector: operator.Labels(site),
-			Ports:    []corev1.ServicePort{{Name: "http", Port: 80, TargetPort: intstr.FromInt32(8080)}},
-		},
+func resourceQuota(team *v1alpha1.Team) *corev1.ResourceQuota {
+	return &corev1.ResourceQuota{
+		Name:      "limits",
+		Namespace: namespaceName(team.Name),
+		Spec: corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{
+			corev1.ResourceLimitsCPU:    team.Spec.Quota.CPU,
+			corev1.ResourceLimitsMemory: team.Spec.Quota.Memory,
+		}},
 	}
 }
 ```
 
-The framework wraps no Kubernetes type. You use the real `appsv1` and `corev1` types, and everything you know about them applies.
+The framework wraps no Kubernetes type. You use the real `rbacv1` and `corev1` types, and everything you know about them applies.
 
 <a name="names-namespaces-and-labels"></a>
 ### Names, namespaces and labels
 
-You do not set the name, the namespace or the labels. The service above has none, and `operator.Apply` fills them in from the subject.
+You may leave out the name, the namespace and the labels, and `operator.Apply` fills them in from the subject. The quota above sets its own name and namespace, because a `Team` is cluster-scoped and has no namespace to give. It leaves the labels out.
 
 | Field | Left empty | The framework writes |
 |---|---|---|
@@ -109,35 +121,37 @@ You do not set the name, the namespace or the labels. The service above has none
 | Namespace | The namespace | The namespace of the subject |
 | Labels | No labels at all | The two labels that `operator.Labels` returns |
 
-`operator.Labels(site)` returns `app.kubernetes.io/name` and `app.kubernetes.io/instance`. Use it for a selector, as the service does, so the selector matches what the framework wrote.
+`operator.Labels(team)` returns `app.kubernetes.io/name` and `app.kubernetes.io/instance`. Use it for a selector, so the selector matches what the framework wrote.
 
-Set a field yourself when you need another value. A second object of the same kind, such as an `-admin` service, needs its own name.
+Set a field yourself when you need another value. The `RoleBinding` is named `members`, so a second one for the admins of the team needs its own name.
 
 <a name="leaving-fields-to-someone-else"></a>
 ### Leaving fields to someone else
 
 The framework uses server-side apply. A field you do not set is not yours, so you never undo what another controller wrote there.
 
-This matters for an autoscaler. If you set `Replicas` on every run, you undo each scale that the autoscaler makes. Leave the field out when someone else manages it.
+This matters when a cluster admin tunes a value by hand. If you set the pod limit on every run, you undo each change that the admin makes. Leave the field out when someone else manages it.
 
 ```go
-// controllers/staticsite/deployment.go
-func deployment(r *operator.Request, site *v1.StaticSite) *appsv1.Deployment {
-	deploy := &appsv1.Deployment{
-		Spec: appsv1.DeploymentSpec{
-			Selector: &metav1.LabelSelector{MatchLabels: operator.Labels(site)},
-			Template: podTemplate(r, site),
-		},
+// controllers/team/quota.go
+func resourceQuota(team *v1alpha1.Team) *corev1.ResourceQuota {
+	quota := &corev1.ResourceQuota{
+		Name:      "limits",
+		Namespace: namespaceName(team.Name),
+		Spec: corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{
+			corev1.ResourceLimitsCPU:    team.Spec.Quota.CPU,
+			corev1.ResourceLimitsMemory: team.Spec.Quota.Memory,
+		}},
 	}
-	if !site.Spec.Autoscale {
-		deploy.Spec.Replicas = new(site.Spec.Replicas)
+	if team.Spec.Quota.Pods > 0 {
+		quota.Spec.Hard[corev1.ResourcePods] = *resource.NewQuantity(int64(team.Spec.Quota.Pods), resource.DecimalSI)
 	}
 
-	return deploy
+	return quota
 }
 ```
 
-Here the spec has an `Autoscale` field. When it is false, the operator sets the replicas. When it is true, the autoscaler owns the field.
+Here the spec has a `Quota.Pods` field. When it is above zero, the operator sets the pod limit. When it is zero, the admin owns the field.
 
 <a name="applying-objects"></a>
 ## Applying objects
@@ -149,18 +163,18 @@ After it applies, the framework checks each object and writes the `Ready` condit
 <a name="owner-references"></a>
 ### Owner references
 
-`operator.Apply` makes the subject the owner of each object. When the user deletes a `StaticSite`, Kubernetes deletes the Service and the Deployment with it. Your operator does nothing for this.
+`operator.Apply` makes the subject the owner of each object. When the user deletes a `Team`, Kubernetes deletes the Namespace with it, and the namespace takes everything inside. Your operator does nothing for this.
 
 Declare each kind that you apply with `Owns` on the controller. Without it, the framework does not see the objects of that kind, and it cannot prune them.
 
 <a name="pruning"></a>
 ### Pruning
 
-Only `operator.Apply` prunes. After it applies, the framework deletes the owned objects that you did not list. Say a `StaticSite` drops its build commands. You leave the build script out, and the framework deletes it.
+Only `operator.Apply` prunes. After it applies, the framework deletes the owned objects that you did not list. Say a `Team` drops its `pullSecret`. You leave the Secret out, and the framework deletes it.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(service(site), deployment(r, site))
+// controllers/team/reconcile.go
+return operator.Apply(namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team))
 ```
 
 `operator.Apply()` with no objects deletes every owned object.
@@ -173,7 +187,7 @@ A result that is not ready never prunes. If you return `operator.Apply(...).NotR
 Add `Keep` when you want the objects to stay. This is useful for data that must outlive the setting that made it.
 
 ```go
-// controllers/staticsite/reconcile.go
+// controllers/team/reconcile.go
 return operator.Apply(objects...).Keep()
 ```
 
@@ -184,18 +198,18 @@ return operator.Apply(objects...).Keep()
 
 When an object with the same name exists, and the subject does not own it, the framework does not touch it. The reconcile fails with `operator.ErrOwnershipConflict`, and the framework retries with backoff.
 
-This protects you from a name clash. A `Service` that a user made by hand is never overwritten. The error wraps `operator.ErrOwnershipConflict`, and no condition is written.
+This protects you from a name clash. A `Namespace` named `team-alpha` that an admin made by hand is never taken over. The error wraps `operator.ErrOwnershipConflict`, and no condition is written.
 
 To change an object that you do not own on purpose, use a patch. [Results and Status](results.md#patching-objects-you-do-not-own) shows how.
 
 <a name="applying-objects-that-outlive-the-subject"></a>
 ## Applying objects that outlive the subject
 
-Some objects must stay when the subject is deleted. Use `operator.ApplyDetached` for them. The framework applies them without an owner reference and never prunes them.
+Some objects must stay when the subject is deleted. The audit record of a team, a ConfigMap in `platform-system`, is one. Use `operator.ApplyDetached` for them. The framework applies them without an owner reference and never prunes them.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.ApplyDetached(buildCache(site))
+// controllers/team/reconcile.go
+return operator.ApplyDetached(auditRecord(r, team))
 ```
 
 The framework still counts a detached object in the `Ready` condition. It gives it the same name, namespace and labels as an owned object.
@@ -203,11 +217,11 @@ The framework still counts a detached object in the `Ready` condition. It gives 
 <a name="deleting-objects"></a>
 ## Deleting objects
 
-Owned objects go away on their own. Use `operator.Delete` for an object that you do not own, such as one you made earlier with `ApplyDetached`.
+Owned objects go away on their own. Use `operator.Delete` for an object that you do not own, such as the audit record you made earlier with `ApplyDetached`.
 
 ```go
-// controllers/staticsite/finalize.go
-return operator.Delete(&corev1.PersistentVolumeClaim{Name: buildCacheName(site)}).Release()
+// controllers/team/finalize.go
+return operator.Delete(auditRecord(r, team)).Release()
 ```
 
 An object that is already gone is skipped. This is most often used in a finalizer, as [Controllers](controllers.md#cleaning-up-on-delete) shows.
@@ -215,14 +229,14 @@ An object that is already gone is skipped. This is most often used in a finalize
 <a name="owning-objects-of-a-cluster-scoped-resource"></a>
 ## Owning objects of a cluster-scoped resource
 
-A cluster-scoped subject has no namespace to give to its objects. Set the namespace on each namespaced object yourself.
+A cluster-scoped subject, such as a `Team`, has no namespace to give to its objects. Set the namespace on each namespaced object yourself.
 
 ```go
-// controllers/sitegroup/reconcile.go
-func Reconcile(r *operator.Request, g *v1.SiteGroup) *operator.Result {
+// controllers/team/reconcile.go
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	return operator.Apply(
-		&corev1.Namespace{Name: g.Name},
-		&corev1.ResourceQuota{Name: "quota", Namespace: g.Name},
+		&corev1.Namespace{Name: namespaceName(team.Name)},
+		&corev1.ResourceQuota{Name: "limits", Namespace: namespaceName(team.Name)},
 	)
 }
 ```
@@ -235,10 +249,10 @@ The namespace itself is cluster-scoped, so it needs none. The quota is namespace
 Change the status on the subject. The framework writes it after the result is applied, when it differs from what the framework read.
 
 ```go
-// controllers/staticsite/reconcile.go
-site.Status.URL = "https://" + site.Spec.Host
+// controllers/team/reconcile.go
+team.Status.Namespace = namespaceName(team.Name)
 
-return operator.Apply(service(site), deployment(r, site))
+return operator.Apply(namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team))
 ```
 
 There is no call to update the status. The framework also writes `Ready`, `ObservedGeneration` and `Selector`. Never set them yourself.
@@ -251,10 +265,9 @@ The framework writes nothing when the reconcile returns an error that is not a c
 A reconcile may run for a reason that needs no work, such as a status update. Return early with `operator.RequeueAfter` when the object is ready and nothing changed.
 
 ```go
-// controllers/staticsite/reconcile.go
-next := nextPoll(r, site)
-if !r.HasSpecChanged() && r.IsReady() && time.Until(next) > 0 {
-	return operator.RequeueAfter(time.Until(next))
+// controllers/team/reconcile.go
+if !r.HasSpecChanged() && r.IsReady() {
+	return operator.RequeueAfter(time.Hour)
 }
 ```
 
@@ -266,32 +279,40 @@ if !r.HasSpecChanged() && r.IsReady() && time.Until(next) > 0 {
 Test the function without a cluster. `operatortest.Reconcile` runs it and returns an outcome. The outcome lists what the result applies, and it is filled the same way as in a cluster.
 
 ```go
-// controllers/staticsite/reconcile_test.go
-package staticsite_test
+// controllers/team/reconcile_test.go
+package team_test
 
 import (
 	"testing"
 
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/capstan-operator/capstan/operatortest"
 
-	"staticsite-operator/controllers/staticsite"
-	"staticsite-operator/services"
-	"staticsite-operator/tests/factory"
+	"team-operator/api/v1alpha1"
+	"team-operator/controllers/team"
+	"team-operator/tests/factory"
 )
 
-func TestItAppliesAServiceAndADeploymentNamedAfterTheStaticSite(t *testing.T) {
-	outcome := operatortest.Reconcile(t, staticsite.Reconcile, factory.StaticSite(), operatortest.WithServices(&services.Services{}))
+func reconcile(t *testing.T, modify ...func(*v1alpha1.Team)) (*v1alpha1.Team, *operatortest.Outcome) {
+	t.Helper()
+	subject := factory.Team(modify...)
 
-	outcome.Applied[corev1.Service]("docs")
-	outcome.Applied[appsv1.Deployment]("docs")
+	return subject, operatortest.Reconcile(t, team.Reconcile, subject)
+}
+
+func TestATeamGetsANamespaceNamedAfterItAndSaysSoInItsStatus(t *testing.T) {
+	subject, outcome := reconcile(t)
+
+	outcome.Applied[corev1.Namespace]("team-alpha")
+	if subject.Status.Namespace != "team-alpha" {
+		t.Errorf("Status.Namespace = %q, want %q", subject.Status.Namespace, "team-alpha")
+	}
 }
 ```
 
-`outcome.Applied` fails the test when the object is not there. Give the objects that exist with `operatortest.WithOwned`, then check `outcome.Pruned[corev1.ConfigMap]()` to see what the result deletes.
+`outcome.Applied` fails the test when the object is not there. Give the objects that exist with `operatortest.WithOwned`, then check `outcome.Pruned[corev1.Secret]()` to see what the result deletes.
 
-The test changes the subject you give it, so read `site.Status` after the call to check the status. For a test that boots the whole operator, read [Testing](testing.md).
+The test changes the subject you give it, so read `subject.Status` after the call to check the status, as the test above does. For a test that boots the whole operator, read [Testing](testing.md).
 
 To learn more, check out the guide's section on [Results and Status](results.md).

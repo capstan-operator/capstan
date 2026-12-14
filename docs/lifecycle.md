@@ -15,7 +15,7 @@
 <a name="introduction"></a>
 ## Introduction
 
-When you run `kubectl apply -f assets.yaml`, a `Bucket` named `assets` passes through several steps before it is ready. The API server checks it. The framework runs your reconcile. The framework writes the result to the status.
+When you run `kubectl apply -f alpha.yaml`, a `Team` named `alpha` passes through several steps before it is ready. The API server checks it. The framework runs your reconcile. The framework writes the result to the status.
 
 If some of the terms are new, don't worry. This page follows one object from `kubectl apply` to `Ready=True`. Each step names the page that teaches it in depth.
 
@@ -46,7 +46,7 @@ package main
 import (
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/bootstrap"
+	"team-operator/bootstrap"
 )
 
 func main() {
@@ -88,14 +88,14 @@ A request here means one create or update of an object. It has three stages. The
 <a name="admitting-an-object"></a>
 ### Admitting an object
 
-The API server runs your rules and handlers in a fixed order for each create and update. This table lists the order for a `Bucket`:
+The API server runs your rules and handlers in a fixed order for each create and update. This table lists the order for a `Team`:
 
 | Step | Who | Declared with |
 |---|---|---|
 | 1 | The API server fills empty fields | `schema.Default` in `Rules()` |
-| 2 | The framework calls the `Mutate` handlers | `c.Mutate(bucket.DefaultName)` |
+| 2 | The framework calls the `Mutate` handlers | `c.Mutate(team.LowercaseMembers)` |
 | 3 | The API server checks the schema and CEL rules | `Rules()` |
-| 4 | The framework calls the `Validate` handlers | `c.Validate(bucket.RequireBucketClass)` |
+| 4 | The framework calls the `Validate` handlers | `c.Validate(team.RequireAllowedTeams)` |
 
 An object that fails a step is refused, and `kubectl apply` prints why. Later steps do not run.
 
@@ -106,18 +106,20 @@ Admission does not run on delete. A delete goes through the [finalizer](#deletin
 A `Mutate` handler changes the object before the API server stores it. It runs after the defaults, so it sees them. Handlers run in the order of their lines in `controllers/controllers.go`, and each one sees the changes of the one before:
 
 ```go
-// controllers/bucket/mutate.go
-package bucket
+// controllers/team/mutate.go
+package team
 
 import (
+	"strings"
+
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func DefaultName(r *operator.Request, b *v1.Bucket) {
-	if b.Spec.Name == "" {
-		b.Spec.Name = b.Namespace + "-" + b.Name
+func LowercaseMembers(r *operator.Request, team *v1alpha1.Team) {
+	for i, member := range team.Spec.Members {
+		team.Spec.Members[i] = strings.ToLower(member)
 	}
 }
 ```
@@ -127,41 +129,52 @@ func DefaultName(r *operator.Request, b *v1.Bucket) {
 A `Validate` handler can refuse an object. It runs after `Rules()`, so it sees an object that already passed the schema. It receives the old object, which is nil on create. Every handler runs, and the user gets all the errors in one message:
 
 ```go
-// controllers/bucket/validate.go
-package bucket
+// controllers/team/validate.go
+package team
 
 import (
+	"fmt"
+
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func RequireBucketClass(r *operator.Request, b, old *v1.Bucket) error {
-	if r.Exists[v1.BucketClass](b.Spec.Region) {
-		return nil
+func RequireAllowedTeams(r *operator.Request, team, old *v1alpha1.Team) error {
+	for i, name := range team.Spec.AllowFrom {
+		if !r.Exists[v1alpha1.Team](name) {
+			return operator.Invalid(fmt.Sprintf("spec.allowFrom[%d]", i), "Team %s does not exist", name)
+		}
 	}
 
-	return operator.Invalid("spec.region", "BucketClass %s does not exist", b.Spec.Region)
+	return nil
 }
 ```
 
 <a name="reconciling-an-object"></a>
 ### Reconciling an object
 
-After the API server stores the object, the framework calls `bucket.Reconcile` with the object and a request that carries the world around it. The handler reads, then it returns a `*operator.Result`. It does not write to the cluster itself:
+After the API server stores the object, the framework calls `team.Reconcile` with the object and a request that carries the world around it. The handler reads, then it returns a `*operator.Result`. It does not write to the cluster itself:
 
 ```go
-// controllers/bucket/reconcile.go
-package bucket
+// controllers/team/reconcile.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, b *v1.Bucket) *operator.Result {
-	return operator.Apply(credentials(r, b))
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	team.Status.Namespace = namespaceName(team.Name)
+
+	return operator.Apply(
+		namespace(team),
+		roleBinding(team),
+		resourceQuota(team),
+		networkPolicy(team),
+	)
 }
 ```
 
@@ -216,19 +229,19 @@ The framework hides the Secret values that the reconcile read before it writes a
 
 An object that you delete while the controller has no `Finalize` handler goes away at once. The API server deletes the owned objects through their owner references.
 
-A controller with a handler needs time to clean up an outside system. The framework adds the finalizer `<group>/finalizer` before the first reconcile. When the object gets a deletion time, the framework calls the handler instead of `Reconcile`:
+A controller with a handler needs time to clean up an outside system. The [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator) has none, because deleting a `Team` deletes its namespace through the owner reference. The framework adds the finalizer `<group>/finalizer` before the first reconcile. When the object gets a deletion time, the framework calls the handler instead of `Reconcile`:
 
 ```go
-// controllers/bucket/finalize.go
-package bucket
+// controllers/team/finalize.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Finalize(r *operator.Request, b *v1.Bucket) *operator.Result {
+func Finalize(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	return operator.Release()
 }
 ```
@@ -251,7 +264,7 @@ Give the pod a `terminationGracePeriodSeconds` longer than your slowest reconcil
 | Refuse an object by its fields | `Rules()` or a CEL rule |
 | Change an object before it is stored | A `Mutate` handler |
 | Refuse an object that needs the cluster | A `Validate` handler |
-| Build the objects of a `Bucket` | `Reconcile` |
+| Build the objects of a `Team` | `Reconcile` |
 | Clean up outside the cluster | `Finalize` |
 | Build a client once | `services.New` |
 | Run work on a timer | `commands.Schedule` |

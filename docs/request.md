@@ -20,17 +20,19 @@ A reconcile needs two things. It needs the object it works on, and it needs to l
 The framework gives you one value for all of it, the `*operator.Request`. It is the first argument of every handler:
 
 ```go
-// controllers/bucket/reconcile.go
-package bucket
+// controllers/team/reconcile.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"bucket-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, b *v1.Bucket) *operator.Result {
-	return operator.Apply(credentials(r, b))
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	team.Status.Namespace = namespaceName(team.Name)
+
+	return operator.Apply(namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team))
 }
 ```
 
@@ -44,9 +46,9 @@ Reads come from the informer cache. Writes never go through the request. They le
 An `*operator.Request` is a `context.Context`. Pass `r` to any function that takes a context:
 
 ```go
-// controllers/bucket/credentials.go
-func expiresAt(r *operator.Request, b *v1.Bucket) time.Time {
-	return date.Now(r).AddDate(0, 0, int(b.Spec.Lifecycle.ExpireAfterDays))
+// controllers/team/audit.go
+func reviewAt(r *operator.Request, team *v1alpha1.Team) time.Time {
+	return date.Now(r).AddDate(0, 0, 90)
 }
 ```
 
@@ -63,11 +65,11 @@ A handler reads objects with `Owned`, `Get`, `Require`, `Exists`, `List`, `GetKi
 
 ```go
 // controllers/controllers.go
-c.Reconcile(bucket.Reconcile).
-	Owns[corev1.Secret]().
-	Owns[corev1.ConfigMap]().
-	Patches[corev1.ServiceAccount]().
-	Watches[v1.BucketClass]()
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
+	Owns[corev1.ResourceQuota]().
+	Patches[corev1.ConfigMap]().
+	Watches[v1alpha1.TeamSettings]()
 ```
 
 A read of a kind that no declaration names returns an error. This keeps the permissions of the operator in step with its code, because `capstan build` writes the RBAC rules from these lines. See [Controllers](controllers.md).
@@ -78,17 +80,15 @@ A read of a kind that no declaration names returns an error. This keeps the perm
 `r.Owned[U]()` returns the first object of kind `U` that the subject controls. It returns nil when there is none. The framework listed these objects before it called the handler, so the call costs nothing:
 
 ```go
-// controllers/bucket/credentials.go
-func accessKey(r *operator.Request, b *v1.Bucket) []byte {
-	if existing := r.Owned[corev1.Secret](); existing != nil {
-		return existing.Data["accessKey"]
-	}
+// controllers/team/reconcile.go
+func namespaceTerminating(r *operator.Request) bool {
+	existing := r.Owned[corev1.Namespace]()
 
-	return newAccessKey(b)
+	return existing != nil && existing.Status.Phase == corev1.NamespaceTerminating
 }
 ```
 
-The provider shows an access key once. The code keeps the key of the existing Secret and makes a new one only for a new bucket.
+Only the cluster sets the phase of a namespace. The code reads it, so a team that is created again waits until the old namespace is gone.
 
 <a name="reading-other-objects"></a>
 ### Reading other objects
@@ -96,8 +96,8 @@ The provider shows an access key once. The code keeps the key of the existing Se
 `r.Get[U](name)` returns the object of kind `U` with that name, or nil when it does not exist. `r.Require[U](name)` does the same, but a missing object stops the reconcile and writes `Ready=False` with the reason `<Kind>Missing`:
 
 ```go
-// controllers/bucket/reconcile.go
-class, err := r.Require[v1.BucketClass](b.Spec.Region)
+// controllers/team/reconcile.go
+settings, err := r.Require[v1alpha1.TeamSettings]("cluster")
 if err != nil {
 	return operator.Fail(err)
 }
@@ -106,11 +106,11 @@ if err != nil {
 `r.Exists[U](name)` returns a bool. `r.List[U](selector)` returns the objects that carry every label of the selector. A nil selector matches every object:
 
 ```go
-// controllers/bucket/credentials.go
-keys, err := r.List[corev1.Secret](operator.Labels(b))
+// controllers/team/quota.go
+quotas, err := r.List[corev1.ResourceQuota](operator.Labels(team))
 ```
 
-`operator.Labels(b)` returns the standard labels of an object. `Apply` puts them on every object it applies.
+`operator.Labels(team)` returns the standard labels of an object. `Apply` puts them on every object it applies.
 
 > [!NOTE]
 > A `Watches` kind starts the reconcile again when an object you read changes. A `Reads` kind does not. Use `Reads` for an object whose changes need no reaction.
@@ -118,11 +118,11 @@ keys, err := r.List[corev1.Secret](operator.Labels(b))
 <a name="reading-from-another-namespace"></a>
 ### Reading from another namespace
 
-A namespaced subject reads from its own namespace. A cluster-scoped subject reads from all of them. Pass `operator.In` to read from another namespace:
+A namespaced subject reads from its own namespace. A cluster-scoped subject, such as a `Team`, has none, so it passes `operator.In` to read a namespaced object:
 
 ```go
-// controllers/bucket/reconcile.go
-secret, err := r.Get[corev1.Secret]("provider-auth", operator.In("storage-system"))
+// controllers/team/reconcile.go
+secret, err := r.Get[corev1.Secret](team.Spec.PullSecret, operator.In("platform-system"))
 ```
 
 <a name="reading-what-the-last-reconcile-left"></a>
@@ -142,19 +142,11 @@ Use `ReadyDuration` to give up on an object that never becomes ready. It measure
 <a name="running-commands-in-a-pod"></a>
 ## Running commands in a pod
 
-`r.Exec(pod, container, command...)` runs a command in a container of a pod in the namespace of the subject. It returns the standard output as a string:
+`r.Exec(pod, container, command...)` runs a command in a container of a pod in the namespace of the subject. It returns the standard output as a string.
 
-```go
-// controllers/bucket/reconcile.go
-out, err := r.Exec("minio-0", "minio", "mc", "ls", "local/"+b.Spec.Name)
-```
+The controller must declare it with `Execs()`. Without it, the call returns an error, and `capstan build` does not grant the `pods/exec` permission.
 
-The controller must declare it with `Execs()`. Without it, the call returns an error, and `capstan build` does not grant the `pods/exec` permission:
-
-```go
-// controllers/controllers.go
-c.Reconcile(bucket.Reconcile).Owns[corev1.Secret]().Execs()
-```
+A cluster-scoped `Team` has no namespace, so it cannot call `Exec`. [Running Commands in Pods](exec.md) shows it on a namespaced kind.
 
 > [!WARNING]
 > `Exec` runs code in a pod of your users. Keep the commands fixed in your code. Never build them from a field of the spec.
@@ -168,7 +160,7 @@ A webhook reads only the kinds that a controller or the webhook itself declared.
 
 ```go
 // controllers/controllers.go
-c.Validate(bucket.RequireBucketClass).Reads[v1.BucketClass]()
+c.Validate(team.RequireAllowedTeams).Reads[v1alpha1.Team]()
 ```
 
 See [Webhooks](webhooks.md).
@@ -201,21 +193,21 @@ See [Webhooks](webhooks.md).
 `operatortest.Reconcile` builds the request for you, and calls your handler without a cluster. Give it the objects the handler reads with `operatortest.WithObjects`, and the objects that exist already with `operatortest.WithOwned`:
 
 ```go
-// controllers/bucket/reconcile_test.go
-func TestItKeepsTheAccessKeyOfTheExistingSecret(t *testing.T) {
-	existing := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "assets"}}
-	existing.Data = map[string][]byte{"accessKey": []byte("kept")}
+// controllers/team/reconcile_test.go
+func TestATeamAppliesNothingWhileItsOldNamespaceIsTerminating(t *testing.T) {
+	terminating := &corev1.Namespace{Name: "team-alpha", Status: corev1.NamespaceStatus{Phase: corev1.NamespaceTerminating}}
 
-	outcome := operatortest.Reconcile(t, bucket.Reconcile, factory.Bucket(),
-		operatortest.WithOwned(existing))
+	outcome := operatortest.Reconcile(t, team.Reconcile, factory.Team(),
+		operatortest.WithOwned(terminating))
 
-	secret := outcome.Applied[corev1.Secret]("assets")
-	if string(secret.Data["accessKey"]) != "kept" {
-		t.Errorf("secret.Data[%q] = %q, want %q", "accessKey", secret.Data["accessKey"], "kept")
+	if got := len(outcome.Result.Applied()); got != 0 {
+		t.Errorf("len(Applied()) = %d, want 0", got)
 	}
 }
 ```
 
-`WithOwned` sets the subject as the controller owner of each object, so `r.Owned` finds it. Use `operatortest.WithNow` to freeze the clock, and `operatortest.WithExec` to answer `r.Exec`.
+`WithOwned` sets the subject as the controller owner of each object, so `r.Owned` finds it. Use `operatortest.WithNow` to freeze the clock, and `operatortest.WithExec` to answer `r.Exec` for a namespaced kind.
+
+The full code of the example is in the [team-operator](https://github.com/capstan-operator/examples/tree/0.x/team-operator) repository.
 
 To learn more, check out the [Reading Objects](reading.md) guide.

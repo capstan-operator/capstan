@@ -15,10 +15,10 @@
 
 A new operator has a handful of files. The structure is meant to stay the same as the operator grows, so you always know where a thing lives.
 
-`capstan new website-operator` creates this tree:
+`capstan new team-operator` creates this tree:
 
 ```text
-website-operator/
+team-operator/
 ├── main.go
 ├── bootstrap/
 │   └── app.go
@@ -39,23 +39,23 @@ website-operator/
 └── go.mod
 ```
 
-The starter has no resource. Run `capstan make:resource Website --group=web.acme.io --short=site` to add one. It writes the files below, and adds one line to `controllers/controllers.go`:
+The starter has no resource. Run `capstan make:resource Team --group=platform.acme.io --version=v1alpha1 --short=tm` to add one. It writes the files below, and adds one line to `controllers/controllers.go`:
 
 ```text
-website-operator/
+team-operator/
 ├── api/
-│   └── v1/
+│   └── v1alpha1/
 │       ├── groupversion.go
-│       └── website.go
+│       └── team.go
 ├── controllers/
-│   └── website/
+│   └── team/
 │       ├── reconcile.go
 │       └── reconcile_test.go
 └── tests/
     ├── factory/
-    │   └── website.go
+    │   └── team.go
     └── feature/
-        └── website_test.go
+        └── team_test.go
 ```
 
 You edit the spec and the reconcile. You never run the command again for that kind.
@@ -72,7 +72,7 @@ package main
 import (
 	"github.com/capstan-operator/capstan"
 
-	"website-operator/bootstrap"
+	"team-operator/bootstrap"
 )
 
 func main() {
@@ -99,17 +99,17 @@ You rarely edit `bootstrap/app.go`. A new controller goes into `controllers/cont
 `api/<version>/` holds the Go types of your kinds. Each version has a `groupversion.go` with the group and the version, and one file per kind:
 
 ```text
-website-operator/
+team-operator/
 └── api/
-    └── v1/
+    └── v1alpha1/
         ├── groupversion.go
-        ├── website.go
-        └── websitesettings.go
+        ├── team.go
+        └── teamsettings.go
 ```
 
 A kind file holds the resource, its spec and status types, and its `Rules()`. See [Resources](resources.md) and [Schema Rules](rules.md).
 
-A second version lives in `api/v2/`, next to a `conversion.go` in `api/v1/`. See [API Versions](versions.md).
+A second version lives in `api/v1/`, next to a `conversion.go` in `api/v1alpha1/`. See [API Versions](versions.md).
 
 <a name="the-controllers-directory"></a>
 ## The controllers directory
@@ -121,21 +121,23 @@ A second version lives in `api/v2/`, next to a `conversion.go` in `api/v1/`. See
 package controllers
 
 import (
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan"
 
-	"website-operator/controllers/website"
+	"team-operator/controllers/team"
 )
 
 func Controllers(c *operator.Router, cfg *operator.Config) {
-	c.Reconcile(website.Reconcile).
-		Owns[appsv1.Deployment]().
-		Owns[corev1.Service]().
-		Owns[corev1.ConfigMap]()
-	c.Mutate(website.PinImage)
-	c.Validate(website.RequireHost)
+	c.Reconcile(team.Reconcile).
+		Owns[corev1.Namespace]().
+		Owns[rbacv1.RoleBinding]().
+		Owns[corev1.ResourceQuota]().
+		Owns[networkingv1.NetworkPolicy]()
+	c.Mutate(team.LowercaseMembers)
+	c.Validate(team.RejectDuplicateMembers)
 }
 ```
 
@@ -144,14 +146,18 @@ The list is explicit. The framework discovers nothing by scanning your code.
 `controllers/<kind>/` holds the code for one kind. The reconcile, its webhooks and the functions that build its objects each get a file:
 
 ```text
-controllers/website/reconcile.go
-controllers/website/deployment.go
-controllers/website/service.go
-controllers/website/mutate.go
-controllers/website/validate.go
+controllers/team/reconcile.go
+controllers/team/namespace.go
+controllers/team/rolebinding.go
+controllers/team/quota.go
+controllers/team/policy.go
+controllers/team/mutate.go
+controllers/team/validate.go
 ```
 
 A webhook on a built-in kind gets a directory of its own, such as `controllers/sidecar/inject.go`, and one line in `controllers.go`. See [Controllers](controllers.md) and [Webhooks](webhooks.md).
+
+The [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator) has this layout. Its `controllers/team/` holds the files that build the four objects of a team.
 
 <a name="the-commands-directory"></a>
 ## The commands directory
@@ -161,7 +167,7 @@ A webhook on a built-in kind gets a directory of its own, such as `controllers/s
 <a name="the-tests-directory"></a>
 ## The tests directory
 
-`tests/tests.go` holds `tests.New(t)`, which boots the operator from `bootstrap.Options()` against a test cluster. `tests/feature/` holds the tests that use it. `tests/factory/` holds one function for each kind, such as `factory.Website()`, that returns a valid object:
+`tests/tests.go` holds `tests.New(t)`, which boots the operator from `bootstrap.Options()` against a test cluster. `tests/feature/` holds the tests that use it. `tests/factory/` holds one function for each kind, such as `factory.Team()`, that returns a valid object:
 
 ```go
 // tests/feature/about_test.go
@@ -170,11 +176,11 @@ func TestAboutPrintsTheNameAndTheGroup(t *testing.T) {
 
 	cluster.Operator().Command("about").
 		AssertSuccess().
-		AssertRow("Name", "website-operator")
+		AssertRow("Name", "team-operator")
 }
 ```
 
-A test of one reconcile lives next to the code it tests, in `controllers/website/reconcile_test.go`. See [Testing](testing.md).
+A test of one reconcile lives next to the code it tests, in `controllers/team/reconcile_test.go`. See [Testing](testing.md).
 
 <a name="the-deploy-directory"></a>
 ## The deploy directory
@@ -196,7 +202,7 @@ See [Deployment](deployment.md).
 | Where do I add a webhook on a built-in kind? | Its own directory under `controllers/`, and one line in `controllers.go` |
 | Where do I build an outside client? | `services/services.go` |
 | Where do I add a console command? | `commands/commands.go` |
-| Where do I add a second API version? | `api/v2/`, and `api/v1/conversion.go` |
+| Where do I add a second API version? | `api/v1/`, and `api/v1alpha1/conversion.go` |
 | Where do I write a test of one reconcile? | Next to the reconcile, in `controllers/<kind>/` |
 | Where do I write a test of the whole operator? | `tests/feature/` |
 

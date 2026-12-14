@@ -18,20 +18,20 @@ An object stays `Ready=False`. The condition says `Progressing`, and nothing els
 The operator already knows the answer. During each reconcile it records what it read, what it applied, what it pruned and how it computed `Ready`. The `explain` command prints that record for one object.
 
 ```shell
-capstan explain website/docs
+capstan explain team/alpha
 ```
 
 <a name="explaining-an-object"></a>
 ## Explaining an object
 
-`explain` takes a kind and a name. The kind may be the kind (`Website`), its plural (`websites`), a short name from `ShortNames()` (`ws`) or the plural with its group (`websites.sites.acme.io`). Case does not matter. Only the kinds that a controller reconciles are known.
+`explain` takes a kind and a name. The kind may be the kind (`Team`), its plural (`teams`), a short name from `ShortNames()` (`tm`) or the plural with its group (`teams.platform.acme.io`). Case does not matter. Only the kinds that a controller reconciles are known.
 
 ```shell
-capstan explain website/docs
-capstan explain ws docs -n staging
+capstan explain team/alpha
+capstan explain tm alpha
 ```
 
-`-n` or `--namespace` sets the namespace. Without it, the command uses the namespace of the current context in your kubeconfig, or `default`. A cluster-scoped kind has no namespace.
+`-n` or `--namespace` sets the namespace of a namespaced kind. Without it, the command uses the namespace of the current context in your kubeconfig, or `default`. A `Team` is cluster-scoped and has no namespace, so the flag does nothing for it.
 
 `-o json` prints the raw trace, with the source in a `source` field. Use it in a script or give it to an agent.
 
@@ -41,7 +41,7 @@ capstan explain ws docs -n staging
 Leave out the name, or the kind, and the command asks for it. Both menus search as you type. Each object shows its `Ready` status and reason, so you see which ones are stuck.
 
 ```shell
-capstan explain website
+capstan explain team
 capstan explain
 ```
 
@@ -79,24 +79,28 @@ Without a lease, the command picks the first ready pod with the label `app.kuber
 ## Reading the answer
 
 ```text
-source: pod sites/sites-6f7c9 of the cluster, through a port forward
-Website default/docs                          Ready=False  Progressing  (4m ago)
-  generation 7, observed 7, last reconcile 12s ago, took 84ms, next in 30s (RequeueAfter)
+source: pod team-operator/team-operator-6f7c9 of the cluster, through a port forward
+Team alpha                                    Ready=False  Progressing  (4m ago)
+  generation 3, observed 3, last reconcile 12s ago, took 24ms, next in 30s (RequeueAfter)
 Read
-  Secret     default/docs-tls   found    (Watches)
-  ConfigMap  default/site-theme missing  (Require, Watches: creating it runs this again)
+  Secret     platform-system/registry        found    (Watches)
+  ConfigMap  platform-system/team-directory  missing  (Get, Watches: creating it runs this again)
 Applied
-  Deployment  default/docs  InProgress  1/3 replicas available
+  Namespace      team-alpha          Current     Resource is current
+  RoleBinding    team-alpha/members  Current     Resource is current
+  ResourceQuota  team-alpha/limits   Current     Resource is current
+  NetworkPolicy  team-alpha/ingress  Current     Resource is current
+  Job            team-alpha/onboard  InProgress  Job in progress. success:0, active: 1, failed: 0
 Pruned
-  Service  default/docs-old  deleted  (the handler did not list it)
+  Secret  team-alpha/old-registry  deleted  (the handler did not list it)
 Ready
-  Progressing: Deployment docs: InProgress, computed by kstatus
+  Progressing: Job onboard: InProgress, computed by kstatus
 Errors
   none in the last 5 reconciles
 ```
 
 - The header gives the `Ready` condition and how long ago it changed.
-- The second line compares the generation with the one the operator observed. A gap means the operator has not seen the last change of the spec.
+- The second line compares the generation with the one the operator observed. A gap means the operator has not seen the last change of the spec. The README of the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator) shows the answer for a team that is ready.
 - `Read` lists each `Get`, `List`, `Require`, `Exists` and `PodsOf` call, with the declaration that allowed it. A read that is only declared with `Reads` does not run the reconcile again when the object appears. The line says so.
 - `Applied` and `Pruned` list the objects of the hub and of each member, with the status that kstatus computed.
 - `Ready` says if the operator computed the condition or if the handler set it with `Ready` or `NotReady`. When the handler overrides it, the line also gives what kstatus said.
@@ -118,13 +122,13 @@ Recording adds no call to the API server. The trace holds names and statuses. It
 `cluster.Operator().Explain[T](name)` returns the traces of an object, newest first, once the operator has reconciled it. It reads them through the same handler that serves the endpoint.
 
 ```go
-// tests/feature/website_test.go
-func TestAMissingThemeIsInTheTrace(t *testing.T) {
+// tests/feature/team_test.go
+func TestAMissingPullSecretIsInTheTrace(t *testing.T) {
 	cluster := tests.New(t)
 
-	cluster.Create(website("docs"))
+	cluster.Create(factory.Team(func(team *v1alpha1.Team) { team.Spec.PullSecret = "registry" }))
 
-	trace := cluster.Operator().AssertTrace[v1.Website]("docs", "the theme read", func(tr operator.Trace) bool {
+	trace := cluster.Operator().AssertTrace[v1alpha1.Team]("alpha", "the pull secret read", func(tr operator.Trace) bool {
 		return len(tr.Reads) > 0
 	})
 	if trace.Reads[0].Found {

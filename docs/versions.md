@@ -14,11 +14,11 @@
 <a name="introduction"></a>
 ## Introduction
 
-Users keep Website objects for years. Your operator changes in that time. If you remove a field or change its type, the objects that already exist stop matching the schema. Then `kubectl apply` of an old manifest fails.
+Users keep `Team` objects for years. Your operator changes in that time. If you remove a field or change its type, the objects that already exist stop matching the schema. Then `kubectl apply` of an old manifest fails.
 
-The framework gives you two safe paths. You may change a version in a compatible way, and `capstan build` checks that it is compatible. When a change cannot be compatible, you add a version, such as `v2`, and write two small functions that convert between `v1` and `v2`. The framework serves the conversion itself.
+The framework gives you two safe paths. You may change a version in a compatible way, and `capstan build` checks that it is compatible. When a change cannot be compatible, you add a version, such as `v1`, and write two small functions that convert between `v1alpha1` and `v1`. The framework serves the conversion itself.
 
-Most changes need no new version. Start with [changing a version without breaking it](#changing-a-version-without-breaking-it), and add a version only when `build` tells you to.
+The [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator) serves `v1alpha1` only. This page follows the `Team` of that example through the changes of a later year. Most changes need no new version. Start with [changing a version without breaking it](#changing-a-version-without-breaking-it), and add a version only when `build` tells you to.
 
 <a name="changing-a-version-without-breaking-it"></a>
 ## Changing a version without breaking it
@@ -29,10 +29,10 @@ Most changes need no new version. Start with [changing a version without breakin
 Add the field to the spec with a default:
 
 ```go
-// api/v1/website.go
-func (s *WebsiteSpec) Rules() schema.Rules {
+// api/v1alpha1/team.go
+func (s *TeamSpec) Rules() schema.Rules {
 	return schema.For(s,
-		schema.Field(&s.CacheTTL, schema.Default("1h")),
+		schema.Field(&s.Replicas, schema.Default(1)),
 	)
 }
 ```
@@ -47,10 +47,10 @@ A rename removes a field and adds another, and `build` refuses a removal. Expand
 Add the new field and mark the old one with `schema.Deprecated`. The message must say what to use instead:
 
 ```go
-// api/v1/website.go
-func (s *WebsiteSpec) Rules() schema.Rules {
+// api/v1alpha1/team.go
+func (s *TeamSpec) Rules() schema.Rules {
 	return schema.For(s,
-		schema.Field(&s.Origin, schema.Deprecated("use spec.address")),
+		schema.Field(&s.AllowFrom, schema.Deprecated("use spec.ingressFrom")),
 	)
 }
 ```
@@ -58,10 +58,10 @@ func (s *WebsiteSpec) Rules() schema.Rules {
 The reconcile reads both fields, and the new one wins:
 
 ```go
-// controllers/website/config.go
-address := site.Spec.Address
-if address == "" {
-	address = site.Spec.Origin
+// controllers/team/policy.go
+from := team.Spec.IngressFrom
+if len(from) == 0 {
+	from = team.Spec.AllowFrom
 }
 ```
 
@@ -86,59 +86,55 @@ To make a change that is not compatible, add a version. The guard checks each ve
 `make:version` takes the new version and the kind:
 
 ```shell
-capstan make:version v2 Website
+capstan make:version v1 Team
 ```
 
 ```text
-Version v2 created. Move controllers/website to v2 when you need its new fields.
+Version v1 created. Move controllers/team to v1 when you need its new fields.
 ```
 
 The command writes its files once, and it never changes the controller:
 
 | File | What the command does |
 |---|---|
-| `api/v2/website.go`, `api/v2/groupversion.go` | Writes a copy of the newest version |
-| `api/v1/conversion.go` | Writes empty `ToV2` and `FromV2` |
-| `api/v1/website.go` | Adds `operator.Converts(ToV2, FromV2)` to `init()` |
-| `api/v1/conversion_test.go` | Writes a round-trip test |
+| `api/v1/team.go`, `api/v1/groupversion.go` | Writes a copy of the newest version |
+| `api/v1alpha1/conversion.go` | Writes empty `ToV1` and `FromV1` |
+| `api/v1alpha1/team.go` | Adds `operator.Converts(ToV1, FromV1)` to `init()` |
+| `api/v1alpha1/conversion_test.go` | Writes a round-trip test |
 
-`v2` becomes the stored version and the hub: the version that the API server writes to etcd. Older versions convert to the hub and back. Write a new version only for a kind that really changed, and give the version name a Kubernetes form such as `v2`, `v1beta1` or `v2alpha1`.
+`v1` becomes the stored version and the hub: the version that the API server writes to etcd. Older versions convert to the hub and back. Write a new version only for a kind that really changed, and give the version name a Kubernetes form such as `v1`, `v1beta1` or `v2alpha1`.
 
-The controller keeps working on `v1`. The API server converts each object to the version the operator watches. Move `controllers/website` to `v2` when it needs the new fields.
+The controller keeps working on `v1alpha1`. The API server converts each object to the version the operator watches. Move `controllers/team` to `v1` when it needs the new fields.
 
 With two versions, `capstan build` writes the conversion webhook into the CRD. The operator serves it on the webhook port with a certificate it makes and renews. Run two or more replicas, as `capstan about` says.
 
 <a name="converting-between-versions"></a>
 ## Converting between versions
 
-The command writes both functions empty. Write only what you changed in `api/v2`. Say the v2 spec splits `address` into `host` and `port`:
+The command writes both functions empty. Write only what you changed in `api/v1`. Say the `v1` spec drops `allowFrom`, which `v1alpha1` keeps as the old name of `ingressFrom`:
 
 ```go
-// api/v1/conversion.go
-package v1
+// api/v1alpha1/conversion.go
+package v1alpha1
 
 import (
-	"fmt"
-	"strconv"
-	"strings"
+	"slices"
 
-	v2 "website-operator/api/v2"
+	v1 "team-operator/api/v1"
 )
 
-func ToV2(in *Website, out *v2.Website) {
-	host, port, _ := strings.Cut(in.Spec.Address, ":")
-	out.Spec.Host = host
-	if n, err := strconv.Atoi(port); err == nil {
-		out.Spec.Port = int32(n)
+func ToV1(in *Team, out *v1.Team) {
+	if len(in.Spec.IngressFrom) == 0 {
+		out.Spec.IngressFrom = slices.Clone(in.Spec.AllowFrom)
 	}
 }
 
-func FromV2(in *v2.Website, out *Website) {
-	out.Spec.Address = fmt.Sprintf("%s:%d", in.Spec.Host, in.Spec.Port)
+func FromV1(in *v1.Team, out *Team) {
+	out.Spec.AllowFrom = slices.Clone(in.Spec.IngressFrom)
 }
 ```
 
-The framework copies each field that has the same JSON name in both versions, so the functions only handle the fields you moved. A `v2` field that `v1` cannot hold goes into an annotation of the `v1` object, and it comes back when the object returns to `v2`. An update made through `v1` does not lose it.
+The framework copies each field that has the same JSON name in both versions, so the functions only handle the fields you moved. A `v1` field that `v1alpha1` cannot hold goes into an annotation of the `v1alpha1` object, and it comes back when the object returns to `v1`. An update made through `v1alpha1` does not lose it.
 
 A conversion cannot fail, and it reads nothing from the cluster. It gets two objects and fills the second from the first.
 
@@ -148,8 +144,8 @@ A conversion cannot fail, and it reads nothing from the cluster. It gets two obj
 Give the old type a `Deprecated` method:
 
 ```go
-// api/v1/website.go
-func (w *Website) Deprecated() string { return "web.acme.io/v1 is deprecated, use v2" }
+// api/v1alpha1/team.go
+func (t *Team) Deprecated() string { return "platform.acme.io/v1alpha1 is deprecated, use v1" }
 ```
 
 The CRD marks the version as deprecated, and `kubectl` prints the message to everyone who still uses it.
@@ -157,14 +153,14 @@ The CRD marks the version as deprecated, and `kubectl` prints the message to eve
 <a name="rewriting-stored-objects"></a>
 ## Rewriting stored objects
 
-After the deploy, etcd may still hold objects in `v1`. `capstan migrate` rewrites every stored object in the stored version of its CRD, and it removes the old versions from `status.storedVersions` of the CRD:
+After the deploy, etcd may still hold objects in `v1alpha1`. `capstan migrate` rewrites every stored object in the stored version of its CRD, and it removes the old versions from `status.storedVersions` of the CRD:
 
 ```shell
 capstan migrate
 ```
 
 ```text
-websites.web.acme.io: rewrote 42 objects in v2, stored versions now [v2]
+teams.platform.acme.io: rewrote 42 objects in v1, stored versions now [v1]
 ```
 
 The command needs the CRDs installed and a cluster in your kubeconfig. It skips a kind that is already stored in one version only. When it has run, delete the old version from your code. Kubernetes refuses to drop a version that `status.storedVersions` still lists.
@@ -178,36 +174,36 @@ The command needs the CRDs installed and a cluster in your kubeconfig. It skips 
 `AssertRoundTrip` converts an object to the hub and back, and it fails the test when the object changed. `make:version` writes this test for you:
 
 ```go
-// api/v1/conversion_test.go
-package v1_test
+// api/v1alpha1/conversion_test.go
+package v1alpha1_test
 
 import (
 	"testing"
 
 	"github.com/capstan-operator/capstan/operatortest"
 
-	v2 "website-operator/api/v2"
-	"website-operator/tests/factory"
+	"team-operator/api/v1"
+	"team-operator/tests/factory"
 )
 
-func TestWebsiteSurvivesARoundTripThroughV2(t *testing.T) {
-	operatortest.AssertRoundTrip[v2.Website](t, factory.Website())
+func TestATeamSurvivesARoundTripThroughV1(t *testing.T) {
+	operatortest.AssertRoundTrip[v1.Team](t, factory.Team())
 }
 ```
 
-A field that you split in `v2` and forgot in `ToV2` fails this test. The factory builds a full object, so the test sees each field.
+A field that you renamed in `v1` and forgot in `ToV1` fails this test. The factory builds a full object, so the test sees each field.
 
 The test cluster serves conversions as a real cluster does. Create an object in one version, and read it in the other:
 
 ```go
 // tests/feature/versions_test.go
-func TestAV1WebsiteIsReadBackAsV2(t *testing.T) {
+func TestAV1alpha1TeamIsReadBackAsV1(t *testing.T) {
 	cluster := tests.New(t)
 
-	cluster.Create(factory.Website())
+	cluster.Create(factory.Team(func(team *v1alpha1.Team) { team.Spec.AllowFrom = []string{"beta"} }))
 
-	cluster.AssertThat[v2.Website]("docs", "the address split", func(w *v2.Website) bool {
-		return w.Spec.Host == "docs.acme.io" && w.Spec.Port == 8443
+	cluster.AssertThat[v1.Team]("alpha", "the renamed ingress", func(team *v1.Team) bool {
+		return slices.Equal(team.Spec.IngressFrom, []string{"beta"})
 	})
 }
 ```
