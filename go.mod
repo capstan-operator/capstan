@@ -3,7 +3,6 @@ module github.com/capstan-operator/capstan
 go 1.27
 
 require (
-	github.com/DataDog/go-sqllexer v0.2.7
 	github.com/gkampitakis/go-snaps v0.5.26
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0

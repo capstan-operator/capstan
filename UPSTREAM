@@ -5,10 +5,7 @@ date: 2026-12-08T13:37:16-06:00
 paths:
   console
   date
-  event
-  eventtest
   process
-  processtest
   httpclient
   httpclienttest
   tracing
@@ -20,23 +17,24 @@ paths:
   internal/telemetry
   internal/values
   internal/symbol
-  internal/hooks
+exclude:
+  date/calendar_test.go needs laraveltest and the Laravel application
+  date/civil_test.go needs the db drivers of Laravel
+  date/date_test.go needs the at helper of date/calendar_test.go
+  httpclienttest/httpclienttest_test.go needs web, routing, config and laraveltest
+  log/log_test.go needs web
 checksums:
   console sha256:1018505cd304e28ddd43440a4fda24c11cc98e9de61335f4b7d9c65f5c63854c
-  date sha256:c98af7e5dcf005f79607556b03e58270f6d5232f281a528aff357fb2e8ccd0fb
-  event sha256:0d370007f36be20f3b8653ab74fb78e1d092bdfcf5901e5523736a00e028190f
-  eventtest sha256:17686453f2f8ef58ff8cf9d158d9cd2899e8011b2409c4d0e72984279bd15db7
-  process sha256:d738459471b480bf5074d6977d2eaf41a80ab5910820cc1c5614c3fc7c54495d
-  processtest sha256:060905a262d3513eb446558371cbbc526cf79d3a1d2cde3894b78c1b878c307f
+  date sha256:deebabb504fa4888ec6af2a93e7334d91a2b812a6195723eb44c3bd449824aa2
+  process sha256:f61af1f4540d65859f81077bb367d6f99873cb4467f72363c79b15e383c3a536
   httpclient sha256:6d8677c4dc9b0e22b62c798613034d7a1bc0e1d074ffbd1e2db52d228367eb6f
   httpclienttest sha256:700a5a97fb82b80a146d2d3d7a74b47431d2636b5876def2a127c79d2a64aadf
-  tracing sha256:eb053bc300cf7a377a678124397174d81bb0b1a2e7adf1d11c38765492dacf9f
-  log sha256:8bf54af6e62c0dba2d4145c5b3a93bdf8de68e12efafc7806952ad90abf8d790
+  tracing sha256:e2cafb3fcc28371645864372f53c99e525b7fa122d80093fe00774bcd52806b7
+  log sha256:2a4386a69d078c5d7a44519dbfd1367a8f8ad04c1310c9d142f8d5cc981673ca
   internal/terminal sha256:d930a3a5a57faf69683461aec800407f5bba156ff36a66afbb1629cfb1464b92
   internal/scope sha256:42d97c1e80f248d80c915e12d0daec3e85a935f5df76eac80896ac921ff4927b
   internal/fake sha256:54a55af9af3345cec57fbf9feca8e90bbe2451886926ca1877c368cae21d8431
   internal/cause sha256:5d9eb155c97f304a4804a1328450fa94c321c7f9e9250e717cc38e37c9f5078d
-  internal/telemetry sha256:3e3515d10c46d7477ca1f5a0b9751dade6a25fc9d6bfc367cd448f3c76832845
+  internal/telemetry sha256:f763c3e165b462c63b2e275f9e9140ce848e3f9ced8e76ce3f032f06e6f61d19
   internal/values sha256:4969ed297dbd5445a14d1ace8e9a7f2e3e151bd9e48ecc20ef85075d007fb1ec
   internal/symbol sha256:eab83c0f1c328dadef460e147e661168a9c28e1f071d1428209be25d38603837
-  internal/hooks sha256:aeb308dce86bed3c1b84922d3b4bccebfddeff03c4b996b0473a24203a968749

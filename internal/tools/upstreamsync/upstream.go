@@ -3,7 +3,9 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +15,7 @@ type upstream struct {
 	Commit     string
 	Date       string
 	Paths      []string
+	Exclude    map[string]string
 	Checksums  map[string]string
 }
 
@@ -23,7 +26,7 @@ func readUpstream(file string) (upstream, error) {
 	}
 	defer f.Close()
 
-	u := upstream{Checksums: map[string]string{}}
+	u := upstream{Checksums: map[string]string{}, Exclude: map[string]string{}}
 	section := ""
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
@@ -36,6 +39,9 @@ func readUpstream(file string) (upstream, error) {
 			switch section {
 			case "paths":
 				u.Paths = append(u.Paths, fields[0])
+			case "exclude":
+				file, reason, _ := strings.Cut(strings.TrimSpace(line), " ")
+				u.Exclude[file] = strings.TrimSpace(reason)
 			case "checksums":
 				if len(fields) != 2 {
 					return upstream{}, fmt.Errorf("%s: malformed checksum line %q", file, line)
@@ -58,7 +64,7 @@ func readUpstream(file string) (upstream, error) {
 			u.Commit = value
 		case "date":
 			u.Date = value
-		case "paths", "checksums":
+		case "paths", "exclude", "checksums":
 			section = key
 		default:
 			return upstream{}, fmt.Errorf("%s: unknown key %q", file, key)
@@ -82,6 +88,12 @@ func (u upstream) render() string {
 	b.WriteString("paths:\n")
 	for _, p := range u.Paths {
 		fmt.Fprintf(&b, "  %s\n", p)
+	}
+	if len(u.Exclude) > 0 {
+		b.WriteString("exclude:\n")
+		for _, f := range slices.Sorted(maps.Keys(u.Exclude)) {
+			fmt.Fprintf(&b, "  %s %s\n", f, u.Exclude[f])
+		}
 	}
 	if len(u.Checksums) > 0 {
 		b.WriteString("checksums:\n")

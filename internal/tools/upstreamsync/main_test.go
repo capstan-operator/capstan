@@ -22,6 +22,14 @@ import (
 
 // Keep this comment.
 func Run() { fmt.Println(scope.X, other.Y, x.Z) }
+
+var (
+	module = "go.laravel.com"
+	nested = "go.laravel.com/sms"
+	raw    = ` + "`go.laravel.com/raw`" + `
+	other2 = "go.laravel.com.evil"
+	prose  = "see go.laravel.com/docs"
+)
 `
 
 func write(t *testing.T, path, content string) {
@@ -53,6 +61,7 @@ func fixture(t *testing.T) (root, source string) {
 	gitIn(t, source, "config", "uploadpack.allowAnySHA1InWant", "true")
 	write(t, filepath.Join(source, "pkg", "pkg.go"), sourceFile)
 	write(t, filepath.Join(source, "pkg", "testdata", "snap.txt"), "snapshot\n")
+	write(t, filepath.Join(source, "pkg", "needs_laravel_test.go"), "package pkg\n")
 	write(t, filepath.Join(source, "other", "other.go"), "package other\n")
 	gitIn(t, source, "add", ".")
 	gitIn(t, source, "commit", "-q", "-m", "init")
@@ -61,7 +70,7 @@ func fixture(t *testing.T) (root, source string) {
 	root = t.TempDir()
 	write(t, filepath.Join(root, "go.mod"), "module example.com/local\n\ngo 1.27\n")
 	write(t, filepath.Join(root, "pkg", "stale.go"), "package pkg\n")
-	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\n")
+	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\nexclude:\n  pkg/needs_laravel_test.go needs the laravel app\n")
 	return root, "file://" + source
 }
 
@@ -95,6 +104,20 @@ func TestSyncRemovesFilesThatUpstreamDoesNotHave(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "pkg", "testdata", "snap.txt")); err != nil {
 		t.Fatalf("upstream snapshot was not copied: %v", err)
+	}
+}
+
+func TestSyncSkipsExcludedFilesAndKeepsThemInUpstream(t *testing.T) {
+	root, source := fixture(t)
+	if err := run([]string{"-root", root, "-source", source}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "pkg", "needs_laravel_test.go")); !os.IsNotExist(err) {
+		t.Fatalf("excluded file was copied: %v", err)
+	}
+	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	if !strings.Contains(string(upstream), "exclude:\n  pkg/needs_laravel_test.go needs the laravel app\n") {
+		t.Fatalf("exclude section was lost:\n%s", upstream)
 	}
 }
 

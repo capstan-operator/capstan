@@ -1,4 +1,4 @@
-package telemetry
+package otel
 
 import (
 	"bytes"
@@ -12,8 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	"go.opentelemetry.io/otel"
+	otelsdk "go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type scriptedExporter struct {
@@ -53,7 +55,7 @@ func tracing(t *testing.T, exporter sdktrace.SpanExporter, logger *slog.Logger, 
 	}
 	t.Cleanup(func() {
 		_ = p.Shutdown(context.Background())
-		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+		otelsdk.SetErrorHandler(otelsdk.ErrorHandlerFunc(func(error) {}))
 	})
 
 	return p
@@ -103,8 +105,8 @@ func TestAnErrorTheExporterReportsToOpenTelemetryIsLoggedOnce(t *testing.T) {
 	var out bytes.Buffer
 	tracing(t, &scriptedExporter{}, slog.New(slog.NewTextHandler(&out, nil)), "caches")
 
-	otel.Handle(errors.New("first"))
-	otel.Handle(errors.New("second"))
+	otelsdk.Handle(errors.New("first"))
+	otelsdk.Handle(errors.New("second"))
 
 	if got := strings.Count(out.String(), "cannot export traces"); got != 1 {
 		t.Fatalf("%d warnings:\n%s", got, out.String())
@@ -221,7 +223,7 @@ func TestAContextTracerWinsOverTheInstalledOne(t *testing.T) {
 	p := tracing(t, exporter, nil, "caches")
 	other := sdktrace.NewTracerProvider().Tracer("other")
 
-	got := Tracer(WithTracer(t.Context(), other))
+	got := Tracer(telemetry.WithTracer(t.Context(), other))
 
 	if got != other || Tracer(t.Context()) != p.tracer {
 		t.Fatal("the context tracer did not win, or the installed tracer is not the fallback")
@@ -252,5 +254,28 @@ func TestTheInstanceIdFromTheEnvironmentWins(t *testing.T) {
 
 	if got := instanceID(t); got != "fixed" {
 		t.Fatalf("service.instance.id = %q", got)
+	}
+}
+
+func TestStartWithoutAnInstalledTracerReturnsTheContextAndANoOpEnd(t *testing.T) {
+	ctx := t.Context()
+
+	got, end := Start(ctx, "exec")
+	end(errors.New("ignored"))
+
+	if got != ctx {
+		t.Fatal("Start changed a context that has no tracer")
+	}
+}
+
+func TestStartPutsTheInstalledTracerOnTheContextItReturns(t *testing.T) {
+	exporter := &scriptedExporter{}
+	p := tracing(t, exporter, nil, "caches")
+
+	ctx, end := Start(t.Context(), "exec")
+	end(nil)
+
+	if telemetry.Tracer(ctx) != p.tracer {
+		t.Fatal("the returned context does not carry the installed tracer")
 	}
 }

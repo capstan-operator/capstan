@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
@@ -29,7 +30,7 @@ func objectAttrs(kind, namespace, name string) []attribute.KeyValue {
 func startObjectSpan(ctx context.Context, verb string, obj client.Object, extra ...attribute.KeyValue) (context.Context, func(error)) {
 	kind := kindName(obj)
 
-	return telemetry.Start(ctx, verb+" "+kind, append(objectAttrs(kind, obj.GetNamespace(), obj.GetName()), extra...)...)
+	return otel.Start(ctx, verb+" "+kind, append(objectAttrs(kind, obj.GetNamespace(), obj.GetName()), extra...)...)
 }
 
 func startKindSpan(ctx context.Context, verb string, kind string, namespace, name string) (context.Context, func(error)) {
@@ -41,10 +42,11 @@ func startKindSpan(ctx context.Context, verb string, kind string, namespace, nam
 		attrs = append(attrs, attribute.String("name", name))
 	}
 
-	return telemetry.Start(ctx, verb+" "+kind, attrs...)
+	return otel.Start(ctx, verb+" "+kind, attrs...)
 }
 
 func startReconcileSpan(ctx context.Context, gvk schema.GroupVersionKind, req reconcile.Request) (context.Context, trace.Span) {
+	ctx = otel.Ensure(ctx)
 	tracer := telemetry.Tracer(ctx)
 	if tracer == nil {
 		return ctx, nil
@@ -100,7 +102,7 @@ func startCommandSpan(ctx context.Context, commands []Command, args []string) (c
 		return ctx, func(error) {}
 	}
 
-	return telemetry.Start(ctx, "command "+name, attribute.String("command", name))
+	return otel.Start(ctx, "command "+name, attribute.String("command", name))
 }
 
 type statusWriter struct {
@@ -117,7 +119,7 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func tracedWebhook(path string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, end := telemetry.Start(telemetry.Continue(r.Context(), propagation.HeaderCarrier(r.Header)), "webhook "+path, attribute.String("path", path))
+		ctx, end := otel.Start(telemetry.Continue(r.Context(), propagation.HeaderCarrier(r.Header)), "webhook "+path, attribute.String("path", path))
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, r.WithContext(ctx))
 		trace.SpanFromContext(ctx).SetAttributes(attribute.Int("http.response.status_code", sw.status))

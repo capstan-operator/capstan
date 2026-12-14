@@ -10,8 +10,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/capstan-operator/capstan/httpclient"
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/scope"
-	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type clientKey struct{}
@@ -30,7 +30,7 @@ type application struct {
 	memberLogsFake map[string]LogReader
 
 	traces  *traceStore
-	tracing *telemetry.Tracing
+	tracing *otel.Tracing
 
 	wakeMu sync.Mutex
 	wakes  []chan event.TypedGenericEvent[client.Object]

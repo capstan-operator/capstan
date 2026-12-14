@@ -15,8 +15,8 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
 
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/scope"
-	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 // Executor runs a command in a container of a pod and returns what it wrote to stdout.
@@ -52,7 +52,7 @@ func (r *Request) Exec(pod, container string, command ...string) (string, error)
 		return "", errors.New("Exec has no cluster connection, run the request in a cluster or fake it with WithExec")
 	}
 
-	ctx, end := telemetry.Start(r.ctx, "exec", attribute.String("namespace", r.subject.GetNamespace()), attribute.String("pod", pod), attribute.String("container", container))
+	ctx, end := otel.Start(r.ctx, "exec", attribute.String("namespace", r.subject.GetNamespace()), attribute.String("pod", pod), attribute.String("container", container))
 	out, err := executor.Exec(ctx, r.subject.GetNamespace(), pod, container, command)
 	end(err)
 

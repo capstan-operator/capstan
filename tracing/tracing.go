@@ -1,11 +1,13 @@
-// Package tracing adds your own spans to the traces of an operator.
+// Package tracing creates custom OpenTelemetry spans within your application's
+// traces.
 //
-// The operator exports traces when OTEL_EXPORTER_OTLP_ENDPOINT is set. It
-// traces each reconcile, console command, scheduled task, webhook call and
-// outgoing HTTP request. Call [Start] with the context of a request to
-// add a span for a step of your own:
+// When OTEL_EXPORTER_OTLP_ENDPOINT is set, Laravel exports traces automatically
+// for HTTP requests, console commands, queued jobs, database queries, cache
+// operations, and outgoing HTTP requests. Call [Start] to wrap a section of
+// your own code in a span so traces show which operation triggered a slow query
+// or external request:
 //
-//	ctx, span := tracing.Start(request, "ResolveQuota", "tenant", tenant.Name)
+//	ctx, span := tracing.Start(ctx, "PopularPosts", "user.id", user.ID)
 //	defer span.End()
 package tracing
 
@@ -24,14 +26,22 @@ import (
 // Span is an active OpenTelemetry span returned by [Start].
 type Span = trace.Span
 
-// Start creates a span named name with optional attributes and returns a
-// context that carries it. The span is a child of the span in ctx, such as the
-// reconcile or command span, and starts a new trace when ctx has none.
-// Spans that the operator starts with the returned context are its children.
+// Start creates a new span with the given name and optional attributes,
+// returning a derived context that carries it. The span becomes a child of any
+// active span in ctx, such as a request, command, or job span. When ctx has no
+// active span, such as inside a long-running command, Start begins a new trace.
+// Database queries, cache operations, and outgoing HTTP requests that use the
+// returned context are recorded as children of the new span.
 //
-// Attributes may be alternating key-value pairs (like [slog]), [slog.Attr]
-// values, or [attribute.KeyValue] values. Call span.End when the step ends.
-// When the operator exports no traces, Start returns ctx and a no-op span.
+// Attributes may be passed as alternating key-value pairs (like [slog]), as
+// [slog.Attr] values, or as OpenTelemetry [attribute.KeyValue] values:
+//
+//	ctx, span := tracing.Start(ctx, "PopularPosts", "user.id", user.ID, "limit", 10)
+//	defer span.End()
+//
+// Always call span.End when the operation finishes. If the application is not
+// exporting traces, Start returns ctx unchanged and a no-op span that records
+// nothing.
 func Start(ctx context.Context, name string, args ...any) (context.Context, Span) {
 	tracer := telemetry.Tracer(ctx)
 	if tracer == nil {
@@ -67,6 +77,8 @@ func parseAttrs(args []any) []attribute.KeyValue {
 	return attrs
 }
 
+// toAttribute converts value, which slog has normalized to its kinds, such
+// as an int64 for any signed integer, to an OpenTelemetry attribute.
 func toAttribute(key string, value slog.Value) attribute.KeyValue {
 	switch value.Kind() {
 	case slog.KindString:
