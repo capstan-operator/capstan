@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,8 +27,43 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+  test-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
       - name: Test
-        run: go test -timeout 20m ./...
+        run: go test -timeout 20m $(go list ./... | grep -v '/operatortest$')
+
+  test-operatortest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test shard ${{ matrix.shard }}
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 4
+        run: |
+          names=$(go test -list '.*' ./operatortest | grep '^Test' | awk -v s="$SHARD" -v n="$SHARDS" '(NR-1) % n == s')
+          if [ -z "$names" ]; then
+            echo "shard $SHARD has no tests"
+            exit 1
+          fi
+          regex="^($(echo "$names" | paste -sd'|' -))\$"
+          go test -timeout 20m -run "$regex" ./operatortest
 
   snapshot:
     if: github.ref_type != 'tag'
@@ -51,7 +86,7 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [test]
+    needs: [lint, test-packages, test-operatortest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
