@@ -46,7 +46,7 @@ func fetchCommit(repository, commit, dir string) error {
 	return nil
 }
 
-func copyPath(srcRoot, dstRoot, path, localModule string) error {
+func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string) error {
 	src := filepath.Join(srcRoot, filepath.FromSlash(path))
 	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
 	if _, err := os.Stat(src); err != nil {
@@ -63,12 +63,15 @@ func copyPath(srcRoot, dstRoot, path, localModule string) error {
 		if err != nil {
 			return err
 		}
+		if _, skipped := exclude[filepath.ToSlash(filepath.Join(path, rel))]; skipped {
+			return nil
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
 		if strings.HasSuffix(p, ".go") {
-			if data, err = rewriteImports(data, p, localModule); err != nil {
+			if data, err = rewriteModulePaths(data, p, localModule); err != nil {
 				return err
 			}
 		}
@@ -118,7 +121,7 @@ func runSync(root, source string) error {
 		return err
 	}
 	for _, p := range u.Paths {
-		if err := copyPath(tmp, root, p, module); err != nil {
+		if err := copyPath(tmp, root, p, module, u.Exclude); err != nil {
 			return err
 		}
 	}

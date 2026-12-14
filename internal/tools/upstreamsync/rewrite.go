@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"go/ast"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -11,23 +12,38 @@ import (
 
 const upstreamModule = "go.laravel.com"
 
-func rewriteImports(src []byte, filename, localModule string) ([]byte, error) {
+func rewriteModulePaths(src []byte, filename, localModule string) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, filename, src, parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
 	changed := false
-	for _, spec := range file.Imports {
-		path, err := strconv.Unquote(spec.Path.Value)
+	var failure error
+	ast.Inspect(file, func(n ast.Node) bool {
+		lit, ok := n.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		value, err := strconv.Unquote(lit.Value)
 		if err != nil {
-			return nil, err
+			failure = err
+			return false
 		}
-		if path != upstreamModule && !strings.HasPrefix(path, upstreamModule+"/") {
-			continue
+		if value != upstreamModule && !strings.HasPrefix(value, upstreamModule+"/") {
+			return true
 		}
-		spec.Path.Value = strconv.Quote(localModule + strings.TrimPrefix(path, upstreamModule))
+		value = localModule + strings.TrimPrefix(value, upstreamModule)
+		if strings.HasPrefix(lit.Value, "`") {
+			lit.Value = "`" + value + "`"
+		} else {
+			lit.Value = strconv.Quote(value)
+		}
 		changed = true
+		return true
+	})
+	if failure != nil {
+		return nil, failure
 	}
 	if !changed {
 		return src, nil
