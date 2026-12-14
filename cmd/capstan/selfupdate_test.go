@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,5 +106,19 @@ func TestSelfUpdateFailsClearlyWhenTheFolderIsNotWritable(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "cannot write to "+filepath.Dir(exe)) {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSelfUpdateHandsAHomebrewInstallToBrewAndReplacesAnyOtherBinaryItself(t *testing.T) {
+	cases := map[string][]string{
+		"/opt/homebrew/Caskroom/capstan/0.1.4/capstan":              {"brew", "upgrade", "--cask", "capstan-operator/tap/capstan"},
+		"/home/linuxbrew/.linuxbrew/Caskroom/capstan/0.1.4/capstan": {"brew", "upgrade", "--cask", "capstan-operator/tap/capstan"},
+		"/Users/ada/.local/bin/capstan":                             nil,
+		"/usr/local/bin/capstan":                                    nil,
+	}
+	for exe, want := range cases {
+		if got := packageManagerUpgrade(exe); !slices.Equal(got, want) {
+			t.Errorf("packageManagerUpgrade(%q) = %v, want %v", exe, got, want)
+		}
 	}
 }

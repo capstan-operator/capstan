@@ -24,6 +24,8 @@ import (
 
 const maxBinarySize = 256 << 20
 
+const homebrewCask = "capstan-operator/tap/capstan"
+
 var downloadTimeout = 2 * time.Minute
 
 func selfUpdate(args []string) int {
@@ -50,11 +52,28 @@ func runSelfUpdate(stdout, stderr io.Writer) error {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
+	if command := packageManagerUpgrade(exe); command != nil {
+		cmd := exec.Command(command[0], command[1:]...)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s failed: %w", strings.Join(command, " "), err)
+		}
+
+		return nil
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 	defer cancel()
 
 	return replaceBinary(ctx, stdout, exe, releasesURL, installedVersion(), runtime.GOOS, runtime.GOARCH)
+}
+
+func packageManagerUpgrade(exe string) []string {
+	if strings.Contains(filepath.ToSlash(exe), "/Caskroom/capstan/") {
+		return []string{"brew", "upgrade", "--cask", homebrewCask}
+	}
+
+	return nil
 }
 
 func goInstallLatest(stdout, stderr io.Writer) error {
