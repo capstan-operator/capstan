@@ -131,7 +131,7 @@ capstan about
 |---|---|---|
 | Metrics | 8080 | Prometheus metrics |
 | Health | 8081 | `/healthz` and `/readyz` |
-| Debug | 8082 | `/debug/explain`, on `127.0.0.1` only, so a port forward reaches it and the pod network does not |
+| Debug | 8082 | `/debug/explain`, on `127.0.0.1` only, so a port forward reaches it and the pod network does not. `capstan about` lists it |
 | Webhook | 9443 | The webhooks, only when the operator has any |
 
 Point the liveness probe at `/healthz` and the readiness probe at `/readyz`, both on the health port. Name the ports in the container, so a probe and a Service refer to a name and not a number. The flags of `capstan run` change the numbers. See [Configuration](configuration.md#ports).

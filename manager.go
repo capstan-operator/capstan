@@ -201,6 +201,10 @@ func servedPorts(ctx context.Context) ports {
 		return ports{}
 	}
 
+	return defaultPorts()
+}
+
+func defaultPorts() ports {
 	return ports{metrics: metricsPort, health: healthPort, webhook: webhookPort, debug: debugPort}
 }
 

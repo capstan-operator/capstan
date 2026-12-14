@@ -709,3 +709,41 @@ func TestNonResourceURLPermissionsWorkClusterWideAndFailWithWatchNamespace(t *te
 		t.Fatalf("code=%d stderr=%q", out.Code, out.Stderr)
 	}
 }
+
+func TestBuildReportsOnlyTheFilesThatChangedAndRewritesOnlyThose(t *testing.T) {
+	cluster := operatortest.New(t, cacheOptions())
+	dir := inTempProject(t)
+	cluster.Operator().Command("build").AssertSuccess()
+	role := filepath.Join(dir, "deploy/rbac/role.yaml")
+	if err := os.WriteFile(role, []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(dir, "deploy/crds/old.yaml")
+	if err := os.WriteFile(stale, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out := cluster.Operator().Command("build")
+
+	out.AssertSuccess()
+	wrote := strings.Count(out.Stderr, "wrote ")
+	if wrote != 1 || !strings.Contains(out.Stderr, "wrote "+filepath.Join("deploy", "rbac", "role.yaml")) || !strings.Contains(out.Stderr, "removed "+filepath.Join("deploy", "crds", "old.yaml")) {
+		t.Fatalf("stdout = %q", out.Stderr)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("stale file kept: %v", err)
+	}
+}
+
+func TestBuildWithNothingToChangeSaysSoInOneLine(t *testing.T) {
+	cluster := operatortest.New(t, cacheOptions())
+	inTempProject(t)
+	cluster.Operator().Command("build").AssertSuccess()
+
+	out := cluster.Operator().Command("build")
+
+	out.AssertSuccess()
+	if lines := strings.Split(strings.TrimSpace(out.Stderr), "\n"); len(lines) != 1 || !strings.Contains(lines[0], "nothing written") {
+		t.Fatalf("stdout = %q", out.Stderr)
+	}
+}

@@ -88,3 +88,40 @@ func TestLocalIsTakenOutOfTheRunArguments(t *testing.T) {
 		t.Fatalf("rest=%v local=%v", rest, local)
 	}
 }
+
+func TestLocalRunWithOneRunPortFlagKeepsTheDefaultsOfTheOthers(t *testing.T) {
+	ctx, err := runContext(t.Context(), []string{"--local", "--health-port=18081"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := servedPorts(ctx)
+
+	if want := (ports{metrics: 8080, health: 18081, webhook: 9443, debug: 8082}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestLocalRunWithoutPortFlagsServesNoPort(t *testing.T) {
+	ctx, err := runContext(t.Context(), []string{"--local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := servedPorts(ctx); got != (ports{}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestLocalRunWithACertDirAndAPortFlagServesTheWebhookOnItsDefaultPort(t *testing.T) {
+	ctx, err := runContext(t.Context(), []string{"--local", "--webhook-cert-dir=certs", "--metrics-port=0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l, serving := listenerFrom(ctx)
+
+	if !serving || l.Port != 9443 || l.CertDir != "certs" {
+		t.Fatalf("listener=%+v serving=%v", l, serving)
+	}
+}

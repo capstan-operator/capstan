@@ -19,24 +19,39 @@ type run struct{ opts Options }
 
 func (run) Name() string { return "run" }
 
-func (run) Description() string { return "Run the controllers until the process is stopped" }
+func (run) Description() string {
+	return "Run the controllers until the process is stopped, with --local no port is served until a port flag is given"
+}
 
 func (r run) Run(ctx context.Context, c *console.Console) error {
-	args, local := withoutLocal(c.Args)
+	ctx, err := runContext(ctx, c.Args)
+	if err != nil {
+		return err
+	}
+	cfg, err := ctrl.GetConfig()
+	if err != nil {
+		return err
+	}
+
+	return Serve(ctx, r.opts, cfg)
+}
+
+func runContext(ctx context.Context, args []string) (context.Context, error) {
+	args, local := withoutLocal(args)
 	args, certDir := withoutFlagValue(args, webhookCertDirFlag)
 	if local {
 		ctx = Local(ctx)
 	}
-	served, given, err := parseRunPorts(servedPorts(ctx), args)
+	served, given, err := parseRunPorts(defaultPorts(), args)
 	if err != nil {
-		return err
+		return ctx, err
 	}
 	if given {
 		ctx = withPorts(ctx, served)
 	}
 	if certDir != "" {
 		if !local {
-			return fmt.Errorf("--%s needs --local\nusage: %s", webhookCertDirFlag, runUsage)
+			return ctx, fmt.Errorf("--%s needs --local\nusage: %s", webhookCertDirFlag, runUsage)
 		}
 		port := served.webhook
 		if !given {
@@ -46,12 +61,8 @@ func (r run) Run(ctx context.Context, c *console.Console) error {
 			ctx = WithWebhookListener(ctx, WebhookListener{Port: port, CertDir: certDir})
 		}
 	}
-	cfg, err := ctrl.GetConfig()
-	if err != nil {
-		return err
-	}
 
-	return Serve(ctx, r.opts, cfg)
+	return ctx, nil
 }
 
 const webhookCertDirFlag = "webhook-cert-dir"
