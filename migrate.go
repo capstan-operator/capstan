@@ -2,9 +2,11 @@ package operator
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
+	"strings"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -12,11 +14,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/crd"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const migratePageSize = 500
@@ -35,7 +37,7 @@ func (m migrateStorage) Run(ctx context.Context, c *console.Console) error {
 	}
 	api := ClientFrom(ctx)
 	if api == nil {
-		cfg, err := ctrl.GetConfig()
+		cfg, err := clusterConfig()
 		if err != nil {
 			return err
 		}
@@ -74,7 +76,11 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 	live := &unstructured.Unstructured{}
 	live.SetGroupVersionKind(schema.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"})
 	if err := api.Get(ctx, client.ObjectKey{Name: def.Name}, live); err != nil {
-		return 0, fmt.Errorf("read the CRD from the cluster, install it first: %w", err)
+		if apierrors.IsNotFound(err) {
+			return 0, crdNotInstalled(def.Name, err)
+		}
+
+		return 0, clusterFailure(fmt.Errorf("read the CRD %s from the cluster: %w", def.Name, err))
 	}
 	versions, _, err := unstructured.NestedStringSlice(live.Object, "status", "storedVersions")
 	if err != nil {
@@ -84,7 +90,7 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 		return noMigration, nil
 	}
 
-	count, err := rewriteAll(ctx, api, schema.GroupVersionKind{Group: def.Spec.Group, Version: stored, Kind: def.Spec.Names.Kind})
+	count, err := rewriteAll(ctx, api, def.Name, schema.GroupVersionKind{Group: def.Spec.Group, Version: stored, Kind: def.Spec.Names.Kind})
 	if err != nil {
 		return 0, err
 	}
@@ -105,19 +111,22 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 	return count, nil
 }
 
-func rewriteAll(ctx context.Context, api client.Client, gvk schema.GroupVersionKind) (int, error) {
+func rewriteAll(ctx context.Context, api client.Client, crdName string, gvk schema.GroupVersionKind) (int, error) {
 	count := 0
 	var next string
 	for {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
 		if err := api.List(ctx, list, client.Limit(migratePageSize), client.Continue(next)); err != nil {
-			return count, err
+			return count, conversionFailure(crdName, gvk.Kind+" objects", err, err)
 		}
 		for i := range list.Items {
 			err := api.Patch(ctx, &list.Items[i], client.RawPatch(types.MergePatchType, []byte("{}")))
 			if err != nil && !apierrors.IsNotFound(err) {
-				return count, fmt.Errorf("rewrite %s %s/%s: %w", gvk.Kind, list.Items[i].GetNamespace(), list.Items[i].GetName(), err)
+				item := &list.Items[i]
+				location := gvk.Kind + " " + item.GetNamespace() + "/" + item.GetName()
+
+				return count, conversionFailure(crdName, location, err, fmt.Errorf("rewrite %s: %w", location, err))
 			}
 			count++
 		}
@@ -125,4 +134,43 @@ func rewriteAll(ctx context.Context, api client.Client, gvk schema.GroupVersionK
 			return count, nil
 		}
 	}
+}
+
+const deploymentDocs = "https://capstan-operator.github.io/docs/0.x/deployment/"
+
+func crdNotInstalled(name string, cause error) *diag.Diagnostic {
+	return &diag.Diagnostic{
+		Message: "the CRD " + name + " is not installed",
+		Cause:   cause,
+		Notes:   []string{"migrate rewrites the objects of a CRD that is in the cluster"},
+		Helps:   []string{"run `capstan install` to apply the CRDs, then run the command again"},
+	}
+}
+
+func conversionFailure(crdName, location string, err, otherwise error) error {
+	if !conversionWebhookDown(err) {
+		return clusterFailure(otherwise)
+	}
+
+	text := err.Error()
+
+	return &diag.Diagnostic{
+		Message:  "cannot rewrite " + crdName + ", the conversion webhook is not running",
+		Location: location,
+		Cause:    errors.New(text[strings.Index(text, "conversion webhook"):]),
+		Notes:    []string{"with two versions, the API server calls the operator to convert\neach object, so the operator must run before a migrate"},
+		Helps: []string{
+			"run `capstan dev` in another terminal, then `capstan migrate` again",
+			"or deploy the operator first, see " + deploymentDocs,
+		},
+	}
+}
+
+func conversionWebhookDown(err error) bool {
+	text := err.Error()
+	if !strings.Contains(text, "conversion webhook") {
+		return false
+	}
+
+	return slices.ContainsFunc([]string{"not found", "connection refused", "no endpoints available"}, func(s string) bool { return strings.Contains(text, s) })
 }

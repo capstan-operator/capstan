@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const explainUsage = "explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]"
@@ -73,15 +74,15 @@ func parseExplainArgs(args []string) (explainArgs, error) {
 	case "json":
 		a.json = true
 	default:
-		return a, fmt.Errorf("-o %q is not supported, use json\nusage: %s", output, explainUsage)
+		return a, diag.Usage(fmt.Sprintf("-o %q is not supported, use json", output), explainUsage)
 	}
 	if len(positional) > 2 {
-		return a, fmt.Errorf("unexpected argument %q\nusage: %s", positional[2], explainUsage)
+		return a, diag.Usage(fmt.Sprintf("unexpected argument %q", positional[2]), explainUsage)
 	}
 	if len(positional) > 0 {
 		if kind, name, ok := strings.Cut(positional[0], "/"); ok {
 			if len(positional) > 1 || kind == "" || name == "" {
-				return a, fmt.Errorf("use <kind>/<name> or <kind> <name>\nusage: %s", explainUsage)
+				return a, diag.Usage("use <kind>/<name> or <kind> <name>", explainUsage)
 			}
 			a.kind, a.name = kind, name
 		} else {
@@ -122,7 +123,7 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 		return errors.New("the operator has no controller, nothing to explain")
 	}
 	if (a.kind == "" || a.name == "") && c.Input == nil {
-		return fmt.Errorf("explain needs a kind and a name when there is no terminal to ask\nusage: %s", explainUsage)
+		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", explainUsage)
 	}
 	kind, err := e.pickKind(ctx, c, kinds, a.kind)
 	if err != nil {
@@ -229,6 +230,12 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 	}
 	cfg, err := setup.restCfg(a)
 	if err != nil {
+		if d, ok := errors.AsType[*diag.Diagnostic](err); ok {
+			d.Notes = append([]string{"no operator runs from `capstan dev`, so explain asks the operator in the cluster"}, d.Notes...)
+
+			return nil, d
+		}
+
 		return nil, fmt.Errorf("no local operator from the dev command, and no cluster to ask: %w", err)
 	}
 	identity := identityOf(e.opts)
@@ -238,7 +245,12 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 }
 
 func restConfigFor(a explainArgs) (*rest.Config, error) {
-	return kubeconfigFor(a).ClientConfig()
+	cfg, err := kubeconfigFor(a).ClientConfig()
+	if err != nil {
+		return nil, diag.NoCluster(err, true)
+	}
+
+	return cfg, nil
 }
 
 func kubeconfigFor(a explainArgs) clientcmd.ClientConfig {

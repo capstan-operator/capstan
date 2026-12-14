@@ -1,0 +1,16 @@
+
+[TestBuildNamesTheLineOfTheReleasedSchemaThatTheCodeBreaksAndSuggestsANewVersion - 1]
+error: the code breaks the released schema of caches.cache.example.com v1, nothing was written
+  --> api/v1/schema.json:58
+   |
+58 |                     "legacy": {
+   |                     ^^^^^^^^ removed field
+   |
+   = cause: v1 caches.cache.example.com:
+            - existingFieldRemoval - ERROR - removed field : v1.^.spec.legacy
+            - v1 - ^.spec.legacy - type - ERROR - type changed : "string" -> ""
+   = note: objects stored with a released version must stay valid, so its schema may not lose or change a field
+   = help: run `capstan make:version v2 Cache` to change the kind in a new version
+   = help: or put the field back in the Go type so it matches the released schema
+
+---

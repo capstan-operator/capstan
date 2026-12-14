@@ -1,0 +1,47 @@
+
+[TestWithoutAClusterInTheKubeconfigTheCommandsSayNoClusterIsReachable - 1]
+error: no cluster reachable
+   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
+   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
+   = help: create a local cluster with `kind create cluster`
+   = help: or set KUBECONFIG to the kubeconfig of a cluster you have
+
+---
+
+[TestExplainWithoutAClusterAlsoOffersTheKubeconfigAndContextFlags - 1]
+error: no cluster reachable
+   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
+   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
+   = help: create a local cluster with `kind create cluster`
+   = help: or pass --kubeconfig and --context to pick a cluster you have
+
+---
+
+[TestExplainWithoutALocalOperatorNorAClusterSaysWhyItAsksTheCluster - 1]
+error: no cluster reachable
+   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
+   = note: no operator runs from `capstan dev`, so explain asks the operator in the cluster
+   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
+   = help: create a local cluster with `kind create cluster`
+   = help: or pass --kubeconfig and --context to pick a cluster you have
+
+---
+
+[TestAnUnknownKindNamesTheKindsOfTheOperator - 1]
+error: unknown kind "lamp"
+   = note: the operator reconciles Beacon, Lantern (ln)
+   = help: run `capstan explain Beacon/<name>` with one of these kinds
+
+---
+
+[TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks - 1]
+error: explain needs a kind and a name when there is no terminal to ask
+   = help: usage: explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]
+
+---
+
+[TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks - 2]
+error: explain needs a kind and a name when there is no terminal to ask
+   = help: usage: explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]
+
+---

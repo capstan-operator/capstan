@@ -81,7 +81,7 @@ An unset variable, a missing file and an empty file are all mistakes. Use `env.L
 A value that does not parse, such as `DIRECTORY_RETRIES=many`, gives the fallback. The framework also records it. When the operator starts, it stops with every mistake it found, not only the first.
 
 ```text
-cannot start: bad environment: DIRECTORY_RETRIES is "many", want an integer
+error: cannot start: bad environment: DIRECTORY_RETRIES is "many", want an integer
 ```
 
 You never check a value for a parse error yourself. Check only the rules of your own, such as a range, in the reconcile.

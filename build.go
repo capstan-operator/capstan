@@ -70,7 +70,7 @@ func (b build) Run(_ context.Context, c *console.Console) error {
 		return err
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("breaking changes against the released schema, nothing was written:\n%s", strings.Join(problems, "\n"))
+		return breakingChangesError(root, problems)
 	}
 
 	if grantsAllKinds(b.opts) {

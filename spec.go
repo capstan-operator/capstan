@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/version"
 
 	"github.com/capstan-operator/capstan/crd"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/manifest"
 )
 
@@ -196,7 +197,7 @@ func parseFlags(command, usage string, args []string, define func(*flag.FlagSet)
 		return flagError(fs, err, usage)
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q\nusage: %s", fs.Arg(0), usage)
+		return diag.Usage(fmt.Sprintf("unexpected argument %q", fs.Arg(0)), usage)
 	}
 
 	return nil
@@ -208,7 +209,7 @@ func (h *helpRequested) Error() string { return h.text }
 
 func flagError(fs *flag.FlagSet, err error, usage string) error {
 	if !errors.Is(err, flag.ErrHelp) {
-		return fmt.Errorf("%w\nusage: %s", err, usage)
+		return diag.Usage(err.Error(), usage)
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "usage: %s\n", usage)

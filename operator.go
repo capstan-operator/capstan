@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/schedule"
 )
 
@@ -47,7 +49,7 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 	c := console.New(stdin, stdout, stderr)
 	ctx, err := Boot(ctx, opts)
 	if err != nil {
-		c.Errorf("cannot start: %v", err)
+		diag.Render(stderr, fmt.Errorf("cannot start: %w", err), diag.Color(stderr))
 		return 1
 	}
 
@@ -59,15 +61,15 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 
 	cmd, ok := find(commands, args[0])
 	if !ok {
-		c.Errorf("unknown command %q", args[0])
+		diag.Render(stderr, fmt.Errorf("unknown command %q", args[0]), diag.Color(stderr))
 		return 1
 	}
 	c.Args = args[1:]
 
-	return exitCode(c, cmd.Run(ctx, c))
+	return exitCode(c, stderr, cmd.Run(ctx, c))
 }
 
-func exitCode(c *console.Console, err error) int {
+func exitCode(c *console.Console, stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}
@@ -80,11 +82,11 @@ func exitCode(c *console.Console, err error) int {
 	}
 	if exit, ok := errors.AsType[*console.ExitError](err); ok {
 		if exit.Err != nil {
-			c.Error(exit.Err.Error())
+			diag.Render(stderr, exit.Err, diag.Color(stderr))
 		}
 		return exit.Code
 	}
-	c.Error(err.Error())
+	diag.Render(stderr, err, diag.Color(stderr))
 
 	return 1
 }

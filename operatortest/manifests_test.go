@@ -534,6 +534,20 @@ func TestBuildFailsWhenAFieldOfTheReleasedSchemaIsGoneAndWritesNothing(t *testin
 	}
 }
 
+func TestBuildNamesTheLineOfTheReleasedSchemaThatTheCodeBreaksAndSuggestsANewVersion(t *testing.T) {
+	cluster := operatortest.New(t, cacheOptions())
+	dir := inTempProject(t)
+	cluster.Operator().Command("build").AssertSuccess()
+	editReleasedSchema(t, dir, func(spec map[string]any) { spec["legacy"] = map[string]any{"type": "string"} })
+
+	out := cluster.Operator().Command("build")
+
+	if out.Code != 1 {
+		t.Fatalf("code=%d", out.Code)
+	}
+	operatortest.AssertSnapshot(t, out.Stderr)
+}
+
 func TestBuildFailsWhenAFieldChangesTypeInTheSameVersion(t *testing.T) {
 	cluster := operatortest.New(t, cacheOptions())
 	dir := inTempProject(t)

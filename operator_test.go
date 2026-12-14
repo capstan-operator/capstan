@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gkampitakis/go-snaps/snaps"
+
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/console"
 )
@@ -503,4 +505,55 @@ func (helpful) Run(_ context.Context, c *console.Console) error {
 	fs.SetOutput(io.Discard)
 
 	return fs.Parse(c.Args)
+}
+
+func TestAMakeCommandOutsideAProjectSaysItIsNotInACapstanProject(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dir, _ := os.Getwd()
+
+	code, _, stderr := execute(t, operator.Options{}, "make:version", "v2", "Widget")
+
+	if code != 1 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, strings.ReplaceAll(stderr, dir, "<dir>"))
+}
+
+func TestAnUnknownFlagIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
+	code, _, stderr := execute(t, operator.Options{}, "migrate", "--nope")
+
+	if code != 1 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, stderr)
+}
+
+func TestAMissingArgumentIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
+	code, _, stderr := execute(t, operator.Options{}, "make:version", "v2")
+
+	if code != 1 {
+		t.Fatalf("code=%d", code)
+	}
+	matchSnapshot(t, stderr)
+}
+
+func TestAPlainCommandErrorIsOneErrorLine(t *testing.T) {
+	code, _, stderr := execute(t, operator.Options{Commands: []operator.Command{failing{errors.New("boom")}}}, "fail")
+
+	if code != 1 || stderr != "error: boom\n" {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestHelpStaysAnExitOfZeroWithNoErrorLine(t *testing.T) {
+	code, _, stderr := execute(t, operator.Options{}, "migrate", "-h")
+
+	if code != 0 || stderr != "" {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func matchSnapshot(t *testing.T, text string) {
+	t.Helper()
+	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, text)
 }

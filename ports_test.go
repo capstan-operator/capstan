@@ -2,6 +2,7 @@ package operator
 
 import (
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func TestGivenPortsReachTheManagerAndTheWebhookListener(t *testing.T) {
 	}
 }
 
-func TestAPortInUseFailsNamingTheFlag(t *testing.T) {
+func TestAPortInUseShowsTheCommandAsTypedAndTheSameCommandWithAFreePort(t *testing.T) {
 	l, err := net.Listen("tcp", ":0")
 	if err != nil {
 		t.Fatal(err)
@@ -67,11 +68,24 @@ func TestAPortInUseFailsNamingTheFlag(t *testing.T) {
 	defer l.Close()
 	port := l.Addr().(*net.TCPAddr).Port
 
+	typed := []string{"run", "--local", "--health-port=" + strconv.Itoa(port)}
+	defer func(old func() []string) { commandLine = old }(commandLine)
+	commandLine = func() []string { return typed }
+
 	err = checkPorts(ports{health: port}, false)
 
-	want := "port " + strconv.Itoa(port) + " is in use: pass --health-port"
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %v, want %q", err, want)
+	lines := strings.Split(renderedText(err), "\n")
+	wantHead := []string{
+		"error: port " + strconv.Itoa(port) + " is in use",
+		"  --> capstan run --local --health-port=" + strconv.Itoa(port),
+		"   |",
+		"   = note: another program listens on port " + strconv.Itoa(port) + ", so --health-port cannot use it",
+	}
+	if len(lines) != 6 || !slices.Equal(lines[:4], wantHead) {
+		t.Fatalf("got:\n%s", strings.Join(lines, "\n"))
+	}
+	if !strings.HasPrefix(lines[4], "   = help: run the same command with a free port: capstan run --local --health-port=") || strings.Contains(lines[4], "--health-port="+strconv.Itoa(port)) {
+		t.Fatalf("help = %q", lines[4])
 	}
 }
 

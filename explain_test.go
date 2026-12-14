@@ -23,7 +23,15 @@ import (
 	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
+
+func renderedText(err error) string {
+	var out strings.Builder
+	diag.Render(&out, err, false)
+
+	return out.String()
+}
 
 type Lantern struct {
 	Resource
@@ -87,7 +95,7 @@ func TestExplainArgumentsReadTheNamespaceAndTheOutput(t *testing.T) {
 func TestExplainArgumentsRejectWhatTheyCannotRead(t *testing.T) {
 	for _, args := range [][]string{{"-o", "yaml"}, {"a", "b", "c"}, {"a/b", "c"}, {"/b"}, {"--nope"}} {
 		_, err := parseExplainArgs(args)
-		if err == nil || !strings.Contains(err.Error(), "usage: "+explainUsage) && !strings.Contains(err.Error(), "unexpected argument") {
+		if err == nil || !strings.Contains(renderedText(err), "= help: usage: "+explainUsage) {
 			t.Errorf("%v accepted, err=%v", args, err)
 		}
 	}
@@ -112,9 +120,7 @@ func TestAnUnknownKindNamesTheKindsOfTheOperator(t *testing.T) {
 
 	_, err := resolveExplainKind(kinds, "lamp")
 
-	if err == nil || !strings.Contains(err.Error(), "Beacon") || !strings.Contains(err.Error(), "Lantern (ln)") {
-		t.Fatalf("err = %v", err)
-	}
+	matchSnapshot(t, renderedText(err))
 }
 
 func TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven(t *testing.T) {
@@ -263,9 +269,7 @@ func TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks(t *testing.T) {
 
 		err := explain{lanternOptions()}.runWith(t.Context(), c, explainSetup{dir: t.TempDir()})
 
-		if err == nil || !strings.Contains(err.Error(), "usage: "+explainUsage) {
-			t.Errorf("%v: err = %v", args, err)
-		}
+		matchSnapshot(t, renderedText(err))
 	}
 }
 

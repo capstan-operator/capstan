@@ -97,7 +97,7 @@ func From(ctx context.Context) *Services {
 A bad value does not panic. `Env` returns the fallback and remembers the problem. After `services.New` returns, the framework stops the operator and prints every problem at once:
 
 ```text
-cannot start: bad environment: DNS_TIMEOUT is "soon", want a duration such as 30s
+error: cannot start: bad environment: DNS_TIMEOUT is "soon", want a duration such as 30s
 ```
 
 An empty variable counts as unset. See [Configuration](configuration.md#your-own-settings) for where these variables come from.

@@ -13,10 +13,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/client-go/rest"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const installUsage = "install [--print] [--webhook-url=<https://host:port> --webhook-cert-dir=<dir>] [--remove-webhooks] [--has-webhooks]"
@@ -50,10 +50,10 @@ func (i install) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 	if (webhookURL == "") != (certDir == "") {
-		return fmt.Errorf("--webhook-url and --webhook-cert-dir go together\nusage: %s", installUsage)
+		return diag.Usage("--webhook-url and --webhook-cert-dir go together", installUsage)
 	}
 	if webhookURL != "" && remove {
-		return fmt.Errorf("--webhook-url and --remove-webhooks exclude each other\nusage: %s", installUsage)
+		return diag.Usage("--webhook-url and --remove-webhooks exclude each other", installUsage)
 	}
 	if webhookURL != "" {
 		return i.installLocalWebhooks(ctx, c, webhookURL, certDir, printOnly)
@@ -73,7 +73,7 @@ func (i install) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	cfg, err := ctrl.GetConfig()
+	cfg, err := clusterConfig()
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (i install) installLocalWebhooks(ctx context.Context, c *console.Console, r
 
 		return err
 	}
-	cfg, err := ctrl.GetConfig()
+	cfg, err := clusterConfig()
 	if err != nil {
 		return err
 	}

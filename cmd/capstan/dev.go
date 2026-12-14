@@ -23,6 +23,8 @@ import (
 	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const (
@@ -57,15 +59,15 @@ func parseDevFlags(args []string) (devOptions, error) {
 	fs.StringVar(&opts.context, "context", "", "")
 	fs.BoolVar(&opts.yes, "yes", false, "")
 	if err := fs.Parse(args); err != nil {
-		return opts, fmt.Errorf("%w\nusage: %s", err, devUsage)
+		return opts, diag.Usage(err.Error(), devUsage)
 	}
 	fs.Visit(func(f *flag.Flag) { opts.debugGiven = opts.debugGiven || f.Name == "debug-port" })
 	if fs.NArg() > 0 {
-		return opts, fmt.Errorf("unexpected argument %q\nusage: %s", fs.Arg(0), devUsage)
+		return opts, diag.Usage(fmt.Sprintf("unexpected argument %q", fs.Arg(0)), devUsage)
 	}
 	for name, port := range map[string]int{"metrics-port": opts.metricsPort, "health-port": opts.healthPort, "webhook-port": opts.webhookPort, "debug-port": opts.debugPort} {
 		if port < 0 || port > 65535 {
-			return opts, fmt.Errorf("--%s %d is not a port", name, port)
+			return opts, diag.Usage(fmt.Sprintf("--%s %d is not a port", name, port), devUsage)
 		}
 	}
 
@@ -75,11 +77,11 @@ func parseDevFlags(args []string) (devOptions, error) {
 func dev(args []string) int {
 	opts, err := parseDevFlags(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 2
 	}
 	if err := runDev(opts); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fail(err)
 		return 1
 	}
 
@@ -204,21 +206,21 @@ func resolveCluster(kubeconfig, context, env, home string) (cluster, error) {
 	overrides := &clientcmd.ConfigOverrides{CurrentContext: context}
 	raw, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules(kubeconfig, env, home), overrides).RawConfig()
 	if err != nil {
-		return cluster{}, fmt.Errorf("cannot read the kubeconfig: %w", err)
+		return cluster{}, diag.NoCluster(fmt.Errorf("cannot read the kubeconfig: %w", err), true)
 	}
 	if context != "" {
 		raw.CurrentContext = context
 	}
 	if raw.CurrentContext == "" {
-		return cluster{}, errors.New("no current context in the kubeconfig: pass --context")
+		return cluster{}, diag.NoCluster(errors.New("the kubeconfig has no current context"), true)
 	}
 	entry, ok := raw.Contexts[raw.CurrentContext]
 	if !ok {
-		return cluster{}, fmt.Errorf("context %q is not in the kubeconfig", raw.CurrentContext)
+		return cluster{}, diag.NoCluster(fmt.Errorf("context %q is not in the kubeconfig", raw.CurrentContext), true)
 	}
 	named, ok := raw.Clusters[entry.Cluster]
 	if !ok || named.Server == "" {
-		return cluster{}, fmt.Errorf("context %q has no cluster server", raw.CurrentContext)
+		return cluster{}, diag.NoCluster(fmt.Errorf("context %q has no cluster server", raw.CurrentContext), true)
 	}
 	if err := clientcmdapi.MinifyConfig(&raw); err != nil {
 		return cluster{}, err

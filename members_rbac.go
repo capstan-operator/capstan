@@ -9,7 +9,6 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -100,7 +99,7 @@ func listMembers(ctx context.Context, opts Options) string {
 func memberNames(ctx context.Context, opts Options) ([]string, error) {
 	cl := ClientFrom(ctx)
 	if cl == nil {
-		cfg, err := ctrl.GetConfig()
+		cfg, err := clusterConfig()
 		if err != nil {
 			return nil, err
 		}
