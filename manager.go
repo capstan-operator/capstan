@@ -121,6 +121,8 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	attachLogs(ctx, logReader)
 	attachClient(ctx, mgr.GetClient())
 
+	defer flushTracing(ctx)
+
 	return mgr.Start(clientCtx)
 }
 

@@ -1,0 +1,229 @@
+package telemetry
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+)
+
+type scriptedExporter struct {
+	mu       sync.Mutex
+	failures int
+	spans    []sdktrace.ReadOnlySpan
+}
+
+func (e *scriptedExporter) ExportSpans(_ context.Context, spans []sdktrace.ReadOnlySpan) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.failures > 0 {
+		e.failures--
+
+		return errors.New("connection refused")
+	}
+	e.spans = append(e.spans, spans...)
+
+	return nil
+}
+
+func (e *scriptedExporter) Shutdown(context.Context) error { return nil }
+
+func (e *scriptedExporter) exported() []sdktrace.ReadOnlySpan {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	return append([]sdktrace.ReadOnlySpan(nil), e.spans...)
+}
+
+func tracing(t *testing.T, exporter sdktrace.SpanExporter, logger *slog.Logger, name string) *Tracing {
+	t.Helper()
+	t.Setenv(EndpointEnv, "http://otel-collector:4317")
+	p, err := start(t.Context(), exporter, protocolGRPC, Config{Name: name, Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = p.Shutdown(context.Background())
+		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+	})
+
+	return p
+}
+
+func emit(t *testing.T, p *Tracing, name string) error {
+	t.Helper()
+	_, span := p.tracer.Start(t.Context(), name)
+	span.End()
+
+	return p.provider.ForceFlush(t.Context())
+}
+
+func resourceOf(t *testing.T, exporter *scriptedExporter) map[string]string {
+	t.Helper()
+	spans := exporter.exported()
+	if len(spans) == 0 {
+		t.Fatal("no span was exported")
+	}
+	got := map[string]string{}
+	for _, kv := range spans[0].Resource().Attributes() {
+		got[string(kv.Key)] = kv.Value.Emit()
+	}
+
+	return got
+}
+
+func TestAFailedExportIsLoggedOnceAndItsRecoveryOnce(t *testing.T) {
+	var out bytes.Buffer
+	exporter := &scriptedExporter{failures: 2}
+	p := tracing(t, exporter, slog.New(slog.NewTextHandler(&out, nil)), "caches")
+
+	for range 4 {
+		_ = emit(t, p, "reconcile Cache")
+	}
+
+	log := out.String()
+	if strings.Count(log, "cannot export traces") != 1 || strings.Count(log, "trace export recovered") != 1 {
+		t.Fatalf("log:\n%s", log)
+	}
+	if !strings.Contains(log, "level=WARN") || !strings.Contains(log, "endpoint=http://otel-collector:4317") || !strings.Contains(log, "OTEL_EXPORTER_OTLP_ENDPOINT") {
+		t.Fatalf("the warning misses the endpoint or the hint:\n%s", log)
+	}
+}
+
+func TestAnErrorTheExporterReportsToOpenTelemetryIsLoggedOnce(t *testing.T) {
+	var out bytes.Buffer
+	tracing(t, &scriptedExporter{}, slog.New(slog.NewTextHandler(&out, nil)), "caches")
+
+	otel.Handle(errors.New("first"))
+	otel.Handle(errors.New("second"))
+
+	if got := strings.Count(out.String(), "cannot export traces"); got != 1 {
+		t.Fatalf("%d warnings:\n%s", got, out.String())
+	}
+}
+
+func TestTheServiceNameIsTheOperatorNameAndThePodComesFromItsEnvironment(t *testing.T) {
+	t.Setenv("POD_NAME", "caches-7d9f")
+	t.Setenv("POD_NAMESPACE", "operators")
+	exporter := &scriptedExporter{}
+	p := tracing(t, exporter, nil, "caches")
+
+	if err := emit(t, p, "reconcile Cache"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resourceOf(t, exporter)
+	if got["service.name"] != "caches" || got["k8s.pod.name"] != "caches-7d9f" || got["k8s.namespace.name"] != "operators" {
+		t.Fatalf("resource = %v", got)
+	}
+}
+
+func TestOtelServiceNameAndResourceAttributesOverrideTheDefaults(t *testing.T) {
+	t.Setenv("OTEL_SERVICE_NAME", "billing-operator")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=staging")
+	exporter := &scriptedExporter{}
+	p := tracing(t, exporter, nil, "caches")
+
+	if err := emit(t, p, "reconcile Cache"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resourceOf(t, exporter)
+	if got["service.name"] != "billing-operator" || got["deployment.environment"] != "staging" {
+		t.Fatalf("resource = %v", got)
+	}
+}
+
+func TestWithoutTheEndpointNoTracerIsInstalled(t *testing.T) {
+	t.Setenv(EndpointEnv, "")
+
+	p, err := Install(t.Context(), Config{Name: "caches"})
+
+	if p != nil || err != nil || Tracer(t.Context()) != nil {
+		t.Fatalf("provider = %v, err = %v, tracer = %v", p, err, Tracer(t.Context()))
+	}
+}
+
+func TestOtelSdkDisabledKeepsTracingOffWhateverTheEndpoint(t *testing.T) {
+	t.Setenv(EndpointEnv, "http://localhost:4317")
+	t.Setenv("OTEL_SDK_DISABLED", "true")
+
+	p, err := Install(t.Context(), Config{Name: "caches"})
+
+	if p != nil || err != nil || Describe() != "off" {
+		t.Fatalf("provider = %v, err = %v, describe = %q", p, err, Describe())
+	}
+}
+
+func TestAnUnknownProtocolIsRefusedWithTheValuesItAccepts(t *testing.T) {
+	t.Setenv(EndpointEnv, "http://localhost:4317")
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")
+
+	_, err := Install(t.Context(), Config{Name: "caches"})
+
+	if err == nil || !strings.Contains(err.Error(), "grpc or http/protobuf") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDescribeNamesTheEndpointAndTheProtocolWithGrpcAsTheDefault(t *testing.T) {
+	t.Setenv(EndpointEnv, "http://otel-collector:4317")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
+
+	overGRPC := Describe()
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+	overHTTP := Describe()
+
+	if overGRPC != "on, http://otel-collector:4317 (grpc)" || overHTTP != "on, http://otel-collector:4317 (http/protobuf)" {
+		t.Fatalf("grpc = %q, http = %q", overGRPC, overHTTP)
+	}
+}
+
+func TestSpansReachACollectorOverHTTPProtobufWhenTheProtocolAsksForIt(t *testing.T) {
+	paths := make(chan string, 8)
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		paths <- r.URL.Path
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv(EndpointEnv, collector.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+	p, err := Install(t.Context(), Config{Name: "caches"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, span := Tracer(t.Context()).Start(t.Context(), "reconcile Cache")
+	span.End()
+	if err := p.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := <-paths; got != "/v1/traces" {
+		t.Fatalf("path = %q", got)
+	}
+	if Tracer(t.Context()) != nil {
+		t.Fatal("the tracer is still installed after Shutdown")
+	}
+}
+
+func TestAContextTracerWinsOverTheInstalledOne(t *testing.T) {
+	exporter := &scriptedExporter{}
+	p := tracing(t, exporter, nil, "caches")
+	other := sdktrace.NewTracerProvider().Tracer("other")
+
+	got := Tracer(WithTracer(t.Context(), other))
+
+	if got != other || Tracer(t.Context()) != p.tracer {
+		t.Fatal("the context tracer did not win, or the installed tracer is not the fallback")
+	}
+}

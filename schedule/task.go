@@ -7,6 +7,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 // TaskInfo identifies a registered scheduled task and its cron expression.
@@ -277,6 +281,8 @@ func (t *Task) run(ctx context.Context) (outcome taskOutcome) {
 			return taskOutcome{}
 		}
 	}
+	ctx, end := telemetry.Start(ctx, "schedule "+t.name, attribute.String("task", t.name))
+	defer func() { end(outcome.err) }()
 	for _, hook := range t.before {
 		if err := hook(ctx); err != nil {
 			return taskOutcome{err: fmt.Errorf("task %q before: %w", t.name, err)}

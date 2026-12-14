@@ -54,10 +54,15 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 		return 1
 	}
 
-	root := newRoot(ctx, opts, c, commandsOf(opts))
+	defer flushTracing(ctx)
+	commands := commandsOf(opts)
+	ctx, end := startCommandSpan(ctx, commands, args)
+	root := newRoot(ctx, opts, c, commands)
 	root.SetArgs(args)
+	err = root.ExecuteContext(ctx)
+	end(err)
 
-	return exitCode(stderr, root.ExecuteContext(ctx))
+	return exitCode(stderr, err)
 }
 
 func exitCode(stderr io.Writer, err error) int {

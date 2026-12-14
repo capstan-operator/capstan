@@ -131,7 +131,10 @@ func (r *reconciler) kindGetter(reads *readRun) getKindFunc {
 		}
 		obj := &unstructured.Unstructured{}
 		obj.SetGroupVersionKind(gvk)
-		if err := source.reader.Get(ctx, key, obj); err != nil {
+		ctx, end := startKindSpan(ctx, "get", gvk.Kind, key.Namespace, name)
+		err = source.reader.Get(ctx, key, obj)
+		end(client.IgnoreNotFound(err))
+		if err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil, nil
 			}
@@ -158,7 +161,10 @@ func (r *reconciler) kindLister(reads *readRun) listKindFunc {
 		}
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		if err := source.reader.List(ctx, list, opts...); err != nil {
+		ctx, end := startKindSpan(ctx, "list", gvk.Kind, namespace, "")
+		err = source.reader.List(ctx, list, opts...)
+		end(err)
+		if err != nil {
 			return nil, fmt.Errorf("list %s: %w", gvk, err)
 		}
 

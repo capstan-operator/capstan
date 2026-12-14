@@ -29,6 +29,7 @@
     - [Events](events.md)
     - [Helpers](helpers.md)
     - [Metrics](metrics.md)
+    - [OpenTelemetry](opentelemetry.md)
     - [Multiple Clusters](multicluster.md)
     - [Polling](polling.md)
     - [Running Commands in Pods](exec.md)

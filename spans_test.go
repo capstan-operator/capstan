@@ -1,0 +1,178 @@
+package operator
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/telemetry"
+	"github.com/capstan-operator/capstan/tracing"
+)
+
+func tracedContext(t *testing.T) (context.Context, *tracetest.InMemoryExporter) {
+	t.Helper()
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+
+	return telemetry.WithTracer(t.Context(), provider.Tracer("test")), exporter
+}
+
+func spanNamed(t *testing.T, exporter *tracetest.InMemoryExporter, name string) tracetest.SpanStub {
+	t.Helper()
+	for _, span := range exporter.GetSpans() {
+		if span.Name == name {
+			return span
+		}
+	}
+	t.Fatalf("no span named %q in %v", name, exporter.GetSpans().Snapshots())
+
+	return tracetest.SpanStub{}
+}
+
+type quota struct{}
+
+func (quota) Name() string        { return "quota" }
+func (quota) Description() string { return "Show the quota" }
+func (quota) Run(ctx context.Context, c *console.Console) error {
+	_, span := tracing.Start(ctx, "ResolveQuota")
+	span.End()
+	c.Line("10")
+
+	return nil
+}
+
+func TestAConsoleCommandIsOneSpanAndTheSpansOfItsOwnCodeNestUnderIt(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	var out, errs bytes.Buffer
+
+	code := Execute(ctx, Options{Name: "caches", Commands: []Command{quota{}}}, []string{"quota"}, strings.NewReader(""), &out, &errs)
+
+	command := spanNamed(t, exporter, "command quota")
+	inner := spanNamed(t, exporter, "ResolveQuota")
+	if code != 0 || inner.Parent.SpanID() != command.SpanContext.SpanID() || command.Parent.IsValid() {
+		t.Fatalf("code = %d, stderr = %q, command = %+v, inner = %+v", code, errs.String(), command, inner)
+	}
+}
+
+func TestABuiltInCommandIsTracedLikeAnyOther(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	code := Execute(ctx, Options{Name: "caches"}, []string{"about"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if span := spanNamed(t, exporter, "command about"); code != 0 || span.Status.Code == codes.Error {
+		t.Fatalf("code = %d, status = %v", code, span.Status)
+	}
+}
+
+func TestACommandThatFailsMarksItsSpanAsFailed(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	code := Execute(ctx, Options{Name: "caches"}, []string{"explain"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if span := spanNamed(t, exporter, "command explain"); code == 0 || span.Status.Code != codes.Error {
+		t.Fatalf("code = %d, status = %v", code, span.Status)
+	}
+}
+
+func TestAnUnknownCommandStartsNoSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	Execute(ctx, Options{Name: "caches"}, []string{"nope"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if spans := exporter.GetSpans(); len(spans) != 0 {
+		t.Fatalf("spans = %v", spans)
+	}
+}
+
+func TestAWebhookCallIsOneSpanThatContinuesTheTraceOfItsCaller(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	var inside oteltrace.SpanContext
+	handler := tracedWebhook("/validate-cache", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		inside = oteltrace.SpanContextFromContext(r.Context())
+	}))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/validate-cache", nil)
+	req.Header.Set("traceparent", "00-0102030405060708090a0b0c0d0e0f10-0102030405060708-01")
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	span := spanNamed(t, exporter, "webhook /validate-cache")
+	if span.SpanContext.TraceID().String() != "0102030405060708090a0b0c0d0e0f10" || span.Parent.SpanID().String() != "0102030405060708" || inside.SpanID() != span.SpanContext.SpanID() {
+		t.Fatalf("span = %+v, inside = %v", span, inside)
+	}
+}
+
+func TestAWebhookThatAnswersWithAServerErrorFailsItsSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	handler := tracedWebhook("/convert", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "broken", http.StatusInternalServerError)
+	}))
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodPost, "/convert", nil))
+
+	if span := spanNamed(t, exporter, "webhook /convert"); span.Status.Code != codes.Error {
+		t.Fatalf("status = %v", span.Status)
+	}
+}
+
+func aboutRow(t *testing.T, key string) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := (about{Options{Name: "caches"}}).execute(t.Context(), console.New(strings.NewReader(""), &out, &out)); err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(out.String(), "\n") {
+		cells := strings.FieldsFunc(line, func(r rune) bool { return r == '│' || r == '┆' })
+		if len(cells) == 2 && strings.TrimSpace(cells[0]) == key {
+			return strings.TrimSpace(cells[1])
+		}
+	}
+	t.Fatalf("no %q row in\n%s", key, out.String())
+
+	return ""
+}
+
+func TestAboutShowsTracingOffWhenNoEndpointIsSet(t *testing.T) {
+	t.Setenv(telemetry.EndpointEnv, "")
+
+	if got := aboutRow(t, "Tracing"); got != "off" {
+		t.Fatalf("Tracing = %q", got)
+	}
+}
+
+func TestAboutShowsTracingOnWithTheEndpointAndTheProtocol(t *testing.T) {
+	t.Setenv(telemetry.EndpointEnv, "http://otel-collector:4317")
+
+	if got := aboutRow(t, "Tracing"); got != "on, http://otel-collector:4317 (grpc)" {
+		t.Fatalf("Tracing = %q", got)
+	}
+}
+
+func TestSpansOfACommandAreFlushedToTheCollectorWhenTheCommandEnds(t *testing.T) {
+	paths := make(chan string, 8)
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		paths <- r.URL.Path
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv(telemetry.EndpointEnv, collector.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+
+	code := Execute(t.Context(), Options{Name: "caches"}, []string{"about"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if got := <-paths; code != 0 || got != "/v1/traces" {
+		t.Fatalf("code = %d, collector path = %q", code, got)
+	}
+	if telemetry.Tracer(t.Context()) != nil {
+		t.Fatal("the tracer is still installed after the command ended")
+	}
+}

@@ -1,0 +1,8 @@
+
+[TestAReconcileIsOneSpanWithTheApplyAndTheStatusWriteAsChildren - 1]
+reconcile Cache [generation=1 kind=Cache name=sessions namespace=<namespace> result=ok]
+  list StatefulSet [kind=StatefulSet namespace=<namespace>]
+  apply StatefulSet [kind=StatefulSet mode=apply name=sessions namespace=<namespace>]
+  status Cache [kind=Cache name=sessions namespace=<namespace>]
+
+---

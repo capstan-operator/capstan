@@ -71,6 +71,7 @@ A line written with the request carries these fields.
 | `namespace` | The namespace of the subject |
 | `name` | The name of the subject |
 | `trace_id` | The id of the trace, when the context has a span |
+| `span_id` | The id of the span, when the context has a span |
 
 The framework writes the lines as text on standard error. A line from your own code and a line from the framework look the same.
 
