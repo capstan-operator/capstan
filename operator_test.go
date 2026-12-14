@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -556,4 +557,27 @@ func TestHelpStaysAnExitOfZeroWithNoErrorLine(t *testing.T) {
 func matchSnapshot(t *testing.T, text string) {
 	t.Helper()
 	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, text)
+}
+
+func TestAboutRendersItsTablesWithoutEscapes(t *testing.T) {
+	_, stdout, _ := execute(t, operator.Options{Name: "sessions", Group: "cache.example.com"}, "about")
+
+	snaps.MatchSnapshot(t, withoutLine(stdout, runtime.Version()))
+}
+
+func withoutLine(text, containing string) string {
+	var kept []string
+	for line := range strings.Lines(text) {
+		if !strings.Contains(line, containing) {
+			kept = append(kept, line)
+		}
+	}
+
+	return strings.Join(kept, "")
+}
+
+func TestTheListCommandRendersItsTable(t *testing.T) {
+	_, stdout, _ := execute(t, operator.Options{Commands: []operator.Command{reading{}}}, "list")
+
+	snaps.MatchSnapshot(t, stdout)
 }

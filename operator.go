@@ -15,6 +15,7 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 	"github.com/capstan-operator/capstan/schedule"
 )
 
@@ -91,7 +92,7 @@ func listCommands(c *console.Console, commands []Command) {
 	for i, cmd := range commands {
 		rows[i] = []string{cmd.Name(), cmd.Description()}
 	}
-	c.Table([]string{"Command", "Description"}, rows)
+	ui.Table(c, []string{"Command", "Description"}, rows)
 }
 
 func find(commands []Command, name string) (Command, bool) {
