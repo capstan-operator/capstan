@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -50,6 +51,11 @@ func newProject(args []string) int {
 		fail(err)
 		return 1
 	}
+	named, err := nameOperator(name)
+	if err != nil {
+		fail(err)
+		return 1
+	}
 	steps := []struct {
 		label string
 		args  []string
@@ -63,8 +69,34 @@ func newProject(args []string) int {
 			return 1
 		}
 	}
-	stdio().Linef("\nCreated %s.\n\nNext steps:\n  cd %s\n  Set Name and Group in bootstrap/app.go\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev", name, name, filepath.Base(name))
+	todo := "Set Name and Group in bootstrap/app.go"
+	if named {
+		todo = "Set Group in bootstrap/app.go"
+	}
+	stdio().Linef("\nCreated %s.\n\nNext steps:\n  cd %s\n  %s\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev", name, name, todo, filepath.Base(name))
 	return 0
+}
+
+var (
+	starterName = regexp.MustCompile(`(?m)^(\s*Name:\s*)"app",`)
+	dnsLabel    = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+)
+
+func nameOperator(dir string) (bool, error) {
+	name := filepath.Base(dir)
+	if !dnsLabel.MatchString(name) {
+		return false, nil
+	}
+	path := filepath.Join(dir, "bootstrap", "app.go")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !starterName.Match(data)) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	return true, os.WriteFile(path, starterName.ReplaceAll(data, []byte(`${1}"`+name+`",`)), 0o644)
 }
 
 func fillProject(name, source string) error {

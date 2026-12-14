@@ -73,6 +73,8 @@ import (
 
 func Options() operator.Options {
 	return operator.Options{
+		Name:        "app",
+		Group:       "app.example.com",
 		Controllers: controllers.Controllers,
 	}
 }
@@ -181,6 +183,30 @@ func TestForwardingSkipsTheBuildWhenNothingChangedAndRebuildsAfterAnEdit(t *test
 	}
 }
 
+func TestNewNamesTheOperatorAfterTheProjectAndLeavesTheGroup(t *testing.T) {
+	project, _ := scaffold(t)
+
+	app, err := os.ReadFile(filepath.Join(project, "bootstrap", "app.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(app), `Name:        "demo",`) || !strings.Contains(string(app), `Group:       "app.example.com",`) {
+		t.Fatalf("bootstrap/app.go:\n%s", app)
+	}
+}
+
+func TestNewKeepsTheStarterNameWhenTheProjectNameIsNotAKubernetesName(t *testing.T) {
+	src := fakeSource(t)
+	dir := t.TempDir()
+
+	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "Demo_App")
+	app, _ := os.ReadFile(filepath.Join(dir, "Demo_App", "bootstrap", "app.go"))
+
+	if code != 0 || !strings.Contains(string(app), `Name:        "app",`) || !strings.Contains(out, "Set Name and Group") {
+		t.Fatalf("code=%d out=%s\nbootstrap/app.go:\n%s", code, out, app)
+	}
+}
+
 func TestDoubleDashIsStrippedBeforeForwarding(t *testing.T) {
 	project, _ := scaffold(t)
 
@@ -244,7 +270,7 @@ func TestNewPrintsOneLinePerStep(t *testing.T) {
 		t.Fatalf("new failed (%d): %s", code, out)
 	}
 	last := -1
-	for _, want := range []string{"Copying starter", "Resolving modules", "Building", "Set Name and Group in bootstrap/app.go", "make:resource", "kind create cluster --name demo", "capstan dev"} {
+	for _, want := range []string{"Copying starter", "Resolving modules", "Building", "Set Group in bootstrap/app.go", "make:resource", "kind create cluster --name demo", "capstan dev"} {
 		i := strings.Index(out, want)
 		if i < last {
 			t.Fatalf("%q is missing or out of order in:\n%s", want, out)

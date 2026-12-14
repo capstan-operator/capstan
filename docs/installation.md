@@ -103,7 +103,7 @@ cd hello-world
 
 The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
 
-The starter module is named `app`, so imports of your own packages start with `app/`. Set `Name` and `Group` in `bootstrap/app.go`. See [Configuration](configuration.md#describing-the-operator).
+The starter module is named `app`, so imports of your own packages start with `app/`. `capstan new` sets `Name` in `bootstrap/app.go` to the project name. Set `Group` to a domain you own. See [Configuration](configuration.md#describing-the-operator).
 
 ```go
 // bootstrap/app.go
