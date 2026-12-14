@@ -43,8 +43,8 @@ import (
 type Database struct {
 	operator.Resource
 
-	Spec   DatabaseSpec   `json:"spec"`
-	Status DatabaseStatus `json:"status"`
+	Spec   DatabaseSpec   `json:"spec,omitzero"`
+	Status DatabaseStatus `json:"status,omitzero"`
 }
 
 func (d *Database) DeepCopyObject() runtime.Object { return operator.Copy(d) }
