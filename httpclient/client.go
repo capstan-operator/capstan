@@ -90,7 +90,7 @@ type Client struct {
 }
 
 // Options configures a standalone [Client] created with [New], such as the
-// client created by laravel.New for an application.
+// client that operator.NewContext creates for an operator.
 type Options struct {
 	// BasePath is the directory against which relative file paths for
 	// [Client.BodyFile] and [AttachFile] are resolved. An empty value uses the
