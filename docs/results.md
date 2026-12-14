@@ -18,28 +18,29 @@
 <a name="introduction"></a>
 ## Introduction
 
-A user runs `kubectl get staticsite` and wants to know one thing: does the site work? Your operator knows. It must tell the user, and it must tell them why when the answer is no.
+A user runs `kubectl get team` and wants to know one thing: does the namespace of the team work? Your operator knows. It must tell the user, and it must tell them why when the answer is no.
 
 A reconcile never writes to the cluster. It returns an `operator.Result` that says what to do. The framework does it, and it writes the answer in the status of the object, as a condition named `Ready`.
 
 ```go
-// controllers/staticsite/reconcile.go
-func Reconcile(r *operator.Request, site *v1.StaticSite) *operator.Result {
-	if site.Spec.Host == "" {
-		return operator.NotReady("NoHost", "spec.host is empty")
+// controllers/team/reconcile.go
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	if ns := r.Owned[corev1.Namespace](); ns != nil && ns.Status.Phase == corev1.NamespaceTerminating {
+		return operator.NotReady("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
 	}
+	team.Status.Namespace = namespaceName(team.Name)
 
-	return operator.Apply(service(site), deployment(r, site))
+	return operator.Apply(namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team))
 }
 ```
 
 ```shell
-kubectl get staticsite docs
+kubectl get team alpha
 ```
 
 ```text
-NAME   READY   URL   AGE
-docs   False         4m
+NAME    READY   NAMESPACE    AGE
+alpha   False   team-alpha   4m
 ```
 
 The first return says the object is not ready and why. The second returns the objects, and the framework works out `Ready` from them.
@@ -50,8 +51,8 @@ The first return says the object is not ready and why. The second returns the ob
 Each helper in the `operator` package starts a result. You may chain more calls on the result that it returns.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(objects...).Patch(ingress).Event(operator.Normal, "Published", "site published at %s", site.Spec.Host)
+// controllers/team/reconcile.go
+return operator.Apply(objects...).Patch(directory).Event(operator.Normal, "Provisioned", "namespace %s is ready for %d members", team.Status.Namespace, len(team.Spec.Members))
 ```
 
 Only `operator.Apply` prunes. A result without `Apply` changes nothing but the status. [Available results](#available-results) lists every helper.
@@ -77,7 +78,7 @@ The framework also writes `ObservedGeneration`, and it sets the time of the last
 <a name="overriding-ready"></a>
 ## Overriding Ready
 
-The computed answer is not always the whole story. A Deployment may be rolled out while the site is still building. Override `Ready` when the applied objects do not tell it all.
+The computed answer is not always the whole story. All four objects may be current while the team is still missing from the company directory. Override `Ready` when the applied objects do not tell it all.
 
 <a name="saying-an-object-is-ready"></a>
 ### Saying an object is ready
@@ -85,8 +86,8 @@ The computed answer is not always the whole story. A Deployment may be rolled ou
 Call `Ready` on the result with a reason and a message.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(deploy).Ready("Published", "the site is published")
+// controllers/team/reconcile.go
+return operator.Apply(objects...).Ready("Listed", "the team is in the directory")
 ```
 
 The message takes a format and its arguments.
@@ -97,10 +98,9 @@ The message takes a format and its arguments.
 Call `operator.NotReady` on its own, or on a result that applies objects.
 
 ```go
-// controllers/staticsite/reconcile.go
-build, err := buildState(r, site)
-if err != nil {
-	return operator.NotReady("BuildUnreadable", err)
+// controllers/team/reconcile.go
+if _, err := services.From(r).Members(r, team.Name); err != nil {
+	return operator.NotReady("DirectoryUnreadable", err)
 }
 ```
 
@@ -114,8 +114,8 @@ With an error, the framework retries with backoff. With a format, it waits for a
 Use `operator.Unknown` when you cannot tell. The condition gets the status `Unknown`.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Unknown("Checking", "waiting for the build to start")
+// controllers/team/reconcile.go
+return operator.Unknown("Checking", "waiting for the directory to answer")
 ```
 
 `Unknown` does not retry by itself. Add `RequeueAfter` to look again.
@@ -126,8 +126,8 @@ return operator.Unknown("Checking", "waiting for the build to start")
 Most objects run again when something changes. Some need a timer, such as a check of an outside system. Call `RequeueAfter` on a result, or return `operator.RequeueAfter` alone.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(deployment(r, site)).RequeueAfter(site.Spec.Poll.Duration)
+// controllers/team/reconcile.go
+return operator.Apply(objects...).RequeueAfter(10 * time.Minute)
 ```
 
 A `RequeueAfter` wins over the retry of a `NotReady` error and over `Every` on the controller. A zero or a negative delay asks for none. To poll on a fixed schedule, read [Polling](polling.md).
@@ -135,23 +135,21 @@ A `RequeueAfter` wins over the retry of a `NotReady` error and over `Every` on t
 <a name="patching-objects-you-do-not-own"></a>
 ## Patching objects you do not own
 
-The cluster admin keeps one shared Ingress. You do not own it, but each site needs a host rule in it.
+The cluster admin keeps one shared ConfigMap that lists the members of every team. You do not own it, but each team needs a line in it.
 
 Call `Patch` with the objects. Declare the kind with `Patches` on the controller, as [Controllers](controllers.md#patching-objects-you-do-not-own) shows.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(objects...).Patch(ingress)
+// controllers/team/reconcile.go
+return operator.Apply(objects...).Patch(directory)
 ```
 
 ```go
-// controllers/staticsite/ingress.go
-ingress := &networkingv1.Ingress{
-	Name:      "shared",
-	Namespace: "edge",
-	Spec: networkingv1.IngressSpec{
-		Rules: []networkingv1.IngressRule{{Host: site.Spec.Host}},
-	},
+// controllers/team/directory.go
+directory := &corev1.ConfigMap{
+	Name:      "team-directory",
+	Namespace: "platform-system",
+	Data:      map[string]string{team.Name: strings.Join(team.Spec.Members, ",")},
 }
 ```
 
@@ -162,18 +160,18 @@ To patch without applying anything, return `operator.Patch(ingress)`.
 <a name="recording-events"></a>
 ## Recording events
 
-An event is a short line that `kubectl describe` shows on the subject. Use it for something that happened, such as a publish.
+An event is a short line that `kubectl describe` shows on the subject. Use it for something that happened, such as a new namespace.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.Apply(objects...).Event(operator.Normal, "Published", "site published at %s", site.Spec.Host)
+// controllers/team/reconcile.go
+return operator.Apply(objects...).Event(operator.Normal, "Provisioned", "namespace %s is ready for %d members", team.Status.Namespace, len(team.Spec.Members))
 ```
 
 Use `operator.Warning` for a problem. Call `Warn` on a result that is not ready to also record a warning with its reason and message.
 
 ```go
-// controllers/staticsite/reconcile.go
-return operator.NotReady("BuildUnreadable", err).Warn()
+// controllers/team/reconcile.go
+return operator.NotReady("DirectoryUnreadable", err).Warn()
 ```
 
 <a name="adding-a-condition"></a>
@@ -182,12 +180,12 @@ return operator.NotReady("BuildUnreadable", err).Warn()
 `Ready` is the only condition the framework writes. A rare second condition uses `meta.SetStatusCondition` on `Status.Conditions`.
 
 ```go
-// controllers/staticsite/reconcile.go
-meta.SetStatusCondition(&site.Status.Conditions, metav1.Condition{
-	Type:    "BuildReady",
+// controllers/team/reconcile.go
+meta.SetStatusCondition(&team.Status.Conditions, metav1.Condition{
+	Type:    "DirectoryListed",
 	Status:  metav1.ConditionFalse,
-	Reason:  "NoBuildYet",
-	Message: "no build has run",
+	Reason:  "NotListed",
+	Message: "the directory does not list this team",
 })
 ```
 
@@ -199,7 +197,7 @@ The framework writes the status when it changed. A reason is one word in camel c
 The request tells you what the last run wrote. Use it to decide what to do now.
 
 ```go
-// controllers/staticsite/reconcile.go
+// controllers/team/reconcile.go
 if r.IsReady() && !r.HasSpecChanged() {
 	return operator.RequeueAfter(time.Hour)
 }
@@ -231,15 +229,15 @@ Chain these calls on a result: `Ready`, `NotReady`, `Unknown`, `Warn`, `Event`, 
 A unit test shows what the function asks for. `operatortest.Reconcile` returns the result, so you read the override, the delay and the events from it.
 
 ```go
-// controllers/staticsite/reconcile_test.go
-func TestAStaticSiteWithoutAHostAppliesNothingAndIsNotReadyNoHost(t *testing.T) {
-	site := factory.StaticSite(func(s *v1.StaticSite) { s.Spec.Host = "" })
+// controllers/team/reconcile_test.go
+func TestATeamInATerminatingNamespaceAppliesNothingAndIsNotReadyNamespaceTerminating(t *testing.T) {
+	terminating := &corev1.Namespace{Name: "team-alpha", Status: corev1.NamespaceStatus{Phase: corev1.NamespaceTerminating}}
 
-	outcome := operatortest.Reconcile(t, staticsite.Reconcile, site, operatortest.WithServices(&services.Services{}))
+	outcome := operatortest.Reconcile(t, team.Reconcile, factory.Team(), operatortest.WithOwned(terminating))
 
 	ready := outcome.Result.Readiness()
-	if len(outcome.Result.Applied()) != 0 || ready == nil || ready.Ready || ready.Reason != "NoHost" {
-		t.Errorf("Applied() = %d objects, Readiness() = %+v, want none applied and reason NoHost", len(outcome.Result.Applied()), ready)
+	if len(outcome.Result.Applied()) != 0 || ready == nil || ready.Ready || ready.Reason != "NamespaceTerminating" {
+		t.Errorf("Applied() = %d objects, Readiness() = %+v, want none applied and reason NamespaceTerminating", len(outcome.Result.Applied()), ready)
 	}
 }
 ```
@@ -247,9 +245,11 @@ func TestAStaticSiteWithoutAHostAppliesNothingAndIsNotReadyNoHost(t *testing.T) 
 The computed `Ready` needs a real cluster, because kstatus reads the applied objects. Assert it in a feature test with `AssertCondition`, and assert events with `AssertEvent`.
 
 ```go
-// tests/feature/staticsite_test.go
-cluster.AssertCondition[v1.StaticSite]("docs", "Ready", metav1.ConditionFalse, "NoHost")
-cluster.AssertEvent("docs", operator.Normal, "Published")
+// tests/feature/team_test.go
+cluster.AssertCondition[v1alpha1.Team]("ready", "Ready", metav1.ConditionTrue)
+cluster.AssertEvent("ready", operator.Normal, "Provisioned")
 ```
+
+The first line is in [`tests/feature/team_test.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/tests/feature/team_test.go) of the example.
 
 To learn more, check out the guide's section on [Reconciling](reconciling.md#applying-objects).

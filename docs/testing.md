@@ -30,28 +30,28 @@ An operator acts on a cluster, so a test needs a cluster. A test that fakes the 
 `tests.New` boots your operator against that API server and returns a cluster handle. You create an object, and the operator reconciles it as it does in production. Then you assert what the cluster holds:
 
 ```go
-// tests/feature/staticsite_test.go
+// tests/feature/team_test.go
 package feature_test
 
 import (
 	"testing"
 
-	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 
-	"static-site-operator/tests"
-	"static-site-operator/tests/factory"
+	"team-operator/tests"
+	"team-operator/tests/factory"
 )
 
-func TestAStaticSiteCreatesItsDeployment(t *testing.T) {
+func TestATeamCreatesItsNamespace(t *testing.T) {
 	cluster := tests.New(t)
 
-	cluster.Create(factory.StaticSite())
+	cluster.Create(factory.Team())
 
-	cluster.AssertExists[appsv1.Deployment]("docs")
+	cluster.AssertExists[corev1.Namespace]("team-alpha")
 }
 ```
 
-`factory.StaticSite()` builds a valid StaticSite named `docs`. `cluster.Create` stores it, and `AssertExists` waits for the Deployment that the reconcile applies. Most of your tests look like this one, because a test that goes through the API server checks your rules, webhooks and controllers together.
+`factory.Team()` builds a valid Team named `alpha`. `cluster.Create` stores it, and `AssertExists` waits for the Namespace that the reconcile applies. Most of your tests look like this one, because a test that goes through the API server checks your rules, webhooks and controllers together. The tests on this page come from the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator), with a few extensions.
 
 <a name="writing-tests"></a>
 ## Writing tests
@@ -67,27 +67,17 @@ package tests
 import (
 	"testing"
 
-	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest"
 
-	"static-site-operator/bootstrap"
-	"static-site-operator/resolver"
-	"static-site-operator/services"
+	"team-operator/bootstrap"
 )
 
-const Commit = "0123456789abcdef0123456789abcdef01234567"
-
 func New(t testing.TB, with ...operatortest.Option) *operatortest.Cluster {
-	opts := bootstrap.Options()
-	opts.Services = operator.BuildServices(func(*operator.Env, *operator.App) services.Services {
-		return services.Services{Resolver: resolver.Fake{Commits: map[string]string{"main": Commit}}}
-	})
-
-	return operatortest.New(t, opts, with...)
+	return operatortest.New(t, bootstrap.Options(), with...)
 }
 ```
 
-`operatortest.New` builds the operator from [`bootstrap.Options`](structure.md#bootstrap-and-services), as `main.go` does. Here `tests.New` swaps the Git resolver for a fake, so no test reaches the network. The tests share one API server for the whole package, and each test gets a namespace of its own. Cluster-scoped objects that a test creates are deleted when the test ends. Tests may run in parallel with `t.Parallel()`.
+`operatortest.New` builds the operator from [`bootstrap.Options`](structure.md#bootstrap-and-services), as `main.go` does. Here `tests.New` adds nothing. An operator that calls an outside system swaps that client for a fake here, so no test reaches the network. The tests share one API server for the whole package, and each test gets a namespace of its own. Cluster-scoped objects that a test creates are deleted when the test ends. Tests may run in parallel with `t.Parallel()`.
 
 When an assertion fails, it reports the failure with what it saw last, and it stops the test.
 
@@ -99,7 +89,7 @@ Run your tests with Go's test runner:
 ```shell
 go test ./...
 
-go test ./tests/feature -run StaticSite
+go test ./tests/feature -run Team
 ```
 
 The API server and etcd come from the Kubernetes test binaries. Set `KUBEBUILDER_ASSETS` to a folder that holds them. When it is not set, the framework downloads the binaries that match your `k8s.io/api` version once, and keeps them for the next run. The first run needs network access.
@@ -110,7 +100,7 @@ The API server and etcd come from the Kubernetes test binaries. Set `KUBEBUILDER
 Options change the operator for one test. Pass them to `tests.New`:
 
 ```go
-// tests/feature/staticsite_test.go
+// tests/feature/team_test.go
 cluster := tests.New(t, operatortest.Timeout(30*time.Second))
 ```
 
@@ -122,32 +112,26 @@ cluster := tests.New(t, operatortest.Timeout(30*time.Second))
 A factory returns a valid object and takes functions that change it. `make:resource` writes one for each kind in `tests/factory`:
 
 ```go
-// tests/factory/staticsite.go
+// tests/factory/team.go
 package factory
 
-import "static-site-operator/api/v1"
+import "team-operator/api/v1alpha1"
 
-func StaticSite(modify ...func(*v1.StaticSite)) *v1.StaticSite {
-	site := &v1.StaticSite{
-		Name: "docs",
-		Spec: v1.StaticSiteSpec{
-			Repository: "https://example.com/acme/docs.git",
-			Ref:        "main",
-			Host:       "docs.example.com",
-			Replicas:   2,
-			Poll:       "2m",
-		},
+func Team(modify ...func(*v1alpha1.Team)) *v1alpha1.Team {
+	team := &v1alpha1.Team{
+		Name: "alpha",
+		Spec: v1alpha1.TeamSpec{Members: []string{"ada@acme.io"}},
 	}
 
 	for _, m := range modify {
-		m(site)
+		m(team)
 	}
 
-	return site
+	return team
 }
 ```
 
-A test changes only what it is about: `factory.StaticSite(func(s *v1.StaticSite) { s.Spec.Replicas = 3 })`. A test that cannot read its object at a glance has hidden its subject.
+A test changes only what it is about: `factory.Team(func(team *v1alpha1.Team) { team.Spec.AllowFrom = []string{"beta"} })`. A test that cannot read its object at a glance has hidden its subject.
 
 <a name="testing-a-reconcile-without-a-cluster"></a>
 ## Testing a reconcile without a cluster
@@ -155,44 +139,41 @@ A test changes only what it is about: `factory.StaticSite(func(s *v1.StaticSite)
 A reconcile is a function from a request and a subject to a result. `operatortest.Reconcile` runs it without a cluster, and it returns the outcome. It is fast, so use it for each branch of the reconcile:
 
 ```go
-// controllers/staticsite/reconcile_test.go
-package staticsite_test
+// controllers/team/reconcile_test.go
+package team_test
 
 import (
 	"testing"
 
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan/operatortest"
 
-	"static-site-operator/api/v1"
-	"static-site-operator/controllers/staticsite"
-	"static-site-operator/resolver"
-	"static-site-operator/services"
-	"static-site-operator/tests/factory"
+	"team-operator/api/v1alpha1"
+	"team-operator/controllers/team"
+	"team-operator/tests/factory"
 )
 
-const commit = "0123456789abcdef0123456789abcdef01234567"
-
-func reconcile(t *testing.T, site *v1.StaticSite, opts ...operatortest.Option) *operatortest.Outcome {
+func reconcile(t *testing.T, modify ...func(*v1alpha1.Team)) (*v1alpha1.Team, *operatortest.Outcome) {
 	t.Helper()
-	opts = append(opts, operatortest.WithServices(&services.Services{Resolver: resolver.Fake{Commits: map[string]string{"main": commit}}}))
+	subject := factory.Team(modify...)
 
-	return operatortest.Reconcile(t, staticsite.Reconcile, site, opts...)
+	return subject, operatortest.Reconcile(t, team.Reconcile, subject)
 }
 
-func TestItAppliesADeploymentAServiceAndAnIngressNamedAfterTheSite(t *testing.T) {
-	outcome := reconcile(t, factory.StaticSite())
+func TestItAppliesANamespaceARoleBindingAQuotaAndANetworkPolicyForTheTeam(t *testing.T) {
+	_, outcome := reconcile(t)
 
-	outcome.Applied[appsv1.Deployment]("docs")
-	outcome.Applied[corev1.Service]("docs")
-	outcome.Applied[networkingv1.Ingress]("docs")
+	outcome.Applied[corev1.Namespace]("team-alpha")
+	outcome.Applied[rbacv1.RoleBinding]("members")
+	outcome.Applied[corev1.ResourceQuota]("limits")
+	outcome.Applied[networkingv1.NetworkPolicy]("ingress")
 }
 ```
 
-The `reconcile` helper gives each test the same services, so a test names only what it changes. The framework completes the result as it does before it applies: names, namespaces and labels are filled. `Applied[T](name)` returns the object of that kind and name, and it fails the test when there is none. `Patched[T](name)` does the same for patched objects.
+The `reconcile` helper builds the team and runs the function, so a test names only what it changes. The framework completes the result as it does before it applies: names, namespaces and labels are filled. `Applied[T](name)` returns the object of that kind and name, and it fails the test when there is none. `Patched[T](name)` does the same for patched objects.
 
 The outcome answers the questions a result can ask:
 
@@ -219,10 +200,10 @@ To give the reconcile objects that exist, use `operatortest.WithOwned` for the o
 `cluster.Create` stores an object. An object with no namespace goes to the namespace of the test. `Update` reads an object, applies your change and writes it back, and it retries on a conflict. `UpdateStatus` does the same for the status. `Delete` removes an object:
 
 ```go
-// tests/feature/staticsite_test.go
-cluster.Create(factory.StaticSite())
-cluster.Update[v1.StaticSite]("docs", func(s *v1.StaticSite) { s.Spec.Replicas = 3 })
-cluster.Delete[v1.StaticSite]("docs")
+// tests/feature/team_test.go
+cluster.Create(factory.Team())
+cluster.Update[v1alpha1.Team]("alpha", func(team *v1alpha1.Team) { team.Spec.Quota.CPU = resource.MustParse("2") })
+cluster.Delete[v1alpha1.Team]("alpha")
 ```
 
 `cluster.Get[T](name)` returns the object once it exists. `cluster.GetIn[T](namespace, name)` does the same in another namespace.
@@ -235,11 +216,11 @@ The operator works while your test runs. An assertion that looks at the cluster 
 `AssertThat` waits until a function holds for the object. The second argument names what you wait for, and the failure message repeats it:
 
 ```go
-// tests/feature/staticsite_test.go
-cluster.AssertThat[appsv1.Deployment]("docs", "3 replicas", func(d *appsv1.Deployment) bool {
-	return *d.Spec.Replicas == 3
+// tests/feature/team_test.go
+cluster.AssertThat[v1alpha1.Team]("alpha", "its namespace in the status", func(team *v1alpha1.Team) bool {
+	return team.Status.Namespace == "team-alpha"
 })
-cluster.AssertCondition[v1.StaticSite]("docs", "Ready", metav1.ConditionFalse, "Progressing")
+cluster.AssertCondition[v1alpha1.Team]("alpha", "Ready", metav1.ConditionTrue)
 ```
 
 `AssertMissing` waits until an object is gone. The assertions never sleep for a fixed time, so a test does not slow down when the operator is fast.
@@ -251,11 +232,11 @@ The test API server runs your `Rules()`, your CEL rules and your webhooks. `Asse
 
 ```go
 // tests/feature/schema_test.go
-site := factory.StaticSite(func(s *v1.StaticSite) { s.Spec.Replicas = 11 })
-cluster.AssertCreateRejected(site, "should be less than or equal to 10")
+team := factory.Team(func(team *v1alpha1.Team) { team.Spec.Members = nil })
+cluster.AssertCreateRejected(team, "members")
 
-cluster.AssertUpdateRejected[v1.StaticSite]("docs", "poll must be at least 30s", func(s *v1.StaticSite) {
-	s.Spec.Poll = "10s"
+cluster.AssertUpdateRejected[v1alpha1.Team]("alpha", "cannot go down", func(team *v1alpha1.Team) {
+	team.Spec.Quota.CPU = resource.MustParse("1")
 })
 ```
 
@@ -270,7 +251,7 @@ The same two assertions work for a rule and for a webhook, because both run in t
 
 ```go
 // tests/feature/about_test.go
-tests.New(t).Operator().Command("about").AssertSuccess().AssertRow("Name", "static-site-operator")
+tests.New(t).Operator().Command("about").AssertSuccess().AssertRow("Name", "team-operator")
 ```
 
 See [testing commands](console.md#testing-commands).
@@ -286,17 +267,18 @@ See [testing commands](console.md#testing-commands).
 <a name="faking-http-calls"></a>
 ### Faking HTTP calls
 
-A reconcile that calls an outside system uses the HTTP client of the application. Take a StaticSite that purges its CDN after each new revision. `operatortest.HTTP` returns a client whose requests a fake answers, and the fake. Give the client to the cluster with `WithHTTP`:
+A reconcile that calls an outside system uses the HTTP client of the application. Take a Team that is removed from the company directory when it is deleted. `operatortest.HTTP` returns a client whose requests a fake answers, and the fake. Give the client to the cluster with `WithHTTP`:
 
 ```go
-// tests/feature/cdn_test.go
+// tests/feature/directory_test.go
 client, fake := operatortest.HTTP(t)
-fake.Respond("cdn.acme.io/v1/*", httpclienttest.Status(204))
-cluster := tests.New(t, operatortest.WithHTTP(client))
+fake.Respond("directory.acme.io/v1/*", httpclienttest.Status(204))
+cluster := tests.New(t, operatortest.Env(map[string]string{"DIRECTORY_URL": "https://directory.acme.io/v1"}), operatortest.WithHTTP(client))
 
-cluster.Create(factory.StaticSite())
+cluster.Create(factory.Team())
+cluster.Delete[v1alpha1.Team]("alpha")
 
-cluster.AssertExists[appsv1.Deployment]("docs")
+cluster.AssertMissing[v1alpha1.Team]("alpha")
 fake.AssertSentCount(1)
 ```
 
@@ -330,12 +312,12 @@ Snapshot assertions check rendered Kubernetes manifests and terminal output agai
 Use `operatortest.AssertYAML` to snapshot one or more Kubernetes objects from a reconcile test. It fills `apiVersion` and `kind` from the scheme and strips empty `creationTimestamp` and `status` fields:
 
 ```go
-// controllers/staticsite/reconcile_test.go
-func TestItRendersTheDeployment(t *testing.T) {
-	outcome := reconcile(t, factory.StaticSite())
+// controllers/team/reconcile_test.go
+func TestItRendersTheQuota(t *testing.T) {
+	_, outcome := reconcile(t)
 
-	deploy := outcome.Applied[appsv1.Deployment]("docs")
-	operatortest.AssertYAML(t, deploy)
+	quota := outcome.Applied[corev1.ResourceQuota]("limits")
+	operatortest.AssertYAML(t, quota)
 }
 ```
 
@@ -343,7 +325,7 @@ Use `outcome.AssertSnapshot()` to snapshot every object that `operator.Apply` pr
 
 ```go
 func TestItAppliesAllObjects(t *testing.T) {
-	outcome := reconcile(t, factory.StaticSite())
+	_, outcome := reconcile(t)
 
 	outcome.AssertSnapshot()
 }

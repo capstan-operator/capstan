@@ -14,7 +14,7 @@
 <a name="introduction"></a>
 ## Introduction
 
-Some jobs do not belong in a reconcile. You may want to back up a database on demand, check a connection before a deploy, or prune old backups every night. Console commands do these jobs from the binary of your operator, with the same [services](services.md) and settings as the controllers.
+Some jobs do not belong in a reconcile. You may want to list the members of a team, check a connection before a deploy, or report over-quota teams every week. Console commands do these jobs from the binary of your operator, with the same [services](services.md) and settings as the controllers.
 
 Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, or with `list`, it lists the commands of the CLI and every command of the project, including your own. Outside a project, it prints the help of the CLI and says that project commands appear inside a project:
 
@@ -32,10 +32,10 @@ Every command receives a context that carries your application. `services.From(c
 <a name="writing-commands"></a>
 ## Writing commands
 
-A command is a type with three methods. `Name` is what you type, `Description` is what the list shows, and `Run` does the work. This command backs up a database and prunes the old backups:
+A command is a type with three methods. `Name` is what you type, `Description` is what the list shows, and `Run` does the work. This command lists the members of a team in the company directory of the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator):
 
 ```go
-// commands/backup_run.go
+// commands/team_members.go
 package commands
 
 import (
@@ -44,33 +44,31 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 
-	"backup-operator/services"
+	"team-operator/services"
 )
 
-type BackupRun struct{}
+type TeamMembers struct{}
 
-func (BackupRun) Name() string        { return "backup:run" }
-func (BackupRun) Description() string { return "Back up a database now and prune the old backups" }
+func (TeamMembers) Name() string        { return "team:members" }
+func (TeamMembers) Description() string { return "List the members of a team in the directory" }
 
-func (BackupRun) Run(ctx context.Context, c *console.Console) error {
-	flags := flag.NewFlagSet("backup:run", flag.ContinueOnError)
-	database := flags.String("database", "", "Database to back up")
-	keep := flags.Int("keep", 7, "Backups to keep")
+func (TeamMembers) Run(ctx context.Context, c *console.Console) error {
+	flags := flag.NewFlagSet("team:members", flag.ContinueOnError)
+	team := flags.String("team", "", "Team to list")
+	limit := flags.Int("limit", 100, "Members to list")
 	if err := flags.Parse(c.Args); err != nil {
 		return err
 	}
 
-	backups := services.From(ctx).Backups
-	backup, err := backups.Run(ctx, *database)
+	members, err := services.From(ctx).Members(ctx, *team)
 	if err != nil {
 		return err
 	}
-	removed, err := backups.Prune(ctx, *database, *keep)
-	if err != nil {
-		return err
+	if len(members) > *limit {
+		members = members[:*limit]
 	}
 
-	c.Linef("%s, pruned %d", backup.Name, removed)
+	c.Linef("%s: %d members", *team, len(members))
 
 	return nil
 }
@@ -79,11 +77,11 @@ func (BackupRun) Run(ctx context.Context, c *console.Console) error {
 Then run it:
 
 ```shell
-capstan backup:run --database=accounts --keep=3
+capstan team:members --team=alpha
 ```
 
 ```text
-accounts-20261211-4, pruned 1
+alpha: 2 members
 ```
 
 `make:command` does not exist yet, so you write the file by hand. Keep one command in each file of the `commands` package.
@@ -103,9 +101,9 @@ A command that returns `nil` exits with status 0. A command that returns an erro
 To choose the status, return `console.Exit`. It prints nothing, so write your message first:
 
 ```go
-// commands/backup_run.go
-if *database == "" {
-	c.Error("--database is required")
+// commands/team_members.go
+if *team == "" {
+	c.Error("--team is required")
 
 	return console.Exit(2)
 }
@@ -123,7 +121,7 @@ package commands
 import "github.com/capstan-operator/capstan"
 
 var All = []operator.Command{
-	BackupRun{},
+	TeamMembers{},
 }
 ```
 
@@ -135,10 +133,10 @@ The built-in commands need no entry. Three commands belong to the `capstan` CLI 
 `c.Line` and `c.Linef` write a result to standard output. `c.Table` writes rows under headers. Use these for what a script may read:
 
 ```go
-// commands/backup_run.go
-c.Table([]string{"Name", "Size", "Taken"}, [][]string{
-	{"accounts-20261210-3", "212 MiB", "2026-12-10 03:00:04"},
-	{"accounts-20261211-4", "214 MiB", "2026-12-11 03:00:02"},
+// commands/team_members.go
+c.Table([]string{"Member", "Joined"}, [][]string{
+	{"ada@acme.io", "2026-09-01"},
+	{"grace@acme.io", "2026-10-12"},
 })
 ```
 
@@ -159,8 +157,8 @@ The status helpers write to standard error, so a script that pipes standard outp
 `c.Confirm` asks a yes or no question. `c.Ask` and `c.Secret` read a line, and `c.Choice` picks one value from a list:
 
 ```go
-// commands/backup_run.go
-proceed, err := c.Confirm(ctx, "Prune the old backups of "+*database+"?", false)
+// commands/team_members.go
+proceed, err := c.Confirm(ctx, "Read the members of "+*team+" from the directory?", false)
 if err != nil {
 	return err
 }
@@ -182,17 +180,15 @@ import (
 
 	"github.com/capstan-operator/capstan/schedule"
 
-	"backup-operator/services"
+	"team-operator/services"
 )
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
-	s.Call("prune-backups", pruneBackups).Cron("0 3 * * *").WithoutOverlapping()
+	s.Call("report-over-quota", reportOverQuota).Cron("0 7 * * 1").WithoutOverlapping()
 }
 
-func pruneBackups(ctx context.Context) error {
-	_, err := services.From(ctx).Backups.Prune(ctx, "accounts", 7)
-
-	return err
+func reportOverQuota(ctx context.Context) error {
+	return services.From(ctx).ReportOverQuota(ctx)
 }
 ```
 
@@ -225,31 +221,36 @@ capstan schedule:list
 `cluster.Operator().Command` runs a command in the test application and captures its output and status:
 
 ```go
-// tests/feature/backup_run_test.go
+// tests/feature/team_members_test.go
 package feature_test
 
 import (
 	"strings"
 	"testing"
 
-	"backup-operator/tests"
+	"github.com/capstan-operator/capstan/httpclienttest"
+	"github.com/capstan-operator/capstan/operatortest"
+
+	"team-operator/tests"
 )
 
-func TestTheBackupRunCommandNamesTheBackupItWrote(t *testing.T) {
-	cluster := tests.New(t)
+func TestTheTeamMembersCommandCountsTheMembersOfTheTeam(t *testing.T) {
+	client, fake := operatortest.HTTP(t)
+	fake.Respond("directory.acme.io/*", httpclienttest.JSON([]string{"ada@acme.io", "grace@acme.io"}))
+	cluster := tests.New(t, operatortest.Env(map[string]string{"DIRECTORY_URL": "https://directory.acme.io"}), operatortest.WithHTTP(client))
 
-	out := cluster.Operator().Command("backup:run", "--database=accounts").AssertSuccess()
+	out := cluster.Operator().Command("team:members", "--team=alpha").AssertSuccess()
 
-	if !strings.Contains(out.Stdout, "accounts-") {
-		t.Errorf("out.Stdout = %q, want it to contain %q", out.Stdout, "accounts-")
+	if !strings.Contains(out.Stdout, "alpha: 2 members") {
+		t.Errorf("out.Stdout = %q, want it to contain %q", out.Stdout, "alpha: 2 members")
 	}
 }
 
-func TestTheBackupRunCommandExitsWithStatus2WithoutADatabase(t *testing.T) {
+func TestTheTeamMembersCommandExitsWithStatus2WithoutATeam(t *testing.T) {
 	cluster := tests.New(t)
 
-	if got := cluster.Operator().Command("backup:run").Code; got != 2 {
-		t.Errorf("Command(%q).Code = %d, want 2", "backup:run", got)
+	if got := cluster.Operator().Command("team:members").Code; got != 2 {
+		t.Errorf("Command(%q).Code = %d, want 2", "team:members", got)
 	}
 }
 ```
@@ -258,7 +259,7 @@ The result has `Code`, `Stdout` and `Stderr`. `AssertSuccess` fails the test unl
 
 ```go
 // tests/feature/about_test.go
-cluster.Operator().Command("about").AssertSuccess().AssertRow("Name", "backup-operator")
+cluster.Operator().Command("about").AssertSuccess().AssertRow("Name", "team-operator")
 ```
 
 To learn more, check out the testing guide's section on [testing the whole operator](testing.md#testing-the-whole-operator).

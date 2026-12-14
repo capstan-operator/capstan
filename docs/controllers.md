@@ -24,21 +24,28 @@ An operator watches objects and makes the cluster match what they say. The code 
 The function takes the [request](request.md) and the object, and it returns a result. The framework calls it each time the object, or something it uses, changes.
 
 ```go
-// controllers/staticsite/reconcile.go
-package staticsite
+// controllers/team/reconcile.go
+package team
 
 import (
 	"github.com/capstan-operator/capstan"
 
-	"staticsite-operator/api/v1"
+	"team-operator/api/v1alpha1"
 )
 
-func Reconcile(r *operator.Request, site *v1.StaticSite) *operator.Result {
-	return operator.Apply(service(site), deployment(r, site))
+func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	team.Status.Namespace = namespaceName(team.Name)
+
+	return operator.Apply(
+		namespace(team),
+		roleBinding(team),
+		resourceQuota(team),
+		networkPolicy(team),
+	)
 }
 ```
 
-The kind comes from the second argument, so you never name it twice. To learn what the function does, read [Reconciling](reconciling.md).
+The kind comes from the second argument, so you never name it twice. The `Team` controller above is the one of the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator). To learn what the function does, read [Reconciling](reconciling.md).
 
 <a name="registering-a-controller"></a>
 ## Registering a controller
@@ -50,22 +57,25 @@ Every controller is listed in one file, `controllers/controllers.go`. You see al
 package controllers
 
 import (
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan"
 
-	"staticsite-operator/controllers/staticsite"
+	"team-operator/controllers/team"
 )
 
 func Controllers(c *operator.Router, cfg *operator.Config) {
-	c.Reconcile(staticsite.Reconcile).
-		Owns[appsv1.Deployment]().
-		Owns[corev1.Service]()
+	c.Reconcile(team.Reconcile).
+		Owns[corev1.Namespace]().
+		Owns[rbacv1.RoleBinding]().
+		Owns[corev1.ResourceQuota]().
+		Owns[networkingv1.NetworkPolicy]()
 }
 ```
 
-`bootstrap/app.go` passes this function in `operator.Options`. The `make:resource` command adds the `c.Reconcile` line for you.
+This is [`controllers/controllers.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/controllers/controllers.go) of the example. `bootstrap/app.go` passes this function in `operator.Options`. The `make:resource` command adds the `c.Reconcile` line for you.
 
 `c.Reconcile` returns the controller, so you chain the declarations of the next section on it. The router also takes webhooks in the same file. To learn how, read [Webhooks](webhooks.md).
 
@@ -81,13 +91,14 @@ Use `Owns` for each kind that the reconcile applies. The framework sets the subj
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).
-	Owns[appsv1.Deployment]().
-	Owns[corev1.Service]().
-	Owns[corev1.ConfigMap]()
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
+	Owns[rbacv1.RoleBinding]().
+	Owns[corev1.ResourceQuota]().
+	Owns[networkingv1.NetworkPolicy]()
 ```
 
-Owned objects are also what `r.Owned[appsv1.Deployment]()` returns, and what the framework deletes when you stop applying them. Declare every kind that you pass to `operator.Apply`.
+Owned objects are also what `r.Owned[corev1.Namespace]()` returns, and what the framework deletes when you stop applying them. Declare every kind that you pass to `operator.Apply`.
 
 <a name="reading-other-kinds"></a>
 ### Reading other kinds
@@ -96,60 +107,64 @@ Use `Reads` for a kind that the reconcile reads but does not own. The read comes
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).
-	Owns[appsv1.Deployment]().
-	Reads[corev1.ConfigMap]()
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
+	Reads[rbacv1.ClusterRole]()
 ```
+
+Here the reconcile checks with `r.Exists[rbacv1.ClusterRole]("edit")` that the role of the members exists. The cluster admin owns that role.
 
 A read of a kind you did not declare returns an error that tells you to add `Reads` or `Watches`. To learn how to read, check out [Reading Objects](reading.md).
 
 <a name="watching-what-you-read"></a>
 ### Watching what you read
 
-Use `Watches` when a change to the object must run the reconcile again. The user may point a `StaticSite` at a Secret with a Git token, and a new token must reach the build.
+Use `Watches` when a change to the object must run the reconcile again. The user may point a `Team` at a Secret with a registry pull secret, and a new secret must reach the namespace of the team.
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).
-	Owns[appsv1.Deployment]().
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
 	Watches[corev1.Secret]()
 ```
 
 The framework records what each run reads with `r.Get`, `r.Require`, `r.Exists` and `r.List`. A change runs again only the objects that read it last time. A missing object that you asked for counts too, so creating it runs the reconcile again.
 
-A kind that you read with `r.List` runs the objects that listed it on any change of that kind in the namespace they listed.
+A kind that you read with `r.List` runs the objects that listed it on any change of that kind in the namespace they listed. A cluster-scoped subject such as a `Team` lists all namespaces.
 
 <a name="patching-objects-you-do-not-own"></a>
 ### Patching objects you do not own
 
-Use `Patches` for a kind that you change but do not own. The StaticSite example adds a host rule to a shared Ingress. The cluster admin owns the Ingress, not the operator.
+Use `Patches` for a kind that you change but do not own. The Team example adds a line for each team to a shared ConfigMap that lists all teams. The cluster admin owns the ConfigMap, not the operator.
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).
-	Owns[appsv1.Deployment]().
-	Patches[networkingv1.Ingress]().
-	Watches[networkingv1.Ingress]()
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
+	Patches[corev1.ConfigMap]().
+	Watches[corev1.ConfigMap]()
 ```
 
-`Patches` includes `Reads`. You add `Watches` when a change to the Ingress must run the reconcile again. To learn how to return the patch, read [Results and Status](results.md#patching-objects-you-do-not-own).
+`Patches` includes `Reads`. You add `Watches` when a change to the ConfigMap must run the reconcile again. To learn how to return the patch, read [Results and Status](results.md#patching-objects-you-do-not-own).
 
 <a name="cleaning-up-on-delete"></a>
 ## Cleaning up on delete
 
-Objects you own go away with the subject. A thing outside the cluster does not. Use `Finalize` to run a function while the subject is being deleted.
+Objects you own go away with the subject. A thing outside the cluster does not. The `team-operator` example needs no finalizer, because deleting a `Team` deletes its namespace through the owner reference. Say the company also keeps a directory that lists each team. Use `Finalize` to remove the team from it, and its [audit record](reconciling.md#applying-objects-that-outlive-the-subject), while the subject is being deleted.
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).Finalize(staticsite.Finalize)
+c.Reconcile(team.Reconcile).Finalize(team.Finalize)
 ```
 
 ```go
-// controllers/staticsite/finalize.go
-func Finalize(r *operator.Request, site *v1.StaticSite) *operator.Result {
-	purgeCDN(r, site)
+// controllers/team/finalize.go
+func Finalize(r *operator.Request, team *v1alpha1.Team) *operator.Result {
+	if err := services.From(r).Forget(r, team.Name); err != nil {
+		return operator.Fail(err)
+	}
 
-	return operator.Release()
+	return operator.Delete(auditRecord(r, team)).Release()
 }
 ```
 
@@ -164,7 +179,7 @@ A controller reconciles one object at a time. Set a higher number for a controll
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).Concurrency(5)
+c.Reconcile(team.Reconcile).Concurrency(5)
 ```
 
 Several objects of one kind then run together. The framework never runs the same object twice at once.
@@ -186,19 +201,19 @@ Configure: func(cfg *operator.Config) {
 ```go
 // controllers/controllers.go
 c.Concurrency(4).Group(func(c *operator.Router) {
-	c.Reconcile(staticsite.Reconcile)
-	c.Reconcile(redirect.Reconcile)
+	c.Reconcile(team.Reconcile)
+	c.Reconcile(pullsecret.Reconcile)
 })
 ```
 
 <a name="polling-an-outside-system"></a>
 ## Polling an outside system
 
-The truth of some kinds lives outside the cluster, such as a Git branch. No event tells you when it changes. Use `Every` to run the reconcile again after each run.
+The truth of some kinds lives outside the cluster, such as the list of people in a company directory. No event tells you when it changes. Use `Every` to run the reconcile again after each run.
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).Every(10 * time.Minute)
+c.Reconcile(team.Reconcile).Every(10 * time.Minute)
 ```
 
 A `RequeueAfter` on a result wins for its object. A `NotReady` result that carries an error retries with backoff instead. To learn more, read [Polling](polling.md).
@@ -210,14 +225,14 @@ A controller reconciles every object of its kind by default. Use `Matching` to r
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).Matching("env=prod,tier!=db")
+c.Reconcile(team.Reconcile).Matching("env=prod,tier!=sandbox")
 ```
 
 Use `MatchingAnnotations` for annotations. Every key must be present with that value. An empty value means any value.
 
 ```go
 // controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).MatchingAnnotations(map[string]string{"team": "core", "managed": ""})
+c.Reconcile(team.Reconcile).MatchingAnnotations(map[string]string{"owner": "platform", "managed": ""})
 ```
 
 You can use both. An object must match all of them. A selector that does not parse stops the operator at startup, with the selector in the message.
@@ -231,16 +246,9 @@ An object that carries the finalizer of the controller is still finalized when i
 <a name="running-commands-in-pods"></a>
 ## Running commands in pods
 
-A reconcile may run a command in a pod with `r.Exec`. Declare it with `Execs`, so `capstan build` adds the `pods/exec` permission.
+A reconcile may run a command in a pod with `r.Exec`. Declare it with `Execs()` on the controller, so `capstan build` adds the `pods/exec` permission.
 
-```go
-// controllers/controllers.go
-c.Reconcile(staticsite.Reconcile).
-	Owns[appsv1.Deployment]().
-	Execs()
-```
-
-Without `Execs`, `r.Exec` returns an error. To learn how to run a command, read [Running Commands in Pods](exec.md).
+`r.Exec` runs in the namespace of the subject. A cluster-scoped `Team` has none, so its controller cannot use it. Without `Execs()`, `r.Exec` returns an error. To learn how to run a command, read [Running Commands in Pods](exec.md).
 
 <a name="available-declarations"></a>
 ## Available declarations
@@ -275,38 +283,46 @@ For reading objects and pod logs in member clusters (`ReadsInMembers`, `WatchesI
 Test the wiring against a real API server. `tests.New` boots the same `Options` as the binary, so a missing declaration fails the test.
 
 ```go
-// tests/feature/staticsite_test.go
+// tests/feature/team_test.go
 package feature_test
 
 import (
 	"testing"
 
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"staticsite-operator/api/v1"
-	"staticsite-operator/tests"
-	"staticsite-operator/tests/factory"
+	"team-operator/api/v1alpha1"
+	"team-operator/tests"
+	"team-operator/tests/factory"
 )
 
-func TestAStaticSiteCreatesItsServiceAndDeploymentOwnedByIt(t *testing.T) {
+func named(name string) func(*v1alpha1.Team) {
+	return func(team *v1alpha1.Team) { team.Name = name }
+}
+
+func TestATeamCreatesItsFourObjectsOwnedByIt(t *testing.T) {
 	cluster := tests.New(t)
 
-	cluster.Create(factory.StaticSite())
+	cluster.Create(factory.Team(named("owner")))
 
-	site := cluster.Get[v1.StaticSite]("docs")
-	for name, owned := range map[string]metav1.Object{
-		"Service":    cluster.Get[corev1.Service]("docs"),
-		"Deployment": cluster.Get[appsv1.Deployment]("docs"),
-	} {
-		if !metav1.IsControlledBy(owned, site) {
-			t.Errorf("metav1.IsControlledBy(%s, site) = false, want true", name)
+	team := cluster.Get[v1alpha1.Team]("owner")
+	owned := map[string]metav1.Object{
+		"Namespace":     cluster.Get[corev1.Namespace]("team-owner"),
+		"RoleBinding":   cluster.GetIn[rbacv1.RoleBinding]("team-owner", "members"),
+		"ResourceQuota": cluster.GetIn[corev1.ResourceQuota]("team-owner", "limits"),
+		"NetworkPolicy": cluster.GetIn[networkingv1.NetworkPolicy]("team-owner", "ingress"),
+	}
+	for kind, obj := range owned {
+		if !metav1.IsControlledBy(obj, team) {
+			t.Errorf("%s is not controlled by the Team, owners = %v", kind, obj.GetOwnerReferences())
 		}
 	}
 }
 ```
 
-`cluster.Get` waits until the object exists. To test the function alone, without a cluster, use `operatortest.Reconcile`, as [Testing](testing.md) shows.
+`cluster.Get` waits until the object exists. To test the function alone, without a cluster, use `operatortest.Reconcile`, as [Testing](testing.md) shows. The example keeps this test, and others, in [`tests/feature/team_test.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/tests/feature/team_test.go).
 
 To learn more, check out the guide's section on [Reconciling](reconciling.md).

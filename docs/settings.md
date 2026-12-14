@@ -15,7 +15,7 @@
 <a name="introduction"></a>
 ## Introduction
 
-An operator needs values that change from one install to the next. The address of a backup repository is one. The retention that a new backup gets is another. Some change with a deploy, and some an admin must change while the operator runs.
+An operator needs values that change from one install to the next. The address of the company directory is one. The most CPU that a new team may ask for is another. Some change with a deploy, and some an admin must change while the operator runs.
 
 The framework gives each kind its own place. Environment variables hold endpoints and credentials, and the operator reads them once, at start. A settings kind holds values that an admin changes live, with `kubectl edit`.
 
@@ -30,11 +30,11 @@ import (
 )
 
 type Services struct {
-	Repository string
+	DirectoryURL string
 }
 
 func New(env *operator.Env, app *operator.App) Services {
-	return Services{Repository: env.String("BACKUP_REPOSITORY", "")}
+	return Services{DirectoryURL: env.String("DIRECTORY_URL", "")}
 }
 
 func From(ctx context.Context) *Services {
@@ -42,7 +42,7 @@ func From(ctx context.Context) *Services {
 }
 ```
 
-This file is the Backup example. `New` reads the environment, and `From` gives the result to the reconcile. [Services](services.md) explains how it works.
+This file extends the [`services/services.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/services/services.go) of the team-operator example, which has an empty `Services`. `New` reads the environment, and `From` gives the result to the reconcile. [Services](services.md) explains how it works.
 
 <a name="reading-the-environment"></a>
 ## Reading the environment
@@ -53,10 +53,10 @@ This file is the Backup example. `New` reads the environment, and `From` gives t
 // services/services.go
 func New(env *operator.Env, app *operator.App) Services {
 	return Services{
-		Repository: env.String("BACKUP_REPOSITORY", ""),
-		Timeout:    env.Duration("BACKUP_TIMEOUT", 10*time.Second),
-		Retries:    env.Int("BACKUP_RETRIES", 3),
-		Insecure:   env.Bool("BACKUP_INSECURE", false),
+		DirectoryURL: env.String("DIRECTORY_URL", ""),
+		Timeout:      env.Duration("DIRECTORY_TIMEOUT", 10*time.Second),
+		Retries:      env.Int("DIRECTORY_RETRIES", 3),
+		Insecure:     env.Bool("DIRECTORY_INSECURE", false),
 	}
 }
 ```
@@ -70,7 +70,7 @@ A token often comes from a file that Kubernetes mounts from a Secret. The variab
 
 ```go
 // services/services.go
-token := env.File("BACKUP_TOKEN_FILE")
+token := env.File("DIRECTORY_TOKEN_FILE")
 ```
 
 An unset variable, a missing file and an empty file are all mistakes. Use `env.Lookup` first when the file is optional.
@@ -78,10 +78,10 @@ An unset variable, a missing file and an empty file are all mistakes. Use `env.L
 <a name="bad-values"></a>
 ### Bad values
 
-A value that does not parse, such as `BACKUP_RETRIES=many`, gives the fallback. The framework also records it. When the operator starts, it stops with every mistake it found, not only the first.
+A value that does not parse, such as `DIRECTORY_RETRIES=many`, gives the fallback. The framework also records it. When the operator starts, it stops with every mistake it found, not only the first.
 
 ```text
-cannot start: bad environment: BACKUP_RETRIES is "many", want an integer
+cannot start: bad environment: DIRECTORY_RETRIES is "many", want an integer
 ```
 
 You never check a value for a parse error yourself. Check only the rules of your own, such as a range, in the reconcile.
@@ -103,8 +103,8 @@ Change a setting in code only when a variable is not enough. `Options.Configure`
 // bootstrap/app.go
 func Options() operator.Options {
 	return operator.Options{
-		Name:  "backup-operator",
-		Group: "backup.acme.io",
+		Name:  "team-operator",
+		Group: "platform.acme.io",
 
 		Services: operator.BuildServices(services.New),
 		Configure: func(cfg *operator.Config) {
@@ -124,11 +124,11 @@ The `Config` that the controllers receive in `Controllers(c, cfg)` is the same v
 Add a field to `Services` for each setting that your reconcile needs. Read the variable in `New`, and read the field in the reconcile.
 
 ```go
-// controllers/backup/repository.go
-func repositoryURL(r *operator.Request, b *v1.Backup) string {
-	repository := strings.TrimRight(services.From(r).Repository, "/")
+// controllers/team/directory.go
+func directoryURL(r *operator.Request, team *v1alpha1.Team) string {
+	directory := strings.TrimRight(services.From(r).DirectoryURL, "/")
 
-	return fmt.Sprintf("%s/%s", repository, b.Name)
+	return fmt.Sprintf("%s/teams/%s", directory, team.Name)
 }
 ```
 
@@ -137,7 +137,7 @@ func repositoryURL(r *operator.Request, b *v1.Backup) string {
 <a name="settings-you-change-live"></a>
 ## Settings you change live
 
-A redeploy is slow for some values. An admin wants to change the retention of new backups while the operator runs. For these, use a settings kind: a resource with one object that holds the values.
+A redeploy is slow for some values. An admin wants to change the most CPU that a team may ask for while the operator runs. For these, use a settings kind: a resource with one object that holds the values.
 
 <a name="creating-a-settings-kind"></a>
 ### Creating a settings kind
@@ -145,25 +145,25 @@ A redeploy is slow for some values. An admin wants to change the retention of ne
 Run `make:settings`. The name of the kind must end in `Settings`.
 
 ```shell
-capstan make:settings BackupSettings
+capstan make:settings TeamSettings
 ```
 
-The command writes `api/<version>/backupsettings.go`, in the only API version of the project, or `api/v1` when there is none. With several versions, pass `--version=v1`. The kind is cluster-scoped and allows one object only, named `cluster`. Add your fields to its spec, with rules as for any other resource.
+The command writes `api/<version>/teamsettings.go`, in the only API version of the project, or `api/v1` when there is none. With several versions, pass `--version=v1alpha1`. The kind is cluster-scoped and allows one object only, named `cluster`. Add your fields to its spec, with rules as for any other resource.
 
 ```go
-// api/v1/backupsettings.go
-// BackupSettingsSpec is the desired state of a BackupSettings.
-type BackupSettingsSpec struct {
-	// RetentionDays is how long a new Backup keeps its archives when it names no retention.
-	RetentionDays int32 `json:"retentionDays,omitempty"`
+// api/v1alpha1/teamsettings.go
+// TeamSettingsSpec is the desired state of a TeamSettings.
+type TeamSettingsSpec struct {
+	// MaxCPU is the most CPU that a Team may ask for in its quota.
+	MaxCPU resource.Quantity `json:"maxCPU,omitzero"`
 }
 
-func (s *BackupSettingsSpec) Rules() schema.Rules {
-	return schema.For(s, schema.Field(&s.RetentionDays, schema.Min(1), schema.Default(30)))
+func (s *TeamSettingsSpec) Rules() schema.Rules {
+	return schema.For(s, schema.Field(&s.MaxCPU, schema.Default("16")))
 }
 ```
 
-`capstan build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields. An admin then runs `kubectl edit backupsettings cluster`. The rules check the edit.
+`capstan build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields. An admin then runs `kubectl edit teamsettings cluster`. The rules check the edit.
 
 <a name="reading-a-settings-kind"></a>
 ### Reading a settings kind
@@ -171,21 +171,24 @@ func (s *BackupSettingsSpec) Rules() schema.Rules {
 Read the object with `r.Require`, as for any object. Declare the kind with `Watches`, so a change runs again every object that read it.
 
 ```go
-// controllers/backup/reconcile.go
-settings, err := r.Require[v1.BackupSettings]("cluster")
+// controllers/team/reconcile.go
+settings, err := r.Require[v1alpha1.TeamSettings]("cluster")
 if err != nil {
 	return operator.Fail(err)
+}
+if team.Spec.Quota.CPU.Cmp(settings.Spec.MaxCPU) > 0 {
+	return operator.NotReady("QuotaTooLarge", "quota.cpu %s is above the limit of %s", team.Spec.Quota.CPU.String(), settings.Spec.MaxCPU.String())
 }
 ```
 
 ```go
 // controllers/controllers.go
-c.Reconcile(backup.Reconcile).
-	Owns[batchv1.CronJob]().
-	Watches[v1.BackupSettings]()
+c.Reconcile(team.Reconcile).
+	Owns[corev1.Namespace]().
+	Watches[v1alpha1.TeamSettings]()
 ```
 
-[Reading Objects](reading.md#requiring-an-object) explains `r.Require`. Your reconcile decides when a value counts. Read it only for a new object, or read it on every run.
+[Reading Objects](reading.md#requiring-an-object) explains `r.Require`. Your reconcile decides when a value counts. Read it only for a new object, or read it on every run. The reconcile above reads it on every run, so a lower limit reaches the teams that exist.
 
 <a name="choosing-where-a-setting-lives"></a>
 ## Choosing where a setting lives
@@ -193,7 +196,7 @@ c.Reconcile(backup.Reconcile).
 | Put a setting in | When | How it changes |
 |---|---|---|
 | The environment, read in `services.New` | Endpoints and credentials | A redeploy |
-| The settings kind | Retention for new objects, intervals, feature flags | `kubectl edit`, at once |
+| The settings kind | Limits for new objects, intervals, feature flags | `kubectl edit`, at once |
 | `Options.Configure` | A framework setting that no variable covers | A new build |
 
 <a name="testing-settings"></a>
@@ -202,20 +205,20 @@ c.Reconcile(backup.Reconcile).
 Give a test its own variables with `operatortest.Env`. Each test builds its own `Services`, so nothing needs to be put back.
 
 ```go
-// tests/feature/backup_test.go
-func TestARepositoryPrefixesTheArchivePath(t *testing.T) {
-	cluster := tests.New(t, operatortest.Env(map[string]string{"BACKUP_REPOSITORY": "s3://acme-backups"}))
+// tests/feature/team_test.go
+func TestTheDirectoryAddressIsWrittenInTheNamespaceAnnotation(t *testing.T) {
+	cluster := tests.New(t, operatortest.Env(map[string]string{"DIRECTORY_URL": "https://directory.acme.io"}))
 
-	cluster.Create(factory.Backup())
+	cluster.Create(factory.Team())
 
-	cluster.AssertThat[corev1.ConfigMap]("nightly", "the repository path", func(c *corev1.ConfigMap) bool {
-		return c.Data["repository"] == "s3://acme-backups/nightly"
+	cluster.AssertThat[corev1.Namespace]("team-alpha", "the directory address", func(ns *corev1.Namespace) bool {
+		return ns.Annotations["platform.acme.io/directory"] == "https://directory.acme.io/teams/alpha"
 	})
 }
 ```
 
-A unit test gives the services itself, with `operatortest.WithServices(&services.Services{Repository: "s3://acme-backups"})`. A bad variable fails `tests.New` with the same message as the operator.
+A unit test gives the services itself, with `operatortest.WithServices(&services.Services{DirectoryURL: "https://directory.acme.io"})`. A bad variable fails `tests.New` with the same message as the operator.
 
-The settings object is not created in a test cluster. Create it with `cluster.Create(&v1.BackupSettings{Name: "cluster"})`, and the schema fills the defaults.
+The settings object is not created in a test cluster. Create it with `cluster.Create(&v1alpha1.TeamSettings{Name: "cluster"})`, and the schema fills the defaults.
 
 To learn more, check out the guide's section on [Using services](services.md#using-services).

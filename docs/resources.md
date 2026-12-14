@@ -21,13 +21,13 @@
 <a name="introduction"></a>
 ## Introduction
 
-A resource is the API your users write. They run `kubectl apply` with a `Bucket` file, and your operator makes the bucket. Kubernetes needs a CustomResourceDefinition (CRD) to accept that file.
+A resource is the API your users write. They run `kubectl apply` with a `Team` file, and your operator makes the namespace of the team. Kubernetes needs a CustomResourceDefinition (CRD) to accept that file.
 
 You do not write the CRD. You describe the resource as a Go struct. When you run `capstan build`, the framework reads the struct and writes the CRD for you. The field names come from the `json` tags, and the descriptions come from the doc comments.
 
 ```go
-// api/v1/bucket.go
-package v1
+// api/v1alpha1/team.go
+package v1alpha1
 
 import (
 	"k8s.io/apimachinery/pkg/runtime"
@@ -35,18 +35,20 @@ import (
 	"github.com/capstan-operator/capstan"
 )
 
-// Bucket is an object storage bucket managed by the operator.
-type Bucket struct {
+// Team is a group of people with a namespace of their own.
+type Team struct {
 	operator.Resource
 
-	Spec   BucketSpec   `json:"spec"`
-	Status BucketStatus `json:"status"`
+	Spec   TeamSpec   `json:"spec"`
+	Status TeamStatus `json:"status"`
 }
 
-func (b *Bucket) DeepCopyObject() runtime.Object { return operator.Copy(b) }
+func (t *Team) DeepCopyObject() runtime.Object { return operator.Copy(t) }
 ```
 
-`operator.Resource` holds the kind, the API version and the object metadata. That is why you can write `Name: "assets"` in a struct literal. Nothing is generated, so a new field needs no extra step.
+`operator.Resource` holds the kind, the API version and the object metadata. That is why you can write `Name: "alpha"` in a struct literal. Nothing is generated, so a new field needs no extra step.
+
+This page builds the `Team` of the [team-operator example](https://github.com/capstan-operator/examples/tree/0.x/team-operator). Its types are in [`api/v1alpha1/team.go`](https://github.com/capstan-operator/examples/blob/0.x/team-operator/api/v1alpha1/team.go).
 
 <a name="creating-a-resource"></a>
 ## Creating a resource
@@ -54,7 +56,7 @@ func (b *Bucket) DeepCopyObject() runtime.Object { return operator.Copy(b) }
 Run `make:resource` to write the files of a new resource. The command asks for the group, unless `api/<version>/groupversion.go` already names it. Pass `--group` to skip the question.
 
 ```shell
-capstan make:resource Bucket --group=storage.acme.io --short=bkt
+capstan make:resource Team --group=platform.acme.io --version=v1alpha1 --short=tm
 ```
 
 The version is the only one under `api/`, or `v1` in a new project. Pass `--version` for another, such as `v1alpha1`. With several versions, the command fails and lists them until you pass `--version`. Pass `--field` to name the spec field, which is `message` by default. The reconcile copies it into `status.message`.
@@ -67,15 +69,15 @@ The command writes the API types, a controller, a factory and two tests. It adds
 Each API version has a `groupversion.go` file. It holds the one value that names the group and the version.
 
 ```go
-// api/v1/groupversion.go
-package v1
+// api/v1alpha1/groupversion.go
+package v1alpha1
 
 import "k8s.io/apimachinery/pkg/runtime/schema"
 
-var GroupVersion = schema.GroupVersion{Group: "storage.acme.io", Version: "v1"}
+var GroupVersion = schema.GroupVersion{Group: "platform.acme.io", Version: "v1alpha1"}
 ```
 
-Users write `apiVersion: storage.acme.io/v1` in their files. To add a second version, read [API Versions](versions.md).
+Users write `apiVersion: platform.acme.io/v1alpha1` in their files. To add a second version, read [API Versions](versions.md).
 
 <a name="the-resource-file"></a>
 ### The resource file
@@ -83,13 +85,13 @@ Users write `apiVersion: storage.acme.io/v1` in their files. To add a second ver
 The resource file holds the resource, its spec, its status and its rules. Each resource registers itself in `init`.
 
 ```go
-// api/v1/bucket.go
+// api/v1alpha1/team.go
 func init() {
-	operator.Register(GroupVersion, &Bucket{})
+	operator.Register(GroupVersion, &Team{})
 }
 ```
 
-`operator.Register` adds the kind to the scheme of the framework. It also registers the list type as `BucketList`, so you never write it. Registration panics when `DeepCopyObject` does not return `operator.Copy`.
+`operator.Register` adds the kind to the scheme of the framework. It also registers the list type as `TeamList`, so you never write it. Registration panics when `DeepCopyObject` does not return `operator.Copy`.
 
 <a name="declaring-the-spec"></a>
 ## Declaring the spec
@@ -97,23 +99,15 @@ func init() {
 The spec is the desired state. It is a plain struct with `json` tags.
 
 ```go
-// api/v1/bucket.go
-package v1
-
-import "k8s.io/apimachinery/pkg/api/resource"
-
-// BucketSpec is the desired state of a Bucket.
-type BucketSpec struct {
-	// Region is the region that holds the bucket. It cannot change.
-	Region string `json:"region,omitempty"`
-	// Quota is the maximum size of the bucket. It may grow, never shrink.
-	Quota resource.Quantity `json:"quota,omitzero"`
-	// Replicas is the number of regions that hold a copy.
-	Replicas int32 `json:"replicas,omitempty"`
-	// Name is the name of the bucket at the provider.
-	Name string `json:"name,omitempty"`
-	// Paused freezes the bucket: nothing is applied while it is true.
-	Paused bool `json:"paused,omitempty"`
+// api/v1alpha1/team.go
+// TeamSpec is the desired state of a Team.
+type TeamSpec struct {
+	// Members are the users who may edit the objects of the team namespace.
+	Members []string `json:"members"`
+	// Quota limits what the team namespace may use.
+	Quota Quota `json:"quota,omitzero"`
+	// AllowFrom lists the teams whose namespaces may reach the team namespace.
+	AllowFrom []string `json:"allowFrom,omitempty"`
 }
 ```
 
@@ -126,14 +120,14 @@ Rules for each field, such as a minimum or a default, go in a `Rules` method. To
 
 A field is required when its tag has neither `omitempty` nor `omitzero`. An object field is never required. A field with a default is not required either, because the API server fills it in.
 
-Put `omitempty` on every field that a user may leave out. Use `omitzero` for a struct such as `resource.Quantity`, because `omitempty` does not omit a struct.
+`Members` above is required, because its tag has neither. `AllowFrom` is optional. Put `omitempty` on every field that a user may leave out. Use `omitzero` for a struct such as `Quota` or `resource.Quantity`, because `omitempty` does not omit a struct.
 
 <a name="descriptions"></a>
 ### Descriptions
 
-The doc comment of a type or a field becomes its description in the CRD. `kubectl explain bucket.spec.region` shows it to your users.
+The doc comment of a type or a field becomes its description in the CRD. `kubectl explain team.spec.members` shows it to your users.
 
-`capstan build` reads the comments from the source of your module. Write them as full sentences, as `Replicas is the number of regions that hold a copy.`
+`capstan build` reads the comments from the source of your module. Write them as full sentences, as `Members are the users who may edit the objects of the team namespace.`
 
 <a name="nested-types"></a>
 ### Nested types
@@ -141,13 +135,13 @@ The doc comment of a type or a field becomes its description in the CRD. `kubect
 A field may hold another struct, a slice or a map. Each nested struct may have its own `Rules` method, and the rules follow the type wherever you use it.
 
 ```go
-// api/v1/bucket.go
-type BucketSpec struct {
-	Lifecycle LifecycleSpec `json:"lifecycle"`
-}
-
-type LifecycleSpec struct {
-	ExpireAfterDays int32 `json:"expireAfterDays,omitempty"`
+// api/v1alpha1/team.go
+// Quota is the compute limit of a team namespace.
+type Quota struct {
+	// CPU is the total CPU limit of the namespace.
+	CPU resource.Quantity `json:"cpu,omitzero"`
+	// Memory is the total memory limit of the namespace.
+	Memory resource.Quantity `json:"memory,omitzero"`
 }
 ```
 
@@ -159,12 +153,12 @@ A struct that embeds another with `json:",inline"` has the fields of the inner s
 The status is the observed state. Embed `operator.Status` in it and add the fields you want to show.
 
 ```go
-// api/v1/bucket.go
-// BucketStatus is the observed state of a Bucket.
-type BucketStatus struct {
+// api/v1alpha1/team.go
+// TeamStatus is the observed state of a Team.
+type TeamStatus struct {
 	operator.Status
-	// Endpoint is the address that clients use to reach the bucket.
-	Endpoint string `json:"endpoint,omitempty"`
+	// Namespace is the namespace of the team.
+	Namespace string `json:"namespace,omitempty"`
 }
 ```
 
@@ -180,16 +174,16 @@ You set your own fields in the reconcile, and the framework writes them when the
 Controllers copy objects often, so every resource needs `DeepCopyObject`. You write one line, and `operator.Copy` does the work. It copies every field, also the unexported ones.
 
 ```go
-// api/v1/bucket.go
-func (b *Bucket) DeepCopyObject() runtime.Object { return operator.Copy(b) }
+// api/v1alpha1/team.go
+func (t *Team) DeepCopyObject() runtime.Object { return operator.Copy(t) }
 ```
 
-The list type is `operator.List[Bucket]`. `operator.Register` adds it for you under the name `BucketList`.
+The list type is `operator.List[Team]`. `operator.Register` adds it for you under the name `TeamList`.
 
 <a name="naming-and-printing"></a>
 ## Naming and printing
 
-The framework picks the names from the kind. The plural of `Bucket` is `buckets`, and the CRD is `buckets.storage.acme.io`. Convention does the rest, and a small method on the resource changes a setting.
+The framework picks the names from the kind. The plural of `Team` is `teams`, and the CRD is `teams.platform.acme.io`. Convention does the rest, and a small method on the resource changes a setting.
 
 <a name="short-names"></a>
 ### Short names
@@ -197,11 +191,11 @@ The framework picks the names from the kind. The plural of `Bucket` is `buckets`
 Add `ShortNames` to give users a shorter word for `kubectl`.
 
 ```go
-// api/v1/bucket.go
-func (b *Bucket) ShortNames() []string { return []string{"bkt"} }
+// api/v1alpha1/team.go
+func (t *Team) ShortNames() []string { return []string{"tm"} }
 ```
 
-Now `kubectl get bkt` works.
+Now `kubectl get tm` works.
 
 <a name="printer-columns"></a>
 ### Printer columns
@@ -209,10 +203,20 @@ Now `kubectl get bkt` works.
 When the status has a `Ready` condition, `kubectl get` shows a `Ready` column and an `Age` column. Add `Columns` to show more.
 
 ```go
-// api/v1/bucket.go
-func (b *Bucket) Columns() []operator.Column {
-	return []operator.Column{{Name: "Endpoint", JSONPath: ".status.endpoint"}}
+// api/v1alpha1/team.go
+func (*Team) Columns() []operator.Column {
+	return []operator.Column{{Name: "Namespace", JSONPath: ".status.namespace"}}
 }
+```
+
+```shell
+kubectl get teams
+```
+
+```text
+NAME    READY   NAMESPACE    AGE
+alpha   True    team-alpha   5s
+beta    True    team-beta    5s
 ```
 
 The framework places your columns between `Ready` and `Age`. A column has the type `string` unless you set `Type`.
@@ -223,11 +227,11 @@ The framework places your columns between `Ready` and `Age`. A column has the ty
 A resource lives in a namespace unless you say otherwise. Add `Scope` for a resource that belongs to the whole cluster.
 
 ```go
-// api/v1/bucketclass.go
-func (b *BucketClass) Scope() operator.Scope { return operator.ClusterScoped }
+// api/v1alpha1/team.go
+func (*Team) Scope() operator.Scope { return operator.ClusterScoped }
 ```
 
-A cluster-scoped subject has no namespace to give to the objects it applies. To learn what to do, read [Reconciling](reconciling.md#owning-objects-of-a-cluster-scoped-resource).
+A `Team` is cluster-scoped, because each team gets a namespace of its own and so no namespace can hold the team. A cluster-scoped subject has no namespace to give to the objects it applies. To learn what to do, read [Reconciling](reconciling.md#owning-objects-of-a-cluster-scoped-resource).
 
 <a name="scaling-with-kubectl"></a>
 ## Scaling with kubectl
@@ -235,19 +239,20 @@ A cluster-scoped subject has no namespace to give to the objects it applies. To 
 A resource scales with `kubectl scale` and with a HorizontalPodAutoscaler when it has an integer `replicas` field in the spec and in the status.
 
 ```go
-// api/v1/bucket.go
-type BucketSpec struct {
+// api/v1alpha1/team.go
+type TeamSpec struct {
+	// Replicas is the number of CI runners that the team namespace keeps.
 	Replicas int32 `json:"replicas,omitempty"`
 }
 
-type BucketStatus struct {
+type TeamStatus struct {
 	operator.Status
 	Replicas int32 `json:"replicas,omitempty"`
 }
 ```
 
 ```shell
-kubectl scale buckets assets --replicas=3
+kubectl scale teams alpha --replicas=3
 ```
 
 The framework turns on the scale subresource and writes `Status.Selector` for you. You write `Status.Replicas` in the reconcile.
@@ -258,22 +263,26 @@ The framework turns on the scale subresource and writes `Status.Selector` for yo
 Rules cover most needs. When you need more, add a `Schema` method to the spec. It receives the generated schema and may edit it.
 
 ```go
-// api/v1/bucket.go
-import apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+// api/v1alpha1/team.go
+import (
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/utils/ptr"
+)
 
-func (s *BucketSpec) Schema(props *apiextensionsv1.JSONSchemaProps) {
-	props.Description = "The desired state of a Bucket."
+func (s *TeamSpec) Schema(props *apiextensionsv1.JSONSchemaProps) {
+	member := props.Properties["members"].Items.Schema
+	member.MinLength, member.MaxLength = ptr.To[int64](1), ptr.To[int64](253)
 }
 ```
 
-The framework calls `Schema` after it applies the rules. To mark a kind as deprecated, read [API Versions](versions.md).
+Rules cannot reach the items of a list of strings, so `Schema` limits the length of each member here. The framework calls `Schema` after it applies the rules. To mark a kind as deprecated, read [API Versions](versions.md).
 
 <a name="testing-resources"></a>
 ## Testing resources
 
 Every test that boots the operator also checks the copy of each registered resource. `operatortest.New` fails the test when a copy is not equal to the original or shares memory with it.
 
-To see what a user would see, create an object with only a name and read it back. The API server fills in the defaults.
+To see what a user would see, create an object with only the fields it requires and read it back. The API server fills in the defaults.
 
 ```go
 // tests/feature/schema_test.go
@@ -282,18 +291,19 @@ package feature_test
 import (
 	"testing"
 
-	"bucket-operator/api/v1"
-	"bucket-operator/tests"
+	"team-operator/api/v1alpha1"
+	"team-operator/tests"
+	"team-operator/tests/factory"
 )
 
-func TestAnEmptySpecGetsTheDefaults(t *testing.T) {
+func TestAQuotaLeftOutDefaultsToFourCPUsAndEightGiOfMemory(t *testing.T) {
 	cluster := tests.New(t)
-	cluster.Create(&v1.Bucket{Name: "bare"})
 
-	bucket := cluster.Get[v1.Bucket]("bare")
+	cluster.Create(factory.Team())
 
-	if bucket.Spec.Region != "eu-west-1" || bucket.Spec.Replicas != 1 {
-		t.Errorf("bucket.Spec = %+v, want region eu-west-1 and 1 replica", bucket.Spec)
+	quota := cluster.Get[v1alpha1.Team]("alpha").Spec.Quota
+	if quota.CPU.String() != "4" || quota.Memory.String() != "8Gi" {
+		t.Errorf("Spec.Quota = cpu %s, memory %s, want 4 and 8Gi", quota.CPU.String(), quota.Memory.String())
 	}
 }
 ```
