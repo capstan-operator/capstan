@@ -23,7 +23,7 @@ type build struct{ opts Options }
 func (build) Name() string { return "build" }
 
 func (build) Description() string {
-	return "Write the CRDs, RBAC and settings of the operator, and check the API for breaking changes"
+	return "Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes"
 }
 
 type buildFlags struct {
@@ -50,6 +50,7 @@ func (b build) command(ctx context.Context, c *console.Console) *cobra.Command {
 	set.StringVar(&flags.service, "service", "", "Service the webhooks call, default the operator name")
 	set.StringVar(&flags.namespace, "namespace", "", "namespace of the operator, default the operator name")
 	set.StringVar(&flags.watchNamespace, "watch-namespace", "", "the only namespace the operator watches")
+	set.StringVar(&flags.image, "image", "", "image of the operator Deployment, default <name>:dev")
 
 	return cmd
 }

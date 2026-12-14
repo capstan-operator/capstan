@@ -24,6 +24,7 @@ type deployment struct {
 	service        string
 	namespace      string
 	watchNamespace string
+	image          string
 }
 
 func (d deployment) withDefaults(opts Options) deployment {
@@ -89,7 +90,12 @@ func manifestSpec(opts Options, target deployment) (manifest.Spec, error) {
 		return manifest.Spec{}, err
 	}
 
-	return manifest.Spec{Name: opts.Name, CRDs: defs, Roles: roles, MemberRoles: memberRoles, Settings: settingsOf(types), Validating: validating, Mutating: mutating}, nil
+	run := workloadOf(opts, target, roles, validating != nil || mutating != nil || len(conversionNames(defs)) > 0)
+
+	return manifest.Spec{
+		Name: opts.Name, CRDs: defs, Roles: roles, MemberRoles: memberRoles, Settings: settingsOf(types), Validating: validating, Mutating: mutating,
+		ServiceAccount: run.serviceAccount, Bindings: run.bindings, Service: run.service, Deployment: run.deployment,
+	}, nil
 }
 
 func newestPerKind(types []CustomType) []CustomType {

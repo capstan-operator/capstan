@@ -298,13 +298,17 @@ func listing(t *testing.T, dir string) []string {
 	return out
 }
 
-func TestBuildWritesOnlyTheCRDsTheRBACAndTheSettings(t *testing.T) {
+func TestBuildWritesTheCRDsTheRBACTheSettingsAndTheOperatorFiles(t *testing.T) {
 	cluster := operatortest.New(t, cacheOptions())
 	dir := inTempProject(t)
 
 	cluster.Operator().Command("build", "--out=deploy").AssertSuccess()
 
-	want := []string{"crds/caches.cache.example.com.yaml", "crds/cachesettings.cache.example.com.yaml", "rbac/role.yaml", "settings/cluster.yaml"}
+	want := []string{
+		"crds/caches.cache.example.com.yaml", "crds/cachesettings.cache.example.com.yaml",
+		"operator/bindings.yaml", "operator/deployment.yaml", "operator/serviceaccount.yaml",
+		"rbac/role.yaml", "settings/cluster.yaml",
+	}
 	if diff := cmp.Diff(want, listing(t, filepath.Join(dir, "deploy"))); diff != "" {
 		t.Fatalf("files (-want +got):\n%s", diff)
 	}
@@ -313,7 +317,7 @@ func TestBuildWritesOnlyTheCRDsTheRBACAndTheSettings(t *testing.T) {
 	}
 }
 
-func TestTheRoleCarriesTheRulesAndNoDeploymentOrServiceAccountIsWritten(t *testing.T) {
+func TestTheRoleFileHoldsOnlyTheClusterRoleOfTheOperator(t *testing.T) {
 	cluster := operatortest.New(t, cacheOptions())
 	dir := inTempProject(t)
 

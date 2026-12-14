@@ -11,7 +11,8 @@
     - [Ports and probes](#ports-and-probes)
     - [Replicas](#replicas)
     - [Environment variables](#environment-variables)
-- [The manifests you write](#the-manifests-you-write)
+- [The manifests build writes](#the-manifests-build-writes)
+    - [Patching the manifests](#patching-the-manifests)
 - [Installing the operator](#installing-the-operator)
 - [Upgrading the CRDs](#upgrading-the-crds)
 - [Testing the manifests](#testing-the-manifests)
@@ -19,9 +20,9 @@
 <a name="introduction"></a>
 ## Introduction
 
-To run your operator in a cluster you need four things: the CRDs, the RBAC rules, an image, and a Deployment that runs it. The framework writes the first two from your Go code. The starter gives you the image recipe. You write the Deployment.
+To run your operator in a cluster you need four things: the CRDs, the RBAC rules, an image, and a Deployment that runs it. The framework writes the CRDs, the RBAC rules and the Deployment from your Go code. The starter gives you the image recipe.
 
-The framework ships no Deployment and no chart. Your cluster, your registry and your policies differ too much for one file. The examples in `examples/` each hold a `manifests/operator.yaml` that you may copy.
+The framework ships no chart. Your cluster, your registry and your policies differ too much for one chart. When the Deployment that `build` writes is not right for you, patch it with kustomize. See [The manifests build writes](#the-manifests-build-writes).
 
 <a name="building-the-manifests"></a>
 ## Building the manifests
@@ -41,6 +42,7 @@ capstan build --out=deploy
 |---|---|
 | `deploy/crds/` | One CRD for each kind, with every version, the schema and the printer columns |
 | `deploy/rbac/role.yaml` | The ClusterRole of the operator, built from the kinds it reads, owns and patches |
+| `deploy/operator/` | The ServiceAccount, the bindings, the webhook Service and the Deployment that run the operator. See [The manifests build writes](#the-manifests-build-writes) |
 | `deploy/rbac/member-role.yaml` | The ClusterRole to apply in each member cluster, when a controller declares `Members` |
 | `deploy/webhooks/` | The validating and mutating webhook configurations, when you have webhooks |
 | `deploy/settings/` | One object for each settings kind, so an admin has something to edit |
@@ -51,7 +53,7 @@ The command first compares each schema with `schema.json`. It fails and writes n
 An operator with webhooks or a second version also gets a Role named `<name>-webhooks` in its namespace. It lets the operator write its own certificate Secret. You do not create certificates. The operator makes a CA, serves the webhooks with it and puts it in the configurations.
 
 > [!WARNING]
-> Never edit a file in `deploy/` by hand. The next `capstan build` deletes the folders it owns and writes them again.
+> Never edit a file in `deploy/` by hand. Patch the files with kustomize. The next `capstan build` deletes the folders it owns and writes them again.
 
 <a name="choosing-the-namespace-and-the-service"></a>
 ### Choosing the namespace and the Service
@@ -62,7 +64,7 @@ Both default to `Options.Name`. The CRDs and the webhook configurations call the
 capstan build --out=deploy --service=tunnel-webhooks --namespace=tunnel-system
 ```
 
-Then tell the running operator. Set `WEBHOOK_SERVICE` to the Service name. Set `POD_NAMESPACE` to the namespace of the pod. See [Environment variables](#environment-variables).
+The Deployment that `build` writes sets `WEBHOOK_SERVICE` and `POD_NAMESPACE` for you. See [Environment variables](#environment-variables).
 
 <a name="watching-one-namespace"></a>
 ### Watching one namespace
@@ -73,7 +75,7 @@ By default the operator watches every namespace and gets a ClusterRole. For one 
 capstan build --out=deploy --watch-namespace=db
 ```
 
-The command writes a Role in `db` instead of a ClusterRole, and a Role for leader election in the operator namespace. Set `WATCH_NAMESPACE=db` in the Deployment. The flag fails when a controller reconciles a cluster-scoped kind.
+The command writes a Role in `db` instead of a ClusterRole, and a Role for leader election in the operator namespace. The Deployment sets `WATCH_NAMESPACE=db`. The flag fails when a controller reconciles a cluster-scoped kind.
 
 <a name="adding-permissions"></a>
 ### Adding permissions
@@ -118,7 +120,7 @@ Push the image to your registry. On a kind cluster, `kind load docker-image` mak
 <a name="what-your-deployment-must-match"></a>
 ## What your Deployment must match
 
-`capstan about` prints what the binary expects. The Deployment must agree with it:
+`capstan about` prints what the binary expects. The Deployment that `build` writes agrees with it. Read this section when you patch the Deployment or write your own:
 
 ```shell
 capstan about
@@ -136,7 +138,7 @@ capstan about
 
 Point the liveness probe at `/healthz` and the readiness probe at `/readyz`, both on the health port. Name the ports in the container, so a probe and a Service refer to a name and not a number. The flags of `capstan run` change the numbers. See [Configuration](configuration.md#ports).
 
-The webhook configurations call the Service on port 443. Send it to the `webhook` port of the container, and select the pods with their label:
+The webhook configurations call the Service on port 443. `build` writes it, and sends it to the `webhook` port of the container. It selects the pods with their label:
 
 ```yaml
 apiVersion: v1
@@ -157,7 +159,7 @@ spec:
 
 Run one replica when the operator has no webhook and no second API version. Run two or more when it has either one. With one replica, a restart takes the webhooks away until the new pod is ready. `capstan about` shows `2 or more` in that case.
 
-The framework does not check the count. The Deployment sets it. In a cluster, leader election is on, so one replica reconciles, and the others wait to take over.
+The framework does not check the count. The Deployment sets it, and `build` writes the right count. In a cluster, leader election is on, so one replica reconciles, and the others wait to take over.
 
 <a name="environment-variables"></a>
 ### Environment variables
@@ -165,38 +167,46 @@ The framework does not check the count. The Deployment sets it. In a cluster, le
 | Variable | Set it when |
 |---|---|
 | `POD_NAMESPACE` | The operator has webhooks or declares `Members`. Use the field reference `metadata.namespace`. Without it, the operator reads the namespace of its service account |
+| `POD_NAME` | The name of the pod in traces. `build` sets it |
 | `WEBHOOK_SERVICE` | `build` ran with `--service` |
 | `WATCH_NAMESPACE` | `build` ran with `--watch-namespace` |
 | `LOG_LEVEL` | You want a level other than `info` |
 
 Your own variables, read in `services.New`, go in the same `env`. See [Configuration](configuration.md#variables-the-framework-reads).
 
-<a name="the-manifests-you-write"></a>
-## The manifests you write
+<a name="the-manifests-build-writes"></a>
+## The manifests build writes
 
-`build` does not write the objects that run the operator. You write four:
+`build` writes the objects that run the operator to `deploy/operator/`:
 
-| Object | Why |
-|---|---|
-| `ServiceAccount` | The identity of the pod |
-| `ClusterRoleBinding` | Binds the ClusterRole from `deploy/rbac/role.yaml` to the account |
-| `RoleBinding` | Binds the `<name>-webhooks` Role, when the operator has webhooks |
-| `Deployment` | Runs the image |
+| File | Holds | When |
+|---|---|---|
+| `serviceaccount.yaml` | The `ServiceAccount` of the pod, in the operator namespace | Always |
+| `bindings.yaml` | One binding for each Role and ClusterRole in `deploy/rbac/role.yaml`: a `ClusterRoleBinding` for a ClusterRole, a `RoleBinding` for a Role | Always |
+| `service.yaml` | The `Service` of the webhooks, on port 443 to the `webhook` port | The operator has webhooks or a second version |
+| `deployment.yaml` | The `Deployment` that runs the image | Always |
 
-With `--watch-namespace`, bind each Role that `build` wrote and not the ClusterRole.
+The bindings follow the roles. With `--watch-namespace`, you get a `RoleBinding` for each Role and no `ClusterRoleBinding` for the namespaced rules. The roles `<name>-webhooks`, `<name>-members` and `<name>-leader` get a binding when `build` writes them. The member role in `deploy/rbac/member-role.yaml` has no binding here, because it belongs in each member cluster. See [Multiple clusters](multicluster.md#permissions).
 
-With `Members`, bind the `<name>-members` Role in the operator namespace. Apply `deploy/rbac/member-role.yaml` and bind it in each member cluster, then register each member with a Secret. See [Multiple clusters](multicluster.md#permissions).
+The Deployment has the shape that [the section above](#what-your-deployment-must-match) asks for. It runs one replica, or two when the operator has webhooks or a second version. It names the ports, sets both probes on the health port, sets `POD_NAME` and `POD_NAMESPACE` from the pod, and sets `WEBHOOK_SERVICE` and `WATCH_NAMESPACE` when `build` ran with `--service` and `--watch-namespace`. The container runs as a non-root user with a read-only root filesystem, and `/tmp` is an `emptyDir`.
 
-A Deployment for the tunnel operator looks like this:
+Set the image with `--image`. It defaults to `<name>:dev`:
+
+```shell
+capstan build --out=deploy --image=ghcr.io/acme/tunnel-operator:1.0.0
+```
+
+The Deployment for the tunnel operator, with webhooks, looks like this:
 
 ```yaml
-# manifests/operator.yaml
+# deploy/operator/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: tunnel-operator
   labels:
     app.kubernetes.io/name: tunnel-operator
+  name: tunnel-operator
+  namespace: tunnel-operator
 spec:
   replicas: 2
   selector:
@@ -215,6 +225,10 @@ spec:
         - name: operator
           image: ghcr.io/acme/tunnel-operator:1.0.0
           env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
@@ -247,7 +261,31 @@ spec:
           emptyDir: {}
 ```
 
-The root filesystem is read-only. The operator writes its webhook certificates to a temporary folder, so `/tmp` is an `emptyDir`.
+The root filesystem is read-only. The operator writes its webhook certificates to a temporary folder, so `/tmp` is an `emptyDir`. The image runs `/operator run`, so the Deployment sets no `args`.
+
+<a name="patching-the-manifests"></a>
+### Patching the manifests
+
+`build` owns `deploy/operator/` and writes it again on each run. To change a field, such as the resources, the node selector or the number of replicas, leave the files as they are and patch them with kustomize. Keep the patch outside `deploy/`:
+
+```yaml
+# kustomization.yaml
+resources:
+  - deploy/operator
+patches:
+  - target:
+      kind: Deployment
+      name: tunnel-operator
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+```
+
+Then apply it with `kubectl apply -k .`. The ServiceAccount, the bindings and the Service rarely need a patch.
 
 <a name="installing-the-operator"></a>
 ## Installing the operator
@@ -258,13 +296,15 @@ Apply the files in this order. Each step needs the one before it:
 kubectl create namespace tunnel-operator
 kubectl apply --server-side -f deploy/crds
 kubectl apply --server-side -f deploy/rbac
-kubectl apply --server-side -n tunnel-operator -f manifests
+kubectl apply --server-side -f deploy/operator
 kubectl -n tunnel-operator rollout status deployment/tunnel-operator
 kubectl apply --server-side -f deploy/webhooks
 kubectl apply --server-side -f deploy/settings
 ```
 
 Wait until each CRD is `Established` before you apply objects of its kind. Apply the webhook configurations after the rollout, so the API server never calls a webhook that has no pod. Apply the settings last, after the operator runs.
+
+The objects in `deploy/operator` name their namespace, so you do not pass `-n` to the `apply`. The namespace must exist first, because `build` does not write it. Apply `deploy/rbac` before `deploy/operator`, so each binding finds its role.
 
 Skip a line when its folder does not exist. An operator with no webhooks has no `deploy/webhooks`.
 
@@ -289,6 +329,6 @@ Check in your pipeline that the generated files match your code:
 capstan build --out=deploy --check
 ```
 
-The command writes nothing. It fails and lists the files that differ when `deploy/` is stale. It also runs the breaking-change guard. When you do not keep `deploy/` in Git, the guard is the part of this check that matters.
+The command writes nothing. It fails and lists the files that differ when `deploy/` is stale, `deploy/operator` included. Pass the same `--image` as for the build. It also runs the breaking-change guard. When you do not keep `deploy/` in Git, the guard is the part of this check that matters.
 
 To learn more about the Go code behind the manifests, check out the [Webhooks](webhooks.md) guide's section on [testing webhooks](webhooks.md#testing-webhooks).
