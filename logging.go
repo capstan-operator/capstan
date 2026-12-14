@@ -74,6 +74,9 @@ func (h contextHandler) Handle(ctx context.Context, rec slog.Record) error {
 	}
 	if span.HasTraceID() {
 		out.AddAttrs(slog.String("trace_id", span.TraceID().String()))
+		if span.HasSpanID() {
+			out.AddAttrs(slog.String("span_id", span.SpanID().String()))
+		}
 	}
 	rec.Attrs(func(a slog.Attr) bool {
 		out.AddAttrs(redactAttr(red, a))

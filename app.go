@@ -11,6 +11,7 @@ import (
 
 	"github.com/capstan-operator/capstan/httpclient"
 	"github.com/capstan-operator/capstan/internal/scope"
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type clientKey struct{}
@@ -28,7 +29,8 @@ type application struct {
 	logsFake       LogReader
 	memberLogsFake map[string]LogReader
 
-	traces *traceStore
+	traces  *traceStore
+	tracing *telemetry.Tracing
 
 	wakeMu sync.Mutex
 	wakes  []chan event.TypedGenericEvent[client.Object]
@@ -169,6 +171,7 @@ func (a *application) clone(httpClient *httpclient.Client) *application {
 		logsFake:       a.logsFake,
 		memberLogsFake: maps.Clone(a.memberLogsFake),
 		traces:         a.traces,
+		tracing:        a.tracing,
 		booted:         a.booted,
 	}
 }

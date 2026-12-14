@@ -5,7 +5,14 @@ import (
 	"fmt"
 
 	"github.com/capstan-operator/capstan/internal/scope"
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
+
+func flushTracing(ctx context.Context) {
+	if app, ok := scope.Find[*application](ctx); ok {
+		_ = app.tracing.Shutdown(ctx)
+	}
+}
 
 type localKey struct{}
 
@@ -43,6 +50,11 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 	}
 
 	installLogging(cfg.Log.Level)
+	tracing, err := telemetry.Install(ctx, telemetry.Config{Name: opts.Name})
+	if err != nil {
+		return ctx, fmt.Errorf("tracing: %w", err)
+	}
+	app.tracing = tracing
 	app.addServices(built...)
 	app.booted = true
 

@@ -367,7 +367,10 @@ func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*
 		if r.binding.watchesInMembers(sample) {
 			reads.list(sample, namespace)
 		}
-		if err := m.cluster.GetCache().List(ctx, list, opts...); err != nil {
+		spanCtx, end := startMemberSpan(ctx, "list", kindName(sample), namespace, "", name)
+		err = m.cluster.GetCache().List(spanCtx, list, opts...)
+		end(err)
+		if err != nil {
 			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
 		}
 		items, err := meta.ExtractList(list)
@@ -400,7 +403,10 @@ func (r *reconciler) memberOwned(subject client.Object, name string, resolve fun
 		}
 		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
 		defer cancel()
-		if err := m.cluster.GetCache().List(ctx, list, r.members.keys.selector(subject, name)); err != nil {
+		spanCtx, end := startMemberSpan(ctx, "list", kindName(sample), "", "", name)
+		err = m.cluster.GetCache().List(spanCtx, list, r.members.keys.selector(subject, name))
+		end(err)
+		if err != nil {
 			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
 		}
 		items, err := meta.ExtractList(list)
@@ -445,7 +451,10 @@ func (r *reconciler) memberGetter(name string, reads *readRun, resolve func() (*
 		if r.binding.watchesInMembers(sample) {
 			reads.get(sample, key.Namespace, objName)
 		}
-		if err := m.cluster.GetCache().Get(ctx, key, sample); err != nil {
+		spanCtx, end := startMemberSpan(ctx, "get", kindName(sample), key.Namespace, objName, name)
+		err = m.cluster.GetCache().Get(spanCtx, key, sample)
+		end(client.IgnoreNotFound(err))
+		if err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil, nil
 			}
@@ -506,7 +515,10 @@ func (r *reconciler) memberKindGetter(name string, reads *readRun, resolve func(
 		}
 		obj := &unstructured.Unstructured{}
 		obj.SetGroupVersionKind(gvk)
-		if err := source.member.cluster.GetCache().Get(ctx, key, obj); err != nil {
+		spanCtx, end := startMemberSpan(ctx, "get", gvk.Kind, key.Namespace, objName, name)
+		err = source.member.cluster.GetCache().Get(spanCtx, key, obj)
+		end(client.IgnoreNotFound(err))
+		if err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil, nil
 			}
@@ -535,7 +547,10 @@ func (r *reconciler) memberKindLister(name string, reads *readRun, resolve func(
 		}
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		if err := source.member.cluster.GetCache().List(ctx, list, opts...); err != nil {
+		spanCtx, end := startMemberSpan(ctx, "list", gvk.Kind, namespace, "", name)
+		err = source.member.cluster.GetCache().List(spanCtx, list, opts...)
+		end(err)
+		if err != nil {
 			return nil, memberFailure(name, fmt.Sprintf("list %s", gvk), err)
 		}
 

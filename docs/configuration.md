@@ -65,6 +65,8 @@ LOG_LEVEL=debug CACHE_REGISTRY=registry.acme.io capstan dev
 | `WEBHOOK_SERVICE` | `Options.Name` | The name of the Service in front of the webhooks. The certificate Secret is this name followed by `-certs` |
 | `POD_NAMESPACE` | the namespace of the service account | The namespace of the webhook Service, the certificate Secret, and member Secrets when using `Members` |
 
+The framework also reads the `OTEL_*` variables of OpenTelemetry. Tracing is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set. [OpenTelemetry](opentelemetry.md#turning-it-on) lists them.
+
 `WATCH_NAMESPACE` has no effect when a controller reconciles a cluster-scoped kind, because that kind needs the whole cluster.
 
 An unknown value of `LOG_LEVEL` stops the operator at start. The message names the variable and the values it accepts.

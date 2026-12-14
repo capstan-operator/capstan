@@ -13,6 +13,7 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/crd"
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type about struct{ opts Options }
@@ -36,6 +37,7 @@ func (a about) execute(ctx context.Context, c *console.Console) error {
 		{"Health port", strconv.Itoa(healthPort)},
 		{"Debug port", strconv.Itoa(debugPort) + ", 127.0.0.1 only"},
 		{"Probe paths", "/healthz, /readyz"},
+		{"Tracing", telemetry.Describe()},
 	}
 	if need.any() {
 		rows = append(rows,

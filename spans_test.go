@@ -1,0 +1,290 @@
+package operator
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	oteltrace "go.opentelemetry.io/otel/trace"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/telemetry"
+	"github.com/capstan-operator/capstan/tracing"
+)
+
+func tracedContext(t *testing.T) (context.Context, *tracetest.InMemoryExporter) {
+	t.Helper()
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+
+	return telemetry.WithTracer(t.Context(), provider.Tracer("test")), exporter
+}
+
+func spanNamed(t *testing.T, exporter *tracetest.InMemoryExporter, name string) tracetest.SpanStub {
+	t.Helper()
+	for _, span := range exporter.GetSpans() {
+		if span.Name == name {
+			return span
+		}
+	}
+	t.Fatalf("no span named %q in %v", name, exporter.GetSpans().Snapshots())
+
+	return tracetest.SpanStub{}
+}
+
+type quota struct{}
+
+func (quota) Name() string        { return "quota" }
+func (quota) Description() string { return "Show the quota" }
+func (quota) Run(ctx context.Context, c *console.Console) error {
+	_, span := tracing.Start(ctx, "ResolveQuota")
+	span.End()
+	c.Line("10")
+
+	return nil
+}
+
+func TestAConsoleCommandIsOneSpanAndTheSpansOfItsOwnCodeNestUnderIt(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	var out, errs bytes.Buffer
+
+	code := Execute(ctx, Options{Name: "caches", Commands: []Command{quota{}}}, []string{"quota"}, strings.NewReader(""), &out, &errs)
+
+	command := spanNamed(t, exporter, "command quota")
+	inner := spanNamed(t, exporter, "ResolveQuota")
+	if code != 0 || inner.Parent.SpanID() != command.SpanContext.SpanID() || command.Parent.IsValid() {
+		t.Fatalf("code = %d, stderr = %q, command = %+v, inner = %+v", code, errs.String(), command, inner)
+	}
+}
+
+func TestABuiltInCommandIsTracedLikeAnyOther(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	code := Execute(ctx, Options{Name: "caches"}, []string{"about"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if span := spanNamed(t, exporter, "command about"); code != 0 || span.Status.Code == codes.Error {
+		t.Fatalf("code = %d, status = %v", code, span.Status)
+	}
+}
+
+func TestACommandThatFailsMarksItsSpanAsFailed(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	code := Execute(ctx, Options{Name: "caches"}, []string{"explain"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if span := spanNamed(t, exporter, "command explain"); code == 0 || span.Status.Code != codes.Error {
+		t.Fatalf("code = %d, status = %v", code, span.Status)
+	}
+}
+
+type runForever struct{}
+
+func (runForever) Name() string                                { return "run" }
+func (runForever) Description() string                         { return "Run the operator" }
+func (runForever) Run(context.Context, *console.Console) error { return nil }
+
+func TestTheRunCommandIsTheOperatorItselfAndStartsNoSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	runCtx, end := startCommandSpan(ctx, []Command{runForever{}}, []string{"run", "--local"})
+	end(nil)
+
+	if oteltrace.SpanFromContext(runCtx).SpanContext().IsValid() || len(exporter.GetSpans()) != 0 {
+		t.Fatalf("run started a span: %v", exporter.GetSpans())
+	}
+}
+
+func TestAReconcileStartsItsOwnTraceEvenUnderAnotherSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	parentCtx, parent := telemetry.Tracer(ctx).Start(ctx, "outer")
+
+	_, span := startReconcileSpan(parentCtx, schema.GroupVersionKind{Kind: "Cache"}, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "sessions"}})
+	span.End()
+	parent.End()
+
+	got := spanNamed(t, exporter, "reconcile Cache")
+	if got.Parent.IsValid() || got.SpanContext.TraceID() == parent.SpanContext().TraceID() {
+		t.Fatalf("reconcile joined the outer trace: parent=%v trace=%v", got.Parent, got.SpanContext.TraceID())
+	}
+}
+
+func TestAnUnknownCommandStartsNoSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	Execute(ctx, Options{Name: "caches"}, []string{"nope"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if spans := exporter.GetSpans(); len(spans) != 0 {
+		t.Fatalf("spans = %v", spans)
+	}
+}
+
+func TestAWebhookCallIsOneSpanThatContinuesTheTraceOfItsCaller(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	var inside oteltrace.SpanContext
+	handler := tracedWebhook("/validate-cache", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		inside = oteltrace.SpanContextFromContext(r.Context())
+	}))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/validate-cache", nil)
+	req.Header.Set("traceparent", "00-0102030405060708090a0b0c0d0e0f10-0102030405060708-01")
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	span := spanNamed(t, exporter, "webhook /validate-cache")
+	if span.SpanContext.TraceID().String() != "0102030405060708090a0b0c0d0e0f10" || span.Parent.SpanID().String() != "0102030405060708" || inside.SpanID() != span.SpanContext.SpanID() {
+		t.Fatalf("span = %+v, inside = %v", span, inside)
+	}
+}
+
+func TestAWebhookThatAnswersWithAServerErrorFailsItsSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	handler := tracedWebhook("/convert", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "broken", http.StatusInternalServerError)
+	}))
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodPost, "/convert", nil))
+
+	if span := spanNamed(t, exporter, "webhook /convert"); span.Status.Code != codes.Error {
+		t.Fatalf("status = %v", span.Status)
+	}
+}
+
+func aboutRow(t *testing.T, key string) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := (about{Options{Name: "caches"}}).execute(t.Context(), console.New(strings.NewReader(""), &out, &out)); err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(out.String(), "\n") {
+		cells := strings.FieldsFunc(line, func(r rune) bool { return r == '│' || r == '┆' })
+		if len(cells) == 2 && strings.TrimSpace(cells[0]) == key {
+			return strings.TrimSpace(cells[1])
+		}
+	}
+	t.Fatalf("no %q row in\n%s", key, out.String())
+
+	return ""
+}
+
+func TestAboutShowsTracingOffWhenNoEndpointIsSet(t *testing.T) {
+	t.Setenv(telemetry.EndpointEnv, "")
+
+	if got := aboutRow(t, "Tracing"); got != "off" {
+		t.Fatalf("Tracing = %q", got)
+	}
+}
+
+func TestAboutShowsTracingOnWithTheEndpointAndTheProtocol(t *testing.T) {
+	t.Setenv(telemetry.EndpointEnv, "http://otel-collector:4317")
+
+	if got := aboutRow(t, "Tracing"); got != "on, http://otel-collector:4317 (grpc)" {
+		t.Fatalf("Tracing = %q", got)
+	}
+}
+
+func TestSpansOfACommandAreFlushedToTheCollectorWhenTheCommandEnds(t *testing.T) {
+	paths := make(chan string, 8)
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		paths <- r.URL.Path
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv(telemetry.EndpointEnv, collector.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+
+	code := Execute(t.Context(), Options{Name: "caches"}, []string{"about"}, strings.NewReader(""), io.Discard, io.Discard)
+
+	if got := <-paths; code != 0 || got != "/v1/traces" {
+		t.Fatalf("code = %d, collector path = %q", code, got)
+	}
+	if telemetry.Tracer(t.Context()) != nil {
+		t.Fatal("the tracer is still installed after the command ended")
+	}
+}
+
+func admissionSpan(t *testing.T, phase webhookPhase, run func(*Request, client.Object, client.Object) error) tracetest.SpanStub {
+	t.Helper()
+	ctx, exporter := tracedContext(t)
+	w := &Webhook{phase: phase, subject: reflect.TypeFor[*corev1.ConfigMap](), run: run}
+	handler := &admissionHandler{
+		group:    &webhookGroup{phase: phase, handlers: []*Webhook{w}},
+		reader:   &reconciler{binding: &Binding{}},
+		declared: &Binding{},
+		budget:   time.Second,
+	}
+	raw, err := json.Marshal(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "theme", Namespace: "caches"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := admission.Request{}
+	req.Object.Raw = raw
+	ctx, end := telemetry.Start(ctx, "webhook /admit")
+	handler.Handle(ctx, req)
+	end(nil)
+
+	return spanNamed(t, exporter, "webhook /admit")
+}
+
+func spanAttr(span tracetest.SpanStub, key string) (attribute.Value, bool) {
+	for _, kv := range span.Attributes {
+		if string(kv.Key) == key {
+			return kv.Value, true
+		}
+	}
+
+	return attribute.Value{}, false
+}
+
+func TestAWebhookSpanSaysAnAcceptedObjectWasAllowed(t *testing.T) {
+	span := admissionSpan(t, validatingPhase, func(*Request, client.Object, client.Object) error { return nil })
+
+	allowed, _ := spanAttr(span, "webhook.allowed")
+	_, hasReason := spanAttr(span, "webhook.reason")
+	if !allowed.AsBool() || hasReason || span.Status.Code == codes.Error {
+		t.Fatalf("attributes = %v, status = %v", span.Attributes, span.Status)
+	}
+}
+
+func TestAWebhookSpanSaysARefusedObjectWasDeniedWithTheReasonAndIsNotAFailure(t *testing.T) {
+	span := admissionSpan(t, validatingPhase, func(*Request, client.Object, client.Object) error {
+		return Invalid("data.theme", "dark is not allowed")
+	})
+
+	allowed, _ := spanAttr(span, "webhook.allowed")
+	reason, _ := spanAttr(span, "webhook.reason")
+	if allowed.AsBool() || !strings.Contains(reason.AsString(), "dark is not allowed") || span.Status.Code == codes.Error {
+		t.Fatalf("attributes = %v, status = %v", span.Attributes, span.Status)
+	}
+}
+
+func TestAMutatingWebhookSpanSaysWhetherItReturnedAPatch(t *testing.T) {
+	changed := admissionSpan(t, mutatingPhase, func(_ *Request, obj, _ client.Object) error {
+		obj.SetLabels(map[string]string{"tier": "standard"})
+
+		return nil
+	})
+	unchanged := admissionSpan(t, mutatingPhase, func(*Request, client.Object, client.Object) error { return nil })
+
+	patched, _ := spanAttr(changed, "webhook.patched")
+	notPatched, ok := spanAttr(unchanged, "webhook.patched")
+	if !patched.AsBool() || !ok || notPatched.AsBool() {
+		t.Fatalf("changed = %v, unchanged = %v", changed.Attributes, unchanged.Attributes)
+	}
+}

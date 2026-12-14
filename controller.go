@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -36,6 +37,7 @@ import (
 
 	"github.com/capstan-operator/capstan/date"
 	"github.com/capstan-operator/capstan/internal/scope"
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type reconciler struct {
@@ -188,9 +190,12 @@ func newList(scheme *runtime.Scheme, obj client.Object) (client.ObjectList, erro
 
 func (r *reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
 	ctx = withApplication(ctx)
-	tr := newTraceRun(ctx, req, r.gvkOf())
+	gvk := r.gvkOf()
+	ctx, span := startReconcileSpan(ctx, gvk, req)
+	tr := newTraceRun(ctx, req, gvk)
 	res, err := r.run(ctx, req, tr)
 	tr.finish(res, err)
+	endReconcileSpan(span, res, err)
 
 	return res, err
 }
@@ -224,6 +229,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 		return reconcile.Result{}, nil
 	}
 	tr.observe(obj)
+	noteGeneration(ctx, obj)
 	if !obj.GetDeletionTimestamp().IsZero() {
 		if r.holdsMembers(obj) {
 			tr.phase(PhaseRelease)
@@ -243,7 +249,10 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	if r.binding.finalize != nil && !controllerutil.ContainsFinalizer(obj, r.finalizer) {
 		before := obj.DeepCopyObject().(client.Object)
 		controllerutil.AddFinalizer(obj, r.finalizer)
-		if err := r.client.Patch(ctx, obj, client.MergeFrom(before)); err != nil {
+		spanCtx, end := startFinalizerSpan(ctx, obj, "add")
+		err := r.client.Patch(spanCtx, obj, client.MergeFrom(before))
+		end(err)
+		if err != nil {
 			return reconcile.Result{}, fmt.Errorf("add finalizer %s: %w", r.finalizer, err)
 		}
 
@@ -269,7 +278,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 		result = &Result{}
 	}
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
-	defer func() { r.recordEvents(request.redactor, obj, result.events) }()
+	defer func() { r.recordEvents(ctx, request.redactor, obj, result.events) }()
 	if result.err == nil {
 		result.err = request.firstErr()
 	}
@@ -403,7 +412,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 		result = &Result{}
 	}
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched)...)
-	r.recordEvents(request.redactor, obj, result.events)
+	r.recordEvents(ctx, request.redactor, obj, result.events)
 	if result.err == nil {
 		result.err = request.firstErr()
 	}
@@ -420,7 +429,10 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 	if result.released {
 		patchBase := obj.DeepCopyObject().(client.Object)
 		controllerutil.RemoveFinalizer(obj, r.finalizer)
-		if err := r.client.Patch(ctx, obj, client.MergeFrom(patchBase)); err != nil {
+		spanCtx, end := startFinalizerSpan(ctx, obj, "remove")
+		err := r.client.Patch(spanCtx, obj, client.MergeFrom(patchBase))
+		end(err)
+		if err != nil {
 			return reconcile.Result{}, fmt.Errorf("remove finalizer %s: %w", r.finalizer, err)
 		}
 
@@ -440,12 +452,14 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 	return reconcile.Result{RequeueAfter: result.Requeue()}, nil
 }
 
-func (r *reconciler) recordEvents(red *redactor, obj client.Object, evs []Event) {
+func (r *reconciler) recordEvents(ctx context.Context, red *redactor, obj client.Object, evs []Event) {
 	if r.recorder == nil {
 		return
 	}
 	for _, ev := range evs {
+		_, end := telemetry.Start(ctx, "event "+ev.Reason, attribute.String("reason", ev.Reason), attribute.String("type", string(ev.Type)))
 		r.recorder.Eventf(obj, nil, string(ev.Type), ev.Reason, ev.Reason, "%s", red.apply(ev.Message))
+		end(nil)
 	}
 }
 
@@ -457,7 +471,7 @@ func (r *reconciler) listOwned(ctx context.Context, subject client.Object) ([]cl
 		if err != nil {
 			return nil, err
 		}
-		if err := r.client.List(ctx, objs, client.InNamespace(subject.GetNamespace())); err != nil {
+		if err := r.listTraced(ctx, kind.new(), objs, client.InNamespace(subject.GetNamespace())); err != nil {
 			return nil, err
 		}
 		items, err := meta.ExtractList(objs)
@@ -506,7 +520,7 @@ func (r *reconciler) listFromCache(ctx context.Context, reads *readRun, sample c
 	if r.binding.watches(sample) {
 		reads.list(sample, namespace)
 	}
-	if err := r.client.List(ctx, list, opts...); err != nil {
+	if err := r.listTraced(ctx, sample, list, opts...); err != nil {
 		return nil, err
 	}
 	items, err := meta.ExtractList(list)
@@ -522,6 +536,20 @@ func (r *reconciler) listFromCache(ctx context.Context, reads *readRun, sample c
 	}
 
 	return out, nil
+}
+
+func (r *reconciler) listTraced(ctx context.Context, sample client.Object, list client.ObjectList, opts ...client.ListOption) (err error) {
+	ctx, end := startKindSpan(ctx, "list", kindName(sample), listNamespace(opts), "")
+	defer func() { end(err) }()
+
+	return r.client.List(ctx, list, opts...)
+}
+
+func listNamespace(opts []client.ListOption) string {
+	var o client.ListOptions
+	o.ApplyOptions(opts)
+
+	return o.Namespace
 }
 
 func (r *reconciler) indexReader(reads *readRun) listByFunc {
@@ -556,7 +584,10 @@ func (r *reconciler) getter(reads *readRun) getFunc {
 		if r.binding.watches(sample) {
 			reads.get(sample, key.Namespace, name)
 		}
-		if err := r.client.Get(ctx, key, sample); err != nil {
+		ctx, end := startKindSpan(ctx, "get", kindName(sample), key.Namespace, name)
+		err := r.client.Get(ctx, key, sample)
+		end(client.IgnoreNotFound(err))
+		if err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil, nil
 			}
@@ -625,13 +656,20 @@ func (r *reconciler) prune(ctx context.Context, owned, applied []client.Object, 
 		if keep[key] {
 			continue
 		}
-		if err := r.client.Delete(ctx, obj); client.IgnoreNotFound(err) != nil {
+		if err := r.deleteTraced(ctx, "prune", obj); client.IgnoreNotFound(err) != nil {
 			return fmt.Errorf("prune %s: %w", key, err)
 		}
 		tr.pruned(obj, "", "the handler did not list it")
 	}
 
 	return nil
+}
+
+func (r *reconciler) deleteTraced(ctx context.Context, verb string, obj client.Object) (err error) {
+	ctx, end := startObjectSpan(ctx, verb, obj)
+	defer func() { end(client.IgnoreNotFound(err)) }()
+
+	return r.client.Delete(ctx, obj)
 }
 
 func identity(scheme *runtime.Scheme, obj client.Object) (string, error) {
@@ -654,30 +692,40 @@ func (r *reconciler) apply(ctx context.Context, subject client.Object, objs []cl
 		}
 		obj.GetObjectKind().SetGroupVersionKind(gvk)
 		obj.SetManagedFields(nil)
-		if owned {
-			existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
-			err = r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing)
-			if err == nil && !metav1.IsControlledBy(existing, subject) {
-				return nil, fmt.Errorf("%s %s/%s: %w", gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
-			}
-			if err != nil && !apierrors.IsNotFound(err) {
-				return nil, fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
-			}
-			if err := controllerutil.SetControllerReference(subject, obj, scheme); err != nil {
-				return nil, err
-			}
+		if err := r.applyOne(ctx, subject, obj, gvk, owned, tr); err != nil {
+			return nil, err
 		}
-		if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
-			tr.applyFailed(obj, "", err)
-
-			return nil, fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
-		}
-		obj.GetObjectKind().SetGroupVersionKind(gvk)
-		tr.apply(obj, "", applyMode(owned))
 		applied = append(applied, obj)
 	}
 
 	return applied, nil
+}
+
+func (r *reconciler) applyOne(ctx context.Context, subject, obj client.Object, gvk schema.GroupVersionKind, owned bool, tr *traceRun) (err error) {
+	ctx, end := startObjectSpan(ctx, "apply", obj, attribute.String("mode", applyMode(owned)))
+	defer func() { end(err) }()
+	if owned {
+		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
+		err = r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing)
+		if err == nil && !metav1.IsControlledBy(existing, subject) {
+			return fmt.Errorf("%s %s/%s: %w", gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
+		}
+		if err != nil && !apierrors.IsNotFound(err) {
+			return fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
+		}
+		if err := controllerutil.SetControllerReference(subject, obj, r.client.Scheme()); err != nil {
+			return err
+		}
+	}
+	if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+		tr.applyFailed(obj, "", err)
+
+		return fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
+	}
+	obj.GetObjectKind().SetGroupVersionKind(gvk)
+	tr.apply(obj, "", applyMode(owned))
+
+	return nil
 }
 
 func (r *reconciler) patch(ctx context.Context, objs []client.Object, tr *traceRun) ([]client.Object, error) {
@@ -692,26 +740,39 @@ func (r *reconciler) patch(ctx context.Context, objs []client.Object, tr *traceR
 		if !r.binding.patches(obj) {
 			return nil, fmt.Errorf("patch %s %s: %T is not declared on the binding, add Patches", gvk.Kind, obj.GetName(), obj)
 		}
-		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
-		if err := r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
-			if apierrors.IsNotFound(err) {
-				continue
-			}
-
-			return nil, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)
+		found, err := r.patchOne(ctx, obj, gvk, tr)
+		if err != nil {
+			return nil, err
 		}
-		obj.GetObjectKind().SetGroupVersionKind(gvk)
-		obj.SetManagedFields(nil)
-		if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
-			tr.applyFailed(obj, "", err)
-
-			return nil, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)
+		if found {
+			patched = append(patched, obj)
 		}
-		tr.apply(obj, "", "patch")
-		patched = append(patched, obj)
 	}
 
 	return patched, nil
+}
+
+func (r *reconciler) patchOne(ctx context.Context, obj client.Object, gvk schema.GroupVersionKind, tr *traceRun) (found bool, err error) {
+	ctx, end := startObjectSpan(ctx, "patch", obj)
+	defer func() { end(err) }()
+	existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
+	if err := r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)
+	}
+	obj.GetObjectKind().SetGroupVersionKind(gvk)
+	obj.SetManagedFields(nil)
+	if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+		tr.applyFailed(obj, "", err)
+
+		return false, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)
+	}
+	tr.apply(obj, "", "patch")
+
+	return true, nil
 }
 
 func applyMode(owned bool) string {
@@ -724,7 +785,7 @@ func applyMode(owned bool) string {
 
 func (r *reconciler) remove(ctx context.Context, objs []client.Object, tr *traceRun) error {
 	for _, obj := range objs {
-		if err := r.client.Delete(ctx, obj); client.IgnoreNotFound(err) != nil {
+		if err := r.deleteTraced(ctx, "delete", obj); client.IgnoreNotFound(err) != nil {
 			return fmt.Errorf("delete %T %s: %w", obj, obj.GetName(), err)
 		}
 		tr.pruned(obj, "", "the handler asked for the delete")
@@ -739,8 +800,18 @@ func (r *reconciler) patchStatus(ctx context.Context, red *redactor, before, sub
 	if equality.Semantic.DeepEqual(statusOf(before), statusOf(subject)) {
 		return nil
 	}
-	if err := r.client.Status().Patch(ctx, subject, client.MergeFrom(before)); err != nil {
+	if err := r.patchSubjectStatus(ctx, before, subject); err != nil {
 		return fmt.Errorf("patch status of %s: %w", subject.GetName(), err)
+	}
+
+	return nil
+}
+
+func (r *reconciler) patchSubjectStatus(ctx context.Context, before, subject client.Object) (err error) {
+	ctx, end := startObjectSpan(ctx, "status", subject)
+	defer func() { end(err) }()
+	if err := r.client.Status().Patch(ctx, subject, client.MergeFrom(before)); err != nil {
+		return err
 	}
 	awaitResourceVersion(ctx, r.client, subject, cacheWait, cacheWaitStep)
 
@@ -765,12 +836,7 @@ func (r *reconciler) writeStatus(ctx context.Context, red *redactor, before, sub
 		return nil
 	}
 
-	if err := r.client.Status().Patch(ctx, subject, client.MergeFrom(before)); err != nil {
-		return err
-	}
-	awaitResourceVersion(ctx, r.client, subject, cacheWait, cacheWaitStep)
-
-	return nil
+	return r.patchSubjectStatus(ctx, before, subject)
 }
 
 const (

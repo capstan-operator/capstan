@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -281,7 +282,14 @@ func (r *reconciler) setMemberState(ctx context.Context, subject, before client.
 		obj.SetAnnotations(notes)
 	}
 	apply(patched)
-	if err := r.client.Patch(ctx, patched, client.MergeFrom(base)); err != nil {
+	action := "remove"
+	if finalizer {
+		action = "add"
+	}
+	spanCtx, end := startFinalizerSpan(ctx, patched, action)
+	err := r.client.Patch(spanCtx, patched, client.MergeFrom(base))
+	end(err)
+	if err != nil {
 		return fmt.Errorf("set finalizer %s: %w", r.memberFinalizer, err)
 	}
 	apply(subject)
@@ -333,7 +341,10 @@ func (r *reconciler) applyIn(ctx context.Context, subject client.Object, m *memb
 
 		obj.GetObjectKind().SetGroupVersionKind(gvk)
 		obj.SetManagedFields(nil)
-		if err := cl.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+		_, end := startObjectSpan(ctx, "apply", obj, attribute.String("member", m.name))
+		err = cl.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership)
+		end(err)
+		if err != nil {
 			tr.applyFailed(obj, m.name, err)
 
 			return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
@@ -373,7 +384,10 @@ func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member
 			if keep[key] {
 				continue
 			}
-			if err := cl.Delete(ctx, obj); client.IgnoreNotFound(err) != nil {
+			_, end := startObjectSpan(ctx, "prune", obj, attribute.String("member", m.name))
+			err = client.IgnoreNotFound(cl.Delete(ctx, obj))
+			end(err)
+			if err != nil {
 				return fmt.Errorf("member %s: prune %s: %w", m.name, key, err)
 			}
 			tr.pruned(obj, m.name, "the handler did not list it")

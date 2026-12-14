@@ -128,7 +128,7 @@ Capstan mirrors only what an operator needs. Everything else is plain Go: add th
 | Queue | Any Go queue client |
 | Mail | Any Go mail library |
 
-The framework also mirrors packages for events, processes, tracing and `log.With`. They are not wired into the operator yet, so do not call them.
+The framework also mirrors packages for events, processes and `log.With`. They are not wired into the operator yet, so do not call them. Tracing is wired: see [OpenTelemetry](opentelemetry.md).
 
 <a name="available-helpers"></a>
 ## Available helpers

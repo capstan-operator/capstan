@@ -171,6 +171,8 @@ The framework does not check the count. The Deployment sets it, and `build` writ
 | `WEBHOOK_SERVICE` | `build` ran with `--service` |
 | `WATCH_NAMESPACE` | `build` ran with `--watch-namespace` |
 | `LOG_LEVEL` | You want a level other than `info` |
+| `POD_NAME` | You trace with [OpenTelemetry](opentelemetry.md#in-a-cluster) and want each span to name its pod. Use the field reference `metadata.name` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | You send traces to a collector. See [OpenTelemetry](opentelemetry.md#turning-it-on) |
 
 Your own variables, read in `services.New`, go in the same `env`. See [Configuration](configuration.md#variables-the-framework-reads).
 

@@ -7,11 +7,13 @@ import (
 	"io"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
 	"github.com/capstan-operator/capstan/internal/scope"
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 // LogOptions say which logs of a pod Request.Logs reads.
@@ -112,7 +114,11 @@ func (r *Request) readLogs(pod string, opts []LogOption, source logSource) (stri
 		return "", err
 	}
 
-	return reader.Logs(r.ctx, namespace, pod, o)
+	ctx, end := telemetry.Start(r.ctx, "logs", attribute.String("namespace", namespace), attribute.String("pod", pod))
+	out, err := reader.Logs(ctx, namespace, pod, o)
+	end(err)
+
+	return out, err
 }
 
 type podLogReader struct {
