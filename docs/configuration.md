@@ -148,7 +148,7 @@ The command checks that each port is free before it starts. A port in use gives 
 <a name="running-locally"></a>
 ## Running locally
 
-`capstan dev` starts a kind cluster, installs the CRDs and runs the operator against it. It passes `--local` to `run`.
+`capstan dev` uses the cluster of your kubeconfig, installs the CRDs and runs the operator against it. It never creates a cluster. It passes `--local` to `run`.
 
 With `--local`, leader election is off. A local run serves no port until you pass one of the port flags. Then each port you leave out keeps the default of the table above. In a cluster, leader election is on, and the lock uses `Options.Name`.
 
