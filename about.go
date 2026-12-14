@@ -14,6 +14,7 @@ import (
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/crd"
 	"github.com/capstan-operator/capstan/internal/otel"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 type about struct{ opts Options }
@@ -52,7 +53,7 @@ func (a about) execute(ctx context.Context, c *console.Console) error {
 	if v, ok := frameworkVersion(); ok {
 		rows = append(rows, []string{"Framework", v})
 	}
-	c.Table([]string{"Property", "Value"}, rows)
+	ui.Table(c, []string{"Property", "Value"}, rows)
 
 	var kinds [][]string
 	if kindsErr == nil {
@@ -66,7 +67,7 @@ func (a about) execute(ctx context.Context, c *console.Console) error {
 	}
 	if len(kinds) > 0 {
 		c.NewLine()
-		c.Table([]string{"Kind", "API version", "Short names", "Scope"}, kinds)
+		ui.Table(c, []string{"Kind", "API version", "Short names", "Scope"}, kinds)
 	}
 
 	return nil

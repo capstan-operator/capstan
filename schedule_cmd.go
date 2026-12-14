@@ -9,6 +9,7 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/date"
+	"github.com/capstan-operator/capstan/internal/ui"
 	"github.com/capstan-operator/capstan/schedule"
 )
 
@@ -62,7 +63,7 @@ func (s scheduleList) execute(ctx context.Context, c *console.Console) error {
 		}
 		rows[i] = []string{item.Name, item.Expression, next, overlap}
 	}
-	c.Table([]string{"Task", "Expression", "Next Run", "Without overlap"}, rows)
+	ui.Table(c, []string{"Task", "Expression", "Next Run", "Without overlap"}, rows)
 
 	return nil
 }

@@ -1,0 +1,65 @@
+
+[TestATableAtANormalWidthKeepsEveryCellOnOneLine - 1]
+┌──────────────────┬───────────┬────────────────────────────────────────────────┐
+│ Task             │ Schedule  │ Command                                        │
+├──────────────────┼───────────┼────────────────────────────────────────────────┤
+│ reports:generate │ 0 6 * * * │ app reports:generate --format=pdf --to=finance │
+│ prune            │ * * * * * │ app prune                                      │
+└──────────────────┴───────────┴────────────────────────────────────────────────┘
+
+---
+
+[TestATableAtFiftyColumnsWrapsTheColumnsAfterTheFirst - 1]
+┌──────────────────┬──────────┬──────────────────┐
+│ Task             │ Schedule │ Command          │
+├──────────────────┼──────────┼──────────────────┤
+│ reports:generate │ 0 6 * *  │ app              │
+│                  │ *        │ reports:generate │
+│                  │          │ --format=pdf --  │
+│                  │          │ to=finance       │
+│ prune            │ * * * *  │ app prune        │
+│                  │ *        │                  │
+└──────────────────┴──────────┴──────────────────┘
+
+---
+
+[TestATableAtTwentyColumnsKeepsItsNaturalWidthRatherThanBreakTheFirstColumn - 1]
+┌──────────────────┬───────────┬────────────────────────────────────────────────┐
+│ Task             │ Schedule  │ Command                                        │
+├──────────────────┼───────────┼────────────────────────────────────────────────┤
+│ reports:generate │ 0 6 * * * │ app reports:generate --format=pdf --to=finance │
+└──────────────────┴───────────┴────────────────────────────────────────────────┘
+
+---
+
+[TestATableOffATerminalDoesNotWrap - 1]
+┌──────────────────┬───────────┬────────────────────────────────────────────────┐
+│ Task             │ Schedule  │ Command                                        │
+├──────────────────┼───────────┼────────────────────────────────────────────────┤
+│ reports:generate │ 0 6 * * * │ app reports:generate --format=pdf --to=finance │
+│ prune            │ * * * * * │ app prune                                      │
+└──────────────────┴───────────┴────────────────────────────────────────────────┘
+
+---
+
+[TestATableWithPaintedCellsAlignsByTheTextTheyShow - 1]
+┌───────────┬──────────────────┐
+│ Status    │ Note             │
+├───────────┼──────────────────┤
+│ Completed │ the import       │
+│           │ finished after   │
+│           │ reading every    │
+│           │ row              │
+└───────────┴──────────────────┘
+
+---
+
+[TestATableHandlesJaggedRows - 1]
+┌───┬───┐
+│ A │ B │
+├───┼───┤
+│ 1 │   │
+│ 2 │ 3 │
+└───┴───┘
+
+---
