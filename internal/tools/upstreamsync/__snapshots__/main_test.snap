@@ -1,0 +1,35 @@
+
+[TestSyncRewritesImportsAndRecordsChecksums - 1]
+package pkg
+
+import (
+    "fmt"
+
+    "example.com/local/internal/scope"
+    other "example.com/local/log"
+    "go.laravel.com.evil/x"
+)
+
+// Keep this comment.
+func Run() { fmt.Println(scope.X, other.Y, x.Z) }
+
+---
+
+[TestSyncRewritesImportsAndRecordsChecksums - 2]
+repository: https://example.com/up
+version: v1.0.0
+commit: <commit>
+date: 2026-01-01T00:00:00Z
+paths:
+  pkg
+  other
+checksums:
+  pkg sha256:2803177d71d098993e5c47d23ceba9838e8bed57a4f0ea8e5d2080baf3208ee3
+  other sha256:0cb5f089cf0c17a9992776dd745f25ef092abeb7ae836d2446950233755d729d
+
+---
+
+[TestCheckListsEveryPathWhoseFilesWereEditedAddedOrRemoved - 1]
+pkg
+other
+---

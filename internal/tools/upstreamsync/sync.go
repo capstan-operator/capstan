@@ -1,0 +1,156 @@
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+func localModulePath(root string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, "module "); ok {
+			return strings.TrimSpace(rest), nil
+		}
+	}
+	return "", fmt.Errorf("%s/go.mod has no module line", root)
+}
+
+func git(dir string, args ...string) error {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, out)
+	}
+	return nil
+}
+
+func fetchCommit(repository, commit, dir string) error {
+	steps := [][]string{
+		{"init", "-q"},
+		{"fetch", "-q", "--depth", "1", "--filter=blob:none", repository, commit},
+		{"checkout", "-q", "FETCH_HEAD"},
+	}
+	for _, args := range steps {
+		if err := git(dir, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyPath(srcRoot, dstRoot, path, localModule string) error {
+	src := filepath.Join(srcRoot, filepath.FromSlash(path))
+	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
+	if _, err := os.Stat(src); err != nil {
+		return fmt.Errorf("path %s is missing upstream: %w", path, err)
+	}
+	if err := os.RemoveAll(dst); err != nil {
+		return err
+	}
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(p, ".go") {
+			if data, err = rewriteImports(data, p, localModule); err != nil {
+				return err
+			}
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		out := filepath.Join(dst, rel)
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(out, data, info.Mode().Perm())
+	})
+}
+
+func computeChecksums(root string, paths []string) (map[string]string, error) {
+	sums := map[string]string{}
+	for _, p := range paths {
+		sum, err := checksumTree(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			return nil, err
+		}
+		sums[p] = sum
+	}
+	return sums, nil
+}
+
+func runSync(root, source string) error {
+	file := filepath.Join(root, "UPSTREAM")
+	u, err := readUpstream(file)
+	if err != nil {
+		return err
+	}
+	module, err := localModulePath(root)
+	if err != nil {
+		return err
+	}
+	if source == "" {
+		source = u.Repository
+	}
+	tmp, err := os.MkdirTemp("", "upstreamsync-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	if err := fetchCommit(source, u.Commit, tmp); err != nil {
+		return err
+	}
+	for _, p := range u.Paths {
+		if err := copyPath(tmp, root, p, module); err != nil {
+			return err
+		}
+	}
+	return record(root)
+}
+
+func record(root string) error {
+	file := filepath.Join(root, "UPSTREAM")
+	u, err := readUpstream(file)
+	if err != nil {
+		return err
+	}
+	if u.Checksums, err = computeChecksums(root, u.Paths); err != nil {
+		return err
+	}
+	return writeUpstream(file, u)
+}
+
+func check(root string) ([]string, error) {
+	u, err := readUpstream(filepath.Join(root, "UPSTREAM"))
+	if err != nil {
+		return nil, err
+	}
+	sums, err := computeChecksums(root, u.Paths)
+	if err != nil {
+		return nil, err
+	}
+	var differing []string
+	for _, p := range u.Paths {
+		if u.Checksums[p] != sums[p] {
+			differing = append(differing, p)
+		}
+	}
+	return differing, nil
+}
