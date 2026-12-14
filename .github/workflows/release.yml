@@ -24,59 +24,49 @@ jobs:
       - name: Test CLI
         run: go test ./cmd/capstan/...
 
-  build:
+  snapshot:
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        target: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
 
-      - name: Build archive
-        env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          GOOS="${TARGET%/*}"
-          GOARCH="${TARGET#*/}"
-          stage="stage"
-          mkdir -p "$stage" dist
-          CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
-            go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$stage/capstan" ./cmd/capstan
-          cp LICENSE.md LICENSE.laravel.md "$stage/"
-          tar -C "$stage" -czf "dist/capstan_${VERSION}_${GOOS}_${GOARCH}.tar.gz" capstan LICENSE.md LICENSE.laravel.md
-          echo "ARTIFACT=archive-${GOOS}-${GOARCH}" >> "$GITHUB_ENV"
+      - uses: anchore/sbom-action/download-syft@v0
 
-      - uses: actions/upload-artifact@v7
+      - uses: goreleaser/goreleaser-action@v7
         with:
-          name: ${{ env.ARTIFACT }}
-          path: dist/*.tar.gz
-          retention-days: 1
+          version: "~> v2"
+          args: release --snapshot --clean --skip=sign,publish
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [test, build]
+    needs: [test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
         with:
-          pattern: archive-*
-          path: dist
-          merge-multiple: true
+          fetch-depth: 0
 
-      - name: Publish GitHub Release
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: sigstore/cosign-installer@v4.1.4
+
+      - uses: anchore/sbom-action/download-syft@v0
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum *.tar.gz > checksums.txt
-          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --generate-notes *.tar.gz checksums.txt
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
