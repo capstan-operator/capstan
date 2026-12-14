@@ -32,38 +32,84 @@ error: not in a capstan project
 
 [TestTheHelpOfTheCLIListsItsCommandsAndTheProjectCommands - 1]
 Run a command of the current project with "capstan <command> ...".
-
-Project commands:
-  about                   Show the operator name, group and kinds
-  make:resource <Kind>    Add a resource, its reconcile, factory and tests
-  make:settings <Name>    Add settings an admin edits live
-  make:version <v> <Kind> Add an API version of a resource
-  build                   Write the CRDs, RBAC and webhook manifests
-  migrate                 Rewrite stored objects after a new version
-  run                     Run the operator
-  explain [<kind>/<name>] Say why an object is in its state
-  install                 Apply the CRDs to the current cluster
-  schedule:list           List the scheduled tasks and their next run
-
-Every command other than "new", "dev", "self-update", "version" and "completion" goes to the project's own binary.
-Run "capstan about" inside a project for its details.
+Commands that the project adds appear when you run "capstan list" inside a project.
 
 Usage:
   capstan [flags]
   capstan [command]
 
-Available Commands:
-  completion  Generate the autocompletion script for the specified shell
-  dev         Run the operator against a cluster from your kubeconfig and rebuild on change
-  help        Help about any command
-  list        List the commands of the CLI and of the project
-  new         Create a new operator project
-  self-update Update capstan to the latest release
-  version     Print the CLI version
+CLI commands:
+  dev           Run the operator against a cluster from your kubeconfig and rebuild on change
+  list          List the commands of the CLI and of the project
+  new           Create a new operator project
+  self-update   Update capstan to the latest release
+  version       Print the CLI version
+
+Project commands:
+  about         Show the operator name, group and kinds
+  build         Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes
+  explain       Say why an object is in its state
+  install       Apply the CRDs to the current cluster
+  make:resource Create a resource: API types, controller, factory and tests
+  make:settings Create a cluster-scoped kind that an admin edits while the operator runs
+  make:version  Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test
+  migrate       Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
+  run           Run the controllers until the process is stopped, with --local no port is served until a port flag is given
+  schedule:list List the scheduled tasks and their next run time
+
+Additional Commands:
+  completion    Generate the autocompletion script for the specified shell
+  help          Help about any command
 
 Flags:
   -h, --help   help for capstan
 
 Use "capstan [command] --help" for more information about a command.
+
+---
+
+[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/migrate - 1]
+Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
+
+Usage:
+  capstan migrate [flags]
+
+Flags:
+  -h, --help   help for migrate
+
+---
+
+[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/about - 1]
+Show the operator name, group and kinds
+
+Usage:
+  capstan about [flags]
+
+Flags:
+  -h, --help   help for about
+
+---
+
+[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/make:version - 1]
+Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test
+
+Usage:
+  capstan make:version VERSION KIND [flags]
+
+Flags:
+  -h, --help   help for make:version
+
+---
+
+[TestTheNextStepsAfterNewAreOneLinePerStep - 1]
+
+Created tunnels.
+
+Next steps:
+  cd tunnels
+  Set Name and Group in bootstrap/app.go
+  capstan make:resource Widget --group=example.com
+  kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
+  KUBECONFIG=bin/kubeconfig capstan dev
 
 ---

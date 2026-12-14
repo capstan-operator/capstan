@@ -87,11 +87,12 @@ func (e *explainClient) explain(ctx context.Context, kind explainKind, namespace
 
 type devSource struct {
 	port   int
+	label  string
 	client *explainClient
 }
 
 func (d *devSource) Describe() string {
-	return fmt.Sprintf("the local operator of the dev command, on localhost:%d", d.port)
+	return fmt.Sprintf("%s, on localhost:%d", d.label, d.port)
 }
 
 func (d *devSource) Subjects(ctx context.Context, kind explainKind) (SubjectList, error) {
@@ -113,7 +114,11 @@ func openDevSource(ctx context.Context, dir string) (*devSource, error) {
 	if err != nil || port <= 0 || port > 65535 {
 		return nil, fmt.Errorf("%s does not hold a port", devHealthFile)
 	}
-	source := &devSource{port: port, client: newExplainClient("http://127.0.0.1:" + strconv.Itoa(port))}
+	return probeLocalSource(ctx, port, "the local operator of the dev command")
+}
+
+func probeLocalSource(ctx context.Context, port int, label string) (*devSource, error) {
+	source := &devSource{port: port, label: label, client: newExplainClient("http://127.0.0.1:" + strconv.Itoa(port))}
 	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(probe, http.MethodGet, source.client.base+"/healthz", nil)
@@ -122,7 +127,7 @@ func openDevSource(ctx context.Context, dir string) (*devSource, error) {
 	}
 	resp, err := source.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("nothing answers on localhost:%d, the dev command is not running", port)
+		return nil, fmt.Errorf("nothing answers on localhost:%d, the operator is not running", port)
 	}
 	resp.Body.Close()
 

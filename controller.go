@@ -586,6 +586,9 @@ func (r *reconciler) getter(reads *readRun) getFunc {
 		}
 		ctx, end := startKindSpan(ctx, "get", kindName(sample), key.Namespace, name)
 		err := r.client.Get(ctx, key, sample)
+		if r.webhook && r.api != nil && apierrors.IsNotFound(err) {
+			err = r.api.Get(ctx, key, sample)
+		}
 		end(client.IgnoreNotFound(err))
 		if err != nil {
 			if apierrors.IsNotFound(err) {

@@ -86,13 +86,18 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err := addIndexes(ctx, mgr, *router.bindings); err != nil {
 		return err
 	}
+	var controllers manager.Manager = mgr
+	gate := make(chan struct{})
+	if store != nil {
+		controllers = gatedManager{Manager: mgr, gate: gate}
+	}
 	for _, b := range *router.bindings {
-		if err := b.register(ctx, mgr, opts.Name, members); err != nil {
+		if err := b.register(ctx, controllers, opts.Name, members); err != nil {
 			return err
 		}
 	}
 	if need.any() {
-		if err := addWebhooks(ctx, mgr, cfg, opts, router, need, store, id); err != nil {
+		if err := addWebhooks(ctx, mgr, cfg, opts, router, need, store, gate, id); err != nil {
 			return err
 		}
 	}

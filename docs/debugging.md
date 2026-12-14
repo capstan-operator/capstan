@@ -59,6 +59,8 @@ Run `explain` from the folder of the operator project. It is a command of your o
 
 `capstan dev` picks a free debug port, passes it to the operator and writes it to `bin/dev/health`. `explain` reads that file and asks `localhost`. Pass `--debug-port` to `capstan dev` to choose the port, or `--debug-port=0` to turn the endpoint off. Then `explain` has no local operator to ask.
 
+For a standalone `capstan run --local --debug-port=8082`, pass the same flag to `explain`: `capstan explain lantern/porch --debug-port=8082`. When something answers on that port of `localhost`, `explain` asks it. When nothing answers, `explain` goes on to the cluster and uses the port for the pod.
+
 <a name="in-a-cluster"></a>
 ### In a cluster
 
@@ -69,7 +71,7 @@ Only the leader has the traces of its reconciles. A pod that is not the leader a
 | Flag | Use |
 |---|---|
 | `--pod` | Ask this pod and skip the lease |
-| `--debug-port` | The debug port of the operator, 8082 by default |
+| `--debug-port` | The debug port of the operator, 8082 by default. A local operator on this port wins over the cluster |
 | `--operator-namespace` | The namespace of the operator, `POD_NAMESPACE` or the operator name by default |
 | `--kubeconfig`, `--context` | The cluster to use |
 

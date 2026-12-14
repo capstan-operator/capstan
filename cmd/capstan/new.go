@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
 )
 
@@ -69,11 +70,8 @@ func newProject(args []string) int {
 			return 1
 		}
 	}
-	todo := "Set Name and Group in bootstrap/app.go"
-	if named {
-		todo = "Set Group in bootstrap/app.go"
-	}
-	stdio().Linef("\nCreated %s.\n\nNext steps:\n  cd %s\n  %s\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev", name, name, todo, filepath.Base(name))
+	printNextSteps(stdio(), name, named)
+
 	return 0
 }
 
@@ -265,4 +263,20 @@ func goQuiet(dir string, args ...string) error {
 		stdio().Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
 	}
 	return err
+}
+
+func printNextSteps(c *console.Console, name string, named bool) {
+	todo := "Set Name and Group in bootstrap/app.go"
+	if named {
+		todo = "Set Group in bootstrap/app.go"
+	}
+	c.NewLine()
+	c.Linef("Created %s.", name)
+	c.NewLine()
+	c.Line("Next steps:")
+	c.Linef("  cd %s", name)
+	c.Linef("  %s", todo)
+	c.Line("  capstan make:resource Widget --group=example.com")
+	c.Linef("  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig", filepath.Base(name))
+	c.Line("  KUBECONFIG=bin/kubeconfig capstan dev")
 }

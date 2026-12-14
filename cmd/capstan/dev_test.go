@@ -217,7 +217,7 @@ func TestDevPrintsTheClusterLineThenRefusesARemoteClusterBeforeBuilding(t *testi
 	root := fakeProject(t, "orders")
 	file := writeKubeconfig(t, t.TempDir(), "work", map[string]string{"work": "https://api.example.com"})
 
-	out, code := operatorIn(t, root, []string{"KUBECONFIG=" + file}, "dev")
+	out, code := operatorIn(t, root, []string{"KUBECONFIG=" + file}, "dev", "--metrics-port=0", "--webhook-port=0")
 
 	if code != 1 || !strings.Contains(out, "cluster: work (https://api.example.com)") || !strings.Contains(out, "--yes") {
 		t.Fatalf("got %d: %s", code, out)
@@ -321,4 +321,23 @@ func TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
 		t.Fatalf("code=%d", code)
 	}
 	matchSnapshot(t, out[strings.Index(out, "error:"):])
+}
+
+func TestDevExitsWithThePortInUseDiagnosticBeforeTouchingAnythingWhenAPortIsTaken(t *testing.T) {
+	l, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	root := fakeProject(t, "orders")
+
+	out, code := operatorIn(t, root, nil, "dev", "--health-port="+port, "--metrics-port=0", "--webhook-port=0")
+
+	if code != 1 || !strings.Contains(out, "port "+port+" is in use") || !strings.Contains(out, "--health-port") {
+		t.Fatalf("got %d: %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "bin")); err == nil {
+		t.Error("something was built or written before the port check")
+	}
 }

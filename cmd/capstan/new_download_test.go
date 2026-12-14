@@ -5,12 +5,15 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/capstan-operator/capstan/console"
 )
 
 func starterArchive(t *testing.T) []byte {
@@ -113,5 +116,23 @@ func TestNewStopsWhenTheStarterCannotBeDownloaded(t *testing.T) {
 
 	if code := newProject([]string{"demo"}); code != 1 {
 		t.Errorf("newProject = %d, want 1", code)
+	}
+}
+
+func TestTheNextStepsAfterNewAreOneLinePerStep(t *testing.T) {
+	var out bytes.Buffer
+
+	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), "tunnels", false)
+
+	matchSnapshot(t, out.String())
+}
+
+func TestTheNextStepsOfANamedOperatorOnlyAskForTheGroup(t *testing.T) {
+	var out bytes.Buffer
+
+	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), "tunnels", true)
+
+	if !strings.Contains(out.String(), "  Set Group in bootstrap/app.go\n") || strings.Contains(out.String(), "Name and Group") {
+		t.Fatalf("out = %q", out.String())
 	}
 }

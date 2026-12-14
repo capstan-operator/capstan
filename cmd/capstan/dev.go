@@ -115,6 +115,9 @@ func runDev(opts devOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := checkDevPorts(opts, os.Args[1:]); err != nil {
+		return err
+	}
 	home, _ := os.UserHomeDir()
 	target, err := resolveCluster(opts.kubeconfig, opts.context, os.Getenv("KUBECONFIG"), home)
 	if err != nil {
@@ -159,6 +162,30 @@ func runDev(opts devOptions) error {
 	}
 
 	return runAir(root, env, airArgs(opts))
+}
+
+type devPort struct {
+	flag string
+	port int
+}
+
+func checkDevPorts(opts devOptions, args []string) error {
+	wanted := []devPort{{"metrics-port", opts.metricsPort}, {"health-port", opts.healthPort}, {"webhook-port", opts.webhookPort}}
+	if opts.debugGiven {
+		wanted = append(wanted, devPort{"debug-port", opts.debugPort})
+	}
+	for _, w := range wanted {
+		if w.port <= 0 {
+			continue
+		}
+		l, err := net.Listen("tcp", ":"+strconv.Itoa(w.port))
+		if err != nil {
+			return diag.PortInUse(args, w.port, w.flag)
+		}
+		l.Close()
+	}
+
+	return nil
 }
 
 func setUpWebhooks(opts *devOptions, target cluster, binary, root string) error {

@@ -55,7 +55,7 @@ func (h contextHandler) WithGroup(name string) slog.Handler {
 }
 
 func (h contextHandler) Handle(ctx context.Context, rec slog.Record) error {
-	if quiet, changed := quietCertStartup(rec, h.quietUntil); changed {
+	if quiet, changed := quietStartupRace(rec, h.quietUntil); changed {
 		if !h.inner.Enabled(ctx, slog.LevelInfo) {
 			return nil
 		}
@@ -91,9 +91,11 @@ const (
 	certRefreshFailed = "could not refresh CA and server certs"
 	certNotWellFormed = "secret is not well-formed, cannot update webhook configurations"
 	certConflict      = "the object has been modified"
+	leaseRaceMessage  = "Error initially creating lease lock"
+	leaseRaceDetail   = "already exists"
 )
 
-func quietCertStartup(rec slog.Record, until time.Time) (slog.Record, bool) {
+func quietStartupRace(rec slog.Record, until time.Time) (slog.Record, bool) {
 	if rec.Level != slog.LevelError || !rec.Time.Before(until) {
 		return rec, false
 	}
@@ -101,6 +103,13 @@ func quietCertStartup(rec slog.Record, until time.Time) (slog.Record, bool) {
 	if rec.Message == certRefreshFailed {
 		rec.Attrs(func(a slog.Attr) bool {
 			transient = transient || (a.Key == "err" && strings.Contains(fmt.Sprint(a.Value.Any()), certConflict))
+
+			return !transient
+		})
+	}
+	if rec.Message == leaseRaceMessage {
+		rec.Attrs(func(a slog.Attr) bool {
+			transient = transient || (a.Key == "err" && strings.Contains(fmt.Sprint(a.Value.Any()), leaseRaceDetail))
 
 			return !transient
 		})

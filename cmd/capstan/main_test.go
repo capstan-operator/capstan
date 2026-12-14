@@ -282,7 +282,7 @@ func TestNewPrintsOneLinePerStep(t *testing.T) {
 func TestHelpListsExplain(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "-h")
 
-	if code != 0 || !strings.Contains(out, "explain [<kind>/<name>]") {
+	if code != 0 || !strings.Contains(out, "Say why an object is in its state") {
 		t.Fatalf("got %d: %s", code, out)
 	}
 }
@@ -501,5 +501,26 @@ func TestHelpOfADevCommandExitsZero(t *testing.T) {
 
 	if code != 0 || !strings.Contains(out, "--webhook-port int") {
 		t.Fatalf("code=%d out=%q", code, out)
+	}
+}
+
+func TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero(t *testing.T) {
+	for _, command := range []string{"migrate", "about", "make:version"} {
+		t.Run(command, func(t *testing.T) {
+			out, code := operatorIn(t, t.TempDir(), nil, command, "--help")
+
+			if code != 0 {
+				t.Fatalf("code=%d out=%s", code, out)
+			}
+			matchSnapshot(t, out)
+		})
+	}
+}
+
+func TestHelpOfAnUnknownCommandOutsideAProjectStillSaysNotInAProject(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "nonsense", "--help")
+
+	if code != 1 || !strings.Contains(out, "not in a capstan project") {
+		t.Fatalf("got %d: %s", code, out)
 	}
 }

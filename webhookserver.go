@@ -100,7 +100,7 @@ func webhookServerFor(ctx context.Context, store *certStore) webhook.Server {
 	})
 }
 
-func addWebhooks(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, id webhookIdentity) error {
+func addWebhooks(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, gate chan struct{}, id webhookIdentity) error {
 	server := mgr.GetWebhookServer()
 	declared := declaredBinding(router)
 	for _, g := range need.groups {
@@ -127,7 +127,7 @@ func addWebhooks(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opt
 		return nil
 	}
 
-	return addCertificates(mgr, opts, id, store, rotatorTargets(opts, need))
+	return addCertificates(mgr, opts, id, store, gate, rotatorTargets(opts, need))
 }
 
 func rotatorTargets(opts Options, need webhooksNeeded) []rotator.WebhookInfo {

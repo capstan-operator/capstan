@@ -1,13 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
 )
@@ -37,7 +37,7 @@ func fail(err error) {
 
 func run(args []string) int {
 	var code int
-	root := newRoot(&code)
+	root := newRoot(&code, args)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		if exit, ok := errors.AsType[*exitStatus](err); ok {
@@ -62,7 +62,15 @@ func execute(cmd *cobra.Command, args []string) error {
 	return root.Execute()
 }
 
-func newRoot(code *int) *cobra.Command {
+const projectHelp = `Run a command of the current project with "capstan <command> ...".
+Commands that the project adds appear when you run "capstan list" inside a project.`
+
+const (
+	cliGroup     = "cli"
+	projectGroup = "project"
+)
+
+func newRoot(code *int, raw []string) *cobra.Command {
 	root := &cobra.Command{
 		Use:                "capstan",
 		Short:              "Capstan CLI",
@@ -82,31 +90,39 @@ func newRoot(code *int) *cobra.Command {
 
 		return nil
 	}
+	root.AddGroup(&cobra.Group{ID: cliGroup, Title: "CLI commands:"}, &cobra.Group{ID: projectGroup, Title: "Project commands:"})
+	for _, cmd := range operator.BuiltinCommands(context.Background(), stdio()) {
+		root.AddCommand(forwarded(cmd, raw, code))
+	}
 	root.AddCommand(
 		&cobra.Command{
-			Use:   "new <name>",
-			Short: "Create a new operator project",
-			Args:  cobra.ArbitraryArgs,
-			Run:   func(_ *cobra.Command, args []string) { *code = newProject(args) },
+			GroupID: cliGroup,
+			Use:     "new <name>",
+			Short:   "Create a new operator project",
+			Args:    cobra.ArbitraryArgs,
+			Run:     func(_ *cobra.Command, args []string) { *code = newProject(args) },
 		},
 		devCommand(code),
 		&cobra.Command{
-			Use:   "self-update",
-			Short: "Update capstan to the latest release",
-			Args:  cobra.ArbitraryArgs,
-			Run:   func(_ *cobra.Command, args []string) { *code = selfUpdate(args) },
+			GroupID: cliGroup,
+			Use:     "self-update",
+			Short:   "Update capstan to the latest release",
+			Args:    cobra.ArbitraryArgs,
+			Run:     func(_ *cobra.Command, args []string) { *code = selfUpdate(args) },
 		},
 		&cobra.Command{
-			Use:   "version",
-			Short: "Print the CLI version",
-			Args:  cobra.ArbitraryArgs,
-			Run:   func(*cobra.Command, []string) { *code = printVersion() },
+			GroupID: cliGroup,
+			Use:     "version",
+			Short:   "Print the CLI version",
+			Args:    cobra.ArbitraryArgs,
+			Run:     func(*cobra.Command, []string) { *code = printVersion() },
 		},
 		&cobra.Command{
-			Use:   "list",
-			Short: "List the commands of the CLI and of the project",
-			Args:  cobra.ArbitraryArgs,
-			Run:   func(cmd *cobra.Command, _ []string) { *code = list(cmd.Root()) },
+			GroupID: cliGroup,
+			Use:     "list",
+			Short:   "List the commands of the CLI and of the project",
+			Args:    cobra.ArbitraryArgs,
+			Run:     func(cmd *cobra.Command, _ []string) { *code = list(cmd.Root()) },
 		},
 	)
 
@@ -115,8 +131,29 @@ func newRoot(code *int) *cobra.Command {
 
 func devCommand(code *int) *cobra.Command {
 	var opts devOptions
+	cmd := newDevCommand(&opts, func() { *code = runDevCommand(opts) })
+	cmd.GroupID = cliGroup
 
-	return newDevCommand(&opts, func() { *code = runDevCommand(opts) })
+	return cmd
+}
+
+func forwarded(cmd *cobra.Command, raw []string, code *int) *cobra.Command {
+	cmd.GroupID = projectGroup
+	cmd.Args = cobra.ArbitraryArgs
+	cmd.FParseErrWhitelist.UnknownFlags = true
+	cmd.PreRun, cmd.PreRunE, cmd.PersistentPreRun, cmd.PersistentPreRunE = nil, nil, nil, nil
+	cmd.RunE = nil
+	cmd.Run = func(*cobra.Command, []string) { *code = forward(raw) }
+	help := cmd.HelpFunc()
+	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
+		if _, err := findRoot(); err == nil {
+			*code = forward(raw)
+			return
+		}
+		help(c, args)
+	})
+
+	return cmd
 }
 
 func dispatch(root *cobra.Command, args []string) int {
@@ -153,23 +190,3 @@ func list(root *cobra.Command) int {
 
 	return forward(nil)
 }
-
-var projectHelp = strings.TrimSpace(fmt.Sprintf(`
-Run a command of the current project with "capstan <command> ...".
-
-Project commands:
-%s
-Every command other than "new", "dev", "self-update", "version" and "completion" goes to the project's own binary.
-Run "capstan about" inside a project for its details.`, projectCommands))
-
-const projectCommands = `  about                   Show the operator name, group and kinds
-  make:resource <Kind>    Add a resource, its reconcile, factory and tests
-  make:settings <Name>    Add settings an admin edits live
-  make:version <v> <Kind> Add an API version of a resource
-  build                   Write the CRDs, RBAC and webhook manifests
-  migrate                 Rewrite stored objects after a new version
-  run                     Run the operator
-  explain [<kind>/<name>] Say why an object is in its state
-  install                 Apply the CRDs to the current cluster
-  schedule:list           List the scheduled tasks and their next run
-`

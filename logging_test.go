@@ -132,6 +132,18 @@ func TestCertRotatorStartupRacesAreLoggedAtInfoAndOtherRotatorErrorsStayErrors(t
 	}
 }
 
+func TestTheLeaseThatTheOtherReplicaCreatedFirstIsLoggedAtInfoAndOtherLeaseErrorsStayErrors(t *testing.T) {
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) {
+		l.Error("Error initially creating lease lock", "err", errors.New(`leases.coordination.k8s.io "demo" already exists`))
+		l.Error("Error initially creating lease lock", "err", errors.New(`leases.coordination.k8s.io is forbidden`))
+	})
+
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "level=INFO") || !strings.Contains(lines[1], "level=ERROR") {
+		t.Fatalf("out = %s", out)
+	}
+}
+
 func TestTheNotWellFormedSecretStaysAnErrorAfterTheStartupWindow(t *testing.T) {
 	var buf bytes.Buffer
 	handler := newLogger(&buf, slog.LevelInfo).Handler()
