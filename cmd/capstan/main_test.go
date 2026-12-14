@@ -318,3 +318,103 @@ func TestVersionCommandsPrintTheVersionOutsideAProject(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpListsInstallAndScheduleList(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "--help")
+
+	for _, want := range []string{"install ", "schedule:list"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("help has no %q (%d):\n%s", want, code, out)
+		}
+	}
+}
+
+func TestListOutsideAProjectShowsTheHelpAndSaysProjectCommandsAppearInsideOne(t *testing.T) {
+	for _, args := range [][]string{{}, {"list"}} {
+		out, code := operatorIn(t, t.TempDir(), nil, args...)
+
+		if code != 0 || !strings.Contains(out, "capstan new <name>") || !strings.Contains(out, "appear when you run capstan inside a project") {
+			t.Errorf("args %v: got %d: %s", args, code, out)
+		}
+	}
+}
+
+func TestListInsideAProjectShowsTheCLICommandsAndEveryProjectCommand(t *testing.T) {
+	project, _ := scaffold(t)
+	app := `package bootstrap
+
+import (
+	"context"
+
+	"app/controllers"
+	"` + frameworkModule + `"
+	"` + frameworkModule + `/console"
+)
+
+type ping struct{}
+
+func (ping) Name() string        { return "ping" }
+func (ping) Description() string { return "Answer pong" }
+func (ping) Run(context.Context, *console.Console) error { return nil }
+
+func Options() operator.Options {
+	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{ping{}}}
+}
+`
+	if err := os.WriteFile(filepath.Join(project, "bootstrap", "app.go"), []byte(app), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{}, {"list"}} {
+		out, code := operatorIn(t, project, nil, args...)
+
+		if code != 0 {
+			t.Fatalf("args %v: got %d: %s", args, code, out)
+		}
+		for _, want := range []string{"capstan new <name>", "capstan self-update", "about", "install", "schedule:list", "make:settings", "ping", "Answer pong"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("args %v: no %q in:\n%s", args, want, out)
+			}
+		}
+	}
+}
+
+func TestAUserCommandNamedListRunsWithDoubleDashAndTheListingStillShowsTheTable(t *testing.T) {
+	project, _ := scaffold(t)
+	app := `package bootstrap
+
+import (
+	"context"
+
+	"app/controllers"
+	"` + frameworkModule + `"
+	"` + frameworkModule + `/console"
+)
+
+type list struct{}
+
+func (list) Name() string        { return "list" }
+func (list) Description() string { return "My own list" }
+func (list) Run(_ context.Context, c *console.Console) error {
+	c.Line("USER-LIST-OUTPUT")
+
+	return nil
+}
+
+func Options() operator.Options {
+	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{list{}}}
+}
+`
+	if err := os.WriteFile(filepath.Join(project, "bootstrap", "app.go"), []byte(app), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	listing, code := operatorIn(t, project, nil, "list")
+	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "capstan new <name>") || !strings.Contains(listing, "My own list") {
+		t.Fatalf("capstan list (%d):\n%s", code, listing)
+	}
+	own, code := operatorIn(t, project, nil, "--", "list")
+	if code != 0 || strings.TrimSpace(own) != "USER-LIST-OUTPUT" {
+		t.Fatalf("capstan -- list (%d):\n%s", code, own)
+	}
+}

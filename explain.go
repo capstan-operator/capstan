@@ -55,7 +55,7 @@ func parseExplainArgs(args []string) (explainArgs, error) {
 	fs.IntVar(&a.debugPort, "debug-port", debugPort, "")
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
-			return a, fmt.Errorf("%w\nusage: %s", err, explainUsage)
+			return a, flagError(fs, err, explainUsage)
 		}
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "n" || f.Name == "namespace" {

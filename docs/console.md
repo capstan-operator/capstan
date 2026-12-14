@@ -16,10 +16,11 @@
 
 Some jobs do not belong in a reconcile. You may want to back up a database on demand, check a connection before a deploy, or prune old backups every night. Console commands do these jobs from the binary of your operator, with the same [services](services.md) and settings as the controllers.
 
-Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, it lists every command:
+Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, or with `list`, it lists the commands of the CLI and every command of the project, including your own. Outside a project, it prints the help of the CLI and says that project commands appear inside a project:
 
 ```shell
 capstan
+capstan list
 capstan about
 capstan build --out=deploy
 ```
@@ -197,7 +198,7 @@ func pruneBackups(ctx context.Context) error {
 
 The expression is in UTC. The framework runs due tasks at each minute, and only on the leader replica, so two replicas never run the same task. `WithoutOverlapping` skips a run while the last one is still going. Task names must be unique, and a bad expression stops the operator at start. See [services in commands and tasks](services.md#in-commands-and-scheduled-tasks).
 
-Besides `Cron`, a task has helpers such as `EveryFiveMinutes`, `Hourly`, `DailyAt` and `Weekdays`. `Between`, `When` and `Skip` limit when it runs. `capstan schedule:list` shows each task with its next run:
+Besides `Cron`, a task has helpers such as `EveryFiveMinutes`, `Hourly`, `DailyAt` and `Weekdays`. `Between`, `When` and `Skip` limit when it runs. `capstan schedule:list` shows each task with its next run, and `yes` under `Without overlap` for a task that skips a run while the last one is going:
 
 ```shell
 capstan schedule:list
@@ -208,7 +209,7 @@ capstan schedule:list
 
 | Command | What it does |
 |---|---|
-| `about` | Shows the name, the group, the ports and the framework version |
+| `about` | Shows the name, the group, the ports, the framework version and the kinds |
 | `build` | Writes the CRDs, the RBAC and the webhook configurations to `deploy/`, and checks for [breaking changes](versions.md#catching-breaking-changes) |
 | `install` | Applies the CRDs to the cluster in your kubeconfig |
 | `make:resource` | Writes a [resource](resources.md) with its controller, factory and test |

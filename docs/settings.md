@@ -148,7 +148,7 @@ Run `make:settings`. The name of the kind must end in `Settings`.
 capstan make:settings BackupSettings
 ```
 
-The command writes `api/v1/backupsettings.go`. The kind is cluster-scoped and allows one object only, named `cluster`. Add your fields to its spec, with rules as for any other resource.
+The command writes `api/<version>/backupsettings.go`, in the only API version of the project, or `api/v1` when there is none. With several versions, pass `--version=v1`. The kind is cluster-scoped and allows one object only, named `cluster`. Add your fields to its spec, with rules as for any other resource.
 
 ```go
 // api/v1/backupsettings.go

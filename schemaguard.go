@@ -100,6 +100,7 @@ func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefiniti
 				problems = append(problems, fmt.Sprintf("%s %s: the kind is gone", version, old.Name))
 				continue
 			}
+			crd.DropAddedParentDefaults(old, current)
 			if results := checker.Run(old, current); results.HasFailures() {
 				problems = append(problems, fmt.Sprintf("%s %s:\n%s", version, old.Name, strings.TrimSpace(results.RenderPlainText())))
 			}

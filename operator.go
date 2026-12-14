@@ -3,10 +3,13 @@ package operator
 import (
 	"context"
 	"errors"
+	"flag"
 	"io"
 	"os"
 	"os/signal"
 	"syscall"
+
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/schedule"
@@ -20,6 +23,7 @@ type Options struct {
 	Configure   func(cfg *Config)
 	Controllers func(c *Router, cfg *Config)
 	Commands    []Command
+	Permissions []rbacv1.PolicyRule
 	Schedule    func(ctx context.Context, s *schedule.Schedule)
 }
 
@@ -48,7 +52,7 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 	}
 
 	commands := commandsOf(opts)
-	if len(args) == 0 {
+	if _, named := find(commands, "list"); len(args) == 0 || (args[0] == "list" && !named) {
 		listCommands(c, commands)
 		return 0
 	}
@@ -65,6 +69,13 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 
 func exitCode(c *console.Console, err error) int {
 	if err == nil {
+		return 0
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if help, ok := errors.AsType[*helpRequested](err); ok {
+		c.Line(help.text)
 		return 0
 	}
 	if exit, ok := errors.AsType[*console.ExitError](err); ok {

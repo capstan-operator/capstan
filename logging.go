@@ -2,11 +2,14 @@ package operator
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -24,23 +27,40 @@ func withLogFields(ctx context.Context, subject client.Object) context.Context {
 	})
 }
 
-type contextHandler struct{ inner slog.Handler }
+const certStartupWindow = 30 * time.Second
 
-func newContextHandler(inner slog.Handler) slog.Handler { return contextHandler{inner} }
+type contextHandler struct {
+	inner      slog.Handler
+	quietUntil time.Time
+}
+
+func newContextHandler(inner slog.Handler) slog.Handler {
+	return contextHandler{inner: inner, quietUntil: time.Now().Add(certStartupWindow)}
+}
 
 func (h contextHandler) Enabled(ctx context.Context, level slog.Level) bool {
 	return h.inner.Enabled(ctx, level)
 }
 
 func (h contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return contextHandler{h.inner.WithAttrs(attrs)}
+	h.inner = h.inner.WithAttrs(attrs)
+
+	return h
 }
 
 func (h contextHandler) WithGroup(name string) slog.Handler {
-	return contextHandler{h.inner.WithGroup(name)}
+	h.inner = h.inner.WithGroup(name)
+
+	return h
 }
 
 func (h contextHandler) Handle(ctx context.Context, rec slog.Record) error {
+	if quiet, changed := quietCertStartup(rec, h.quietUntil); changed {
+		if !h.inner.Enabled(ctx, slog.LevelInfo) {
+			return nil
+		}
+		rec = quiet
+	}
 	fields, hasFields := ctx.Value(logFieldsKey{}).(logFields)
 	red := redactorOf(ctx)
 	span := trace.SpanContextFromContext(ctx)
@@ -62,6 +82,37 @@ func (h contextHandler) Handle(ctx context.Context, rec slog.Record) error {
 	})
 
 	return h.inner.Handle(ctx, out)
+}
+
+const (
+	certRefreshFailed = "could not refresh CA and server certs"
+	certNotWellFormed = "secret is not well-formed, cannot update webhook configurations"
+	certConflict      = "the object has been modified"
+)
+
+func quietCertStartup(rec slog.Record, until time.Time) (slog.Record, bool) {
+	if rec.Level != slog.LevelError || !rec.Time.Before(until) {
+		return rec, false
+	}
+	transient := rec.Message == certNotWellFormed
+	if rec.Message == certRefreshFailed {
+		rec.Attrs(func(a slog.Attr) bool {
+			transient = transient || (a.Key == "err" && strings.Contains(fmt.Sprint(a.Value.Any()), certConflict))
+
+			return !transient
+		})
+	}
+	if !transient {
+		return rec, false
+	}
+	out := slog.NewRecord(rec.Time, slog.LevelInfo, rec.Message, rec.PC)
+	rec.Attrs(func(a slog.Attr) bool {
+		out.AddAttrs(a)
+
+		return true
+	})
+
+	return out, true
 }
 
 func redactAttr(red *redactor, a slog.Attr) slog.Attr {

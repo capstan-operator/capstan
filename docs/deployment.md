@@ -5,6 +5,7 @@
     - [What build writes](#what-build-writes)
     - [Choosing the namespace and the Service](#choosing-the-namespace-and-the-service)
     - [Watching one namespace](#watching-one-namespace)
+    - [Adding permissions](#adding-permissions)
 - [Building the image](#building-the-image)
 - [What your Deployment must match](#what-your-deployment-must-match)
     - [Ports and probes](#ports-and-probes)
@@ -73,6 +74,35 @@ capstan build --out=deploy --watch-namespace=db
 ```
 
 The command writes a Role in `db` instead of a ClusterRole, and a Role for leader election in the operator namespace. Set `WATCH_NAMESPACE=db` in the Deployment. The flag fails when a controller reconciles a cluster-scoped kind.
+
+<a name="adding-permissions"></a>
+### Adding permissions
+
+`build` derives the rules from the kinds you read, own and patch. It never guesses more. Some calls need a rule that no kind implies. An operator that creates a `RoleBinding` to a `ClusterRole` must hold `bind` on that role, or Kubernetes refuses it with `attempting to grant RBAC permissions not currently held`.
+
+List the extra rules in `Options.Permissions`, as `rbacv1.PolicyRule` values:
+
+```go
+func Options() operator.Options {
+	return operator.Options{
+		Name:  "team-operator",
+		Group: "platform.acme.io",
+
+		Permissions: []rbacv1.PolicyRule{{
+			APIGroups:     []string{"rbac.authorization.k8s.io"},
+			Resources:     []string{"clusterroles"},
+			ResourceNames: []string{"edit"},
+			Verbs:         []string{"bind"},
+		}},
+
+		Controllers: controllers.Controllers,
+	}
+}
+```
+
+`build` appends the rules to the ClusterRole in `deploy/rbac/role.yaml`. With `--watch-namespace`, it appends them to the Role in the watched namespace, so a rule there applies in that namespace only.
+
+`build` fails for a rule with no verbs, for a rule with neither `resources` nor `nonResourceURLs`, for a rule with `resources` and no `apiGroups`, and for a rule that has both `resources` and `nonResourceURLs`. With `--watch-namespace`, it also fails for a rule with `nonResourceURLs`, because a Role cannot hold it.
 
 <a name="building-the-image"></a>
 ## Building the image

@@ -88,3 +88,61 @@ func TestSettingsRefusesAnExistingFileAndWritesNothing(t *testing.T) {
 		t.Errorf("files after GenerateSettings() = %d, want %d", got, len(before))
 	}
 }
+
+func TestResolveVersionTakesTheOnlyVersionOfTheProject(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1alpha1/groupversion.go", groupVersion)
+
+	got, err := ResolveVersion(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got != "v1alpha1" {
+		t.Errorf("ResolveVersion() = %q, want v1alpha1", got)
+	}
+}
+
+func TestResolveVersionFallsBackToV1WithNoAPI(t *testing.T) {
+	got, err := ResolveVersion(project(t, emptyControllers), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got != "v1" {
+		t.Errorf("ResolveVersion() = %q, want v1", got)
+	}
+}
+
+func TestResolveVersionWithSeveralVersionsListsThemAndAsksForTheFlag(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1alpha1/groupversion.go", groupVersion)
+	write(t, root, "api/v1/groupversion.go", groupVersion)
+
+	_, err := ResolveVersion(root, "")
+
+	if err == nil || !strings.Contains(err.Error(), "v1alpha1, v1") || !strings.Contains(err.Error(), "--version") {
+		t.Fatalf("err = %v", err)
+	}
+	if got, err := ResolveVersion(root, "v1"); err != nil || got != "v1" {
+		t.Errorf("ResolveVersion(v1) = %q, %v", got, err)
+	}
+}
+
+func TestSettingsUseTheOnlyVersionOfTheProject(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1alpha1/groupversion.go", groupVersion)
+
+	settings, err := NewSettings(root, "PostgresSettings", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, err := settings.GenerateSettings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"api/v1alpha1/postgressettings.go"}; !slices.Equal(written, want) {
+		t.Errorf("GenerateSettings() = %v, want %v", written, want)
+	}
+}

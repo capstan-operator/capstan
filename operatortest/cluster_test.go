@@ -287,3 +287,15 @@ func TestAboutListsThePortsAndProbePathsTheDeploymentMustMatch(t *testing.T) {
 		AssertRow("Health port", "8081").
 		AssertRow("Probe paths", "/healthz, /readyz")
 }
+
+func TestAboutListsTheKindsWithVersionAndScope(t *testing.T) {
+	cluster := caches(t)
+
+	out := cluster.Operator().Command("about").AssertSuccess().Stdout
+
+	for _, want := range []string{"Kind", "Short names", "Scope", "Cache", "cache.example.com/v1", "Namespaced", "CacheSettings", "Cluster"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("about has no %q:\n%s", want, out)
+		}
+	}
+}
