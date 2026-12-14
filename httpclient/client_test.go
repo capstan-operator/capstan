@@ -91,7 +91,7 @@ func TestOptionsLeaveTheTemplateAsItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if seen := res.Header.Get("X-Seen"); seen != "GET | /?a=1 |  |  | Laravel-Go |" {
+	if seen := res.Header.Get("X-Seen"); seen != "GET | /?a=1 |  |  | Capstan |" {
 		t.Errorf("the template changed: %q", seen)
 	}
 }

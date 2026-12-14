@@ -32,9 +32,30 @@ import (
 	"os"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/capstan-operator/capstan/internal/terminal"
 )
+
+// Isolation configures a command's --isolated option. Capstan calls the
+// command's Isolation method after parsing flags and positional arguments.
+// The zero value lets callers opt in to a lock shared by all runs of the
+// command, regardless of their arguments.
+//
+//	func (*ImportUsers) Isolation(args []string) console.Isolation {
+//		return console.Isolation{Always: true, ID: args[0]}
+//	}
+type Isolation struct {
+	// Always takes the lock even when the caller omits --isolated.
+	Always bool
+	// ID scopes the command's lock to a particular input, such as a team ID.
+	ID string
+	// ExpiresAfter limits how long the lock can stay held. Zero means one hour.
+	ExpiresAfter time.Duration
+	// ExitCode is the status when another run holds the lock. An explicit
+	// --isolated=CODE overrides it, including when CODE is zero.
+	ExitCode uint8
+}
 
 // Verbosity controls which output levels a [Console] writes.
 type Verbosity int
@@ -56,7 +77,7 @@ const (
 	Debug
 )
 
-// Console represents a command's terminal interface. Laravel passes a
+// Console represents a command's terminal interface. Capstan passes a
 // configured Console to each command after applying the standard verbosity and
 // interactivity flags (-q, -v, -vv, -vvv, and -n).
 type Console struct {
@@ -163,7 +184,7 @@ func (c *Console) Table(headers []string, rows [][]string) {
 	c.print(c.Stdout(), terminal.Boxed(headers, rows, terminal.Columns(c.stdout)))
 }
 
-// Tone identifies a semantic color role shared with Laravel's built-in
+// Tone identifies a semantic color role shared with Capstan's built-in
 // commands, such as [Success] for completed migrations.
 type Tone = terminal.Tone
 
@@ -302,7 +323,7 @@ func (c *Console) spaceAfterPrompt() {
 }
 
 // ExitError signals that a command should exit with a specific status code
-// other than 1. When a command returns an ExitError, Laravel prints Err (if
+// other than 1. When a command returns an ExitError, Capstan prints Err (if
 // non-nil) and exits with Code.
 type ExitError struct {
 	Code int
@@ -345,7 +366,7 @@ func (e *ExitError) Unwrap() error {
 }
 
 // UsageError is a mistake on the command line that a command finds itself,
-// such as an option's value it doesn't accept. Laravel prints the message
+// such as an option's value it doesn't accept. Capstan prints the message
 // with the command's usage and exits with status 2, as it does for an
 // option the command doesn't have.
 type UsageError struct {

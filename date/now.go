@@ -14,7 +14,7 @@ import (
 // production this matches [time.Now], while tests can freeze or advance it
 // using laraveltest.Travel or laraveltest.Freeze.
 //
-// Laravel reads the clock through Now for sessions, cache expiration, signed
+// Capstan reads the clock through Now for sessions, cache expiration, signed
 // URLs, rate limits, delayed jobs, and model timestamps. Reading time through
 // Now in your own code lets tests control time without sleeping:
 //

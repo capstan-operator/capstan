@@ -20,7 +20,7 @@ import (
 	"go.laravel.com.evil/x"
 )
 
-// Keep this comment.
+// Laravel calls this and Laravel-Go answers.
 func Run() { fmt.Println(scope.X, other.Y, x.Z) }
 
 var (
@@ -29,6 +29,8 @@ var (
 	raw    = ` + "`go.laravel.com/raw`" + `
 	other2 = "go.laravel.com.evil"
 	prose  = "see go.laravel.com/docs"
+	agent  = "Laravel-Go"
+	other3 = "Laravel is untouched"
 )
 `
 
@@ -70,7 +72,7 @@ func fixture(t *testing.T) (root, source string) {
 	root = t.TempDir()
 	write(t, filepath.Join(root, "go.mod"), "module example.com/local\n\ngo 1.27\n")
 	write(t, filepath.Join(root, "pkg", "stale.go"), "package pkg\n")
-	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\nexclude:\n  pkg/needs_laravel_test.go needs the laravel app\n")
+	write(t, filepath.Join(root, "UPSTREAM"), "repository: https://example.com/up\nversion: v1.0.0\ncommit: "+commit+"\ndate: 2026-01-01T00:00:00Z\npaths:\n  pkg\n  other\nexclude:\n  pkg/needs_laravel_test.go needs the laravel app\nrewrite:\n  Laravel calls => Capstan calls\n  Laravel-Go => Capstan\n")
 	return root, "file://" + source
 }
 
@@ -116,8 +118,32 @@ func TestSyncSkipsExcludedFilesAndKeepsThemInUpstream(t *testing.T) {
 		t.Fatalf("excluded file was copied: %v", err)
 	}
 	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
-	if !strings.Contains(string(upstream), "exclude:\n  pkg/needs_laravel_test.go needs the laravel app\n") {
+	if !strings.Contains(string(upstream), "exclude:\n  pkg/needs_laravel_test.go needs the laravel app\nrewrite:\n  Laravel calls => Capstan calls\n  Laravel-Go => Capstan\n") {
 		t.Fatalf("exclude section was lost:\n%s", upstream)
+	}
+}
+
+func TestLatestMovesUpstreamToTheBranchHeadWithItsDescribedVersion(t *testing.T) {
+	root, source := fixture(t)
+	dir := strings.TrimPrefix(source, "file://")
+	gitIn(t, dir, "tag", "v1.0.0")
+	write(t, filepath.Join(dir, "pkg", "pkg.go"), "package pkg\n\nconst Latest = true\n")
+	gitIn(t, dir, "commit", "-q", "-am", "second")
+	head := gitIn(t, dir, "rev-parse", "HEAD")
+	branch := gitIn(t, dir, "branch", "--show-current")
+
+	if err := run([]string{"-root", root, "-source", source, "-latest", branch}); err != nil {
+		t.Fatal(err)
+	}
+
+	u, err := readUpstream(filepath.Join(root, "UPSTREAM"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "pkg", "pkg.go"))
+	snaps.MatchSnapshot(t, strings.ReplaceAll(u.Version, head[:7], "<short>")+"\n"+string(got))
+	if u.Commit != head {
+		t.Fatalf("commit = %s, want %s", u.Commit, head)
 	}
 }
 

@@ -17,6 +17,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("upstreamsync", flag.ContinueOnError)
 	root := fs.String("root", ".", "framework directory holding UPSTREAM")
 	source := fs.String("source", "", "repository to fetch from instead of the one in UPSTREAM")
+	latest := fs.String("latest", "", "branch of the repository to move UPSTREAM to before syncing, such as 0.x")
 	checkOnly := fs.Bool("check", false, "verify copied paths against the recorded checksums, offline")
 	recordOnly := fs.Bool("record", false, "record checksums of the working tree without fetching")
 	if err := fs.Parse(args); err != nil {
@@ -38,6 +39,6 @@ func run(args []string) error {
 	case *recordOnly:
 		return record(*root)
 	default:
-		return runSync(*root, *source)
+		return runSync(*root, *source, *latest)
 	}
 }

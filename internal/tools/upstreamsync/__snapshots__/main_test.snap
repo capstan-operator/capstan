@@ -10,7 +10,7 @@ import (
     "go.laravel.com.evil/x"
 )
 
-// Keep this comment.
+// Capstan calls this and Capstan answers.
 func Run() { fmt.Println(scope.X, other.Y, x.Z) }
 
 var (
@@ -19,6 +19,8 @@ var (
     raw    = `example.com/local/raw`
     other2 = "go.laravel.com.evil"
     prose  = "see go.laravel.com/docs"
+    agent  = "Capstan"
+    other3 = "Laravel is untouched"
 )
 
 ---
@@ -33,9 +35,20 @@ paths:
   other
 exclude:
   pkg/needs_laravel_test.go needs the laravel app
+rewrite:
+  Laravel calls => Capstan calls
+  Laravel-Go => Capstan
 checksums:
-  pkg sha256:cd5c52ecd4d08ecc2acd9bedd79905220890490e91896fd616d184d1f35ab150
+  pkg sha256:e9eda18bfc407b0e31a8ddf9b5f99edbc70ba0df9876588a11bed97fd047f4bf
   other sha256:0cb5f089cf0c17a9992776dd745f25ef092abeb7ae836d2446950233755d729d
+
+---
+
+[TestLatestMovesUpstreamToTheBranchHeadWithItsDescribedVersion - 1]
+v1.0.0-1-g<short>
+package pkg
+
+const Latest = true
 
 ---
 
