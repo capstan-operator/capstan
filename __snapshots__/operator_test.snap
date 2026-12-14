@@ -9,13 +9,61 @@ error: not in a capstan project
 ---
 
 [TestAnUnknownFlagIsAnErrorLineWithTheUsageAsItsHelp - 1]
-error: flag provided but not defined: -nope
-   = help: usage: migrate
+error: unknown flag: --nope
+   = help: usage: migrate [flags]
+   = help: run `capstan migrate --help` to see every flag
 
 ---
 
 [TestAMissingArgumentIsAnErrorLineWithTheUsageAsItsHelp - 1]
 error: expected a version and a kind
-   = help: usage: make:version VERSION KIND
+   = help: usage: make:version VERSION KIND [flags]
+   = help: run `capstan make:version --help` to see every flag
+
+---
+
+[TestHelpOfRunListsEveryPortFlagWithItsDefault - 1]
+Run the controllers until the process is stopped, with --local no port is served until a port flag is given
+
+Usage:
+  demo run [flags]
+
+Flags:
+      --debug-port int            port of the explain endpoints on 127.0.0.1, 0 turns them off (default 8082)
+      --health-port int           port of the health probes, 0 turns them off (default 8081)
+  -h, --help                      help for run
+      --local                     run against the current cluster from this machine, serving no port unless a port flag is given
+      --metrics-port int          port of the metrics server, 0 turns it off (default 8080)
+      --webhook-cert-dir string   folder of the certificate the webhook server serves, needs --local
+      --webhook-port int          port of the webhook server, 0 turns it off (default 9443)
+
+---
+
+[TestHelpOfExplainShowsTheShortFlagsAndTheKindArgument - 1]
+Say why an object is in its state
+
+Usage:
+  demo explain [<kind>[/<name>]] [flags]
+
+Flags:
+      --context string              context of the kubeconfig
+      --debug-port int              port of the explain endpoints of the operator (default 8082)
+  -h, --help                        help for explain
+      --kubeconfig string           kubeconfig file to read the cluster from
+  -n, --namespace string            namespace of the object, default the one of the kubeconfig
+      --operator-namespace string   namespace of the operator pods
+  -o, --output string               output format, text or json (default "text")
+      --pod string                  operator pod to ask, default the leader
+
+---
+
+[TestHelpOfMigrateHasNoFlagButHelp - 1]
+Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
+
+Usage:
+  demo migrate [flags]
+
+Flags:
+  -h, --help   help for migrate
 
 ---

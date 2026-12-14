@@ -2,10 +2,7 @@ package operator
 
 import (
 	"cmp"
-	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"os"
 	"reflect"
 	"slices"
@@ -20,7 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/version"
 
 	"github.com/capstan-operator/capstan/crd"
-	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/manifest"
 )
 
@@ -187,37 +183,4 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 	}
 
 	return append(append(roles, role(opts.Name+"-leader", target.namespace, scoped.Leader)), extra...), nil
-}
-
-func parseFlags(command, usage string, args []string, define func(*flag.FlagSet)) error {
-	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	define(fs)
-	if err := fs.Parse(args); err != nil {
-		return flagError(fs, err, usage)
-	}
-	if fs.NArg() > 0 {
-		return diag.Usage(fmt.Sprintf("unexpected argument %q", fs.Arg(0)), usage)
-	}
-
-	return nil
-}
-
-type helpRequested struct{ text string }
-
-func (h *helpRequested) Error() string { return h.text }
-
-func flagError(fs *flag.FlagSet, err error, usage string) error {
-	if !errors.Is(err, flag.ErrHelp) {
-		return diag.Usage(err.Error(), usage)
-	}
-	var text strings.Builder
-	fmt.Fprintf(&text, "usage: %s\n", usage)
-	fs.VisitAll(func(f *flag.Flag) {
-		if f.Usage != "" {
-			fmt.Fprintf(&text, "  --%s  %s\n", f.Name, f.Usage)
-		}
-	})
-
-	return &helpRequested{text: strings.TrimRight(text.String(), "\n")}
 }

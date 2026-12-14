@@ -38,7 +38,12 @@ func (d *Diagnostic) Error() string {
 func (d *Diagnostic) Unwrap() error { return d.Cause }
 
 func Usage(message, usage string) *Diagnostic {
-	return &Diagnostic{Message: message, Helps: []string{"usage: " + usage}}
+	name := strings.Fields(strings.TrimPrefix(usage, "capstan "))
+	if len(name) == 0 {
+		return &Diagnostic{Message: message}
+	}
+
+	return &Diagnostic{Message: message, Helps: []string{"usage: " + usage, "run `capstan " + name[0] + " --help` to see every flag"}}
 }
 
 func Color(w io.Writer) bool { return terminal.Detect(w) != terminal.Plain }

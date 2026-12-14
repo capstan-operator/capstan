@@ -58,18 +58,18 @@ func newProject(args []string) int {
 		{"Building", []string{"build", "./..."}},
 	}
 	for _, step := range steps {
-		fmt.Println(step.label)
+		stdio().Line(step.label)
 		if err := goQuiet(name, step.args...); err != nil {
 			return 1
 		}
 	}
-	fmt.Printf("\nCreated %s.\n\nNext steps:\n  cd %s\n  Set Name and Group in bootstrap/app.go\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev\n", name, name, filepath.Base(name))
+	stdio().Linef("\nCreated %s.\n\nNext steps:\n  cd %s\n  Set Name and Group in bootstrap/app.go\n  capstan make:resource Widget --group=example.com\n  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig\n  KUBECONFIG=bin/kubeconfig capstan dev", name, name, filepath.Base(name))
 	return 0
 }
 
 func fillProject(name, source string) error {
 	if source != "" {
-		fmt.Println("Copying starter")
+		stdio().Line("Copying starter")
 		if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
 			return fmt.Errorf("copy failed: %w", err)
 		}
@@ -79,11 +79,11 @@ func fillProject(name, source string) error {
 
 		return nil
 	}
-	fmt.Println("Downloading starter")
+	stdio().Line("Downloading starter")
 	if err := downloadStarter(starterURL, name); err != nil {
 		return fmt.Errorf("download failed: %w", err)
 	}
-	fmt.Println("Requiring capstan " + frameworkVersion)
+	stdio().Line("Requiring capstan " + frameworkVersion)
 	if err := goQuiet(name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
 		return errors.New("cannot require the framework")
 	}
@@ -230,7 +230,7 @@ func goQuiet(dir string, args ...string) error {
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "go %s failed:\n%s", strings.Join(args, " "), out)
+		stdio().Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
 	}
 	return err
 }

@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"time"
 
+	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/client-go/rest"
@@ -19,27 +19,42 @@ import (
 	"github.com/capstan-operator/capstan/internal/diag"
 )
 
-const installUsage = "install [--print] [--webhook-url=<https://host:port> --webhook-cert-dir=<dir>] [--remove-webhooks] [--has-webhooks]"
-
 type install struct{ opts Options }
 
 func (install) Name() string { return "install" }
 
 func (install) Description() string { return "Apply the CRDs to the current cluster" }
 
-func (i install) Run(ctx context.Context, c *console.Console) error {
+func (i install) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, i) }
+
+func (i install) command(ctx context.Context, c *console.Console) *cobra.Command {
 	var printOnly, remove, report bool
 	var webhookURL, certDir string
-	err := parseFlags("install", installUsage, c.Args, func(fs *flag.FlagSet) {
-		fs.BoolVar(&printOnly, "print", false, "write the manifests to stdout instead of applying them")
-		fs.StringVar(&webhookURL, "webhook-url", "", "reach the webhooks at this URL instead of the Service, for a process outside the cluster")
-		fs.StringVar(&certDir, "webhook-cert-dir", "", "folder of the certificate that the process behind --webhook-url serves")
-		fs.BoolVar(&remove, "remove-webhooks", false, "delete the webhook configurations and point the CRDs back at the Service")
-		fs.BoolVar(&report, "has-webhooks", false, "print true or false for whether the operator has webhooks")
-	})
-	if err != nil {
-		return err
+	cmd := &cobra.Command{
+		Use:   "install",
+		Short: i.Description(),
+		Args:  noArgs,
 	}
+	fs := cmd.Flags()
+	fs.BoolVar(&printOnly, "print", false, "write the manifests to stdout instead of applying them")
+	fs.StringVar(&webhookURL, "webhook-url", "", "reach the webhooks at this URL instead of the Service, for a process outside the cluster")
+	fs.StringVar(&certDir, "webhook-cert-dir", "", "folder of the certificate that the process behind --webhook-url serves")
+	fs.BoolVar(&remove, "remove-webhooks", false, "delete the webhook configurations and point the CRDs back at the Service")
+	fs.BoolVar(&report, "has-webhooks", false, "print true or false for whether the operator has webhooks")
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		return i.execute(ctx, c, installFlags{printOnly: printOnly, remove: remove, report: report, webhookURL: webhookURL, certDir: certDir}, usageOf(cmd))
+	}
+
+	return cmd
+}
+
+type installFlags struct {
+	printOnly, remove, report bool
+	webhookURL, certDir       string
+}
+
+func (i install) execute(ctx context.Context, c *console.Console, f installFlags, usage string) error {
+	printOnly, remove, report, webhookURL, certDir := f.printOnly, f.remove, f.report, f.webhookURL, f.certDir
 	if report {
 		has, err := hasWebhooks(i.opts)
 		if err != nil {
@@ -50,10 +65,10 @@ func (i install) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 	if (webhookURL == "") != (certDir == "") {
-		return diag.Usage("--webhook-url and --webhook-cert-dir go together", installUsage)
+		return diag.Usage("--webhook-url and --webhook-cert-dir go together", usage)
 	}
 	if webhookURL != "" && remove {
-		return diag.Usage("--webhook-url and --remove-webhooks exclude each other", installUsage)
+		return diag.Usage("--webhook-url and --remove-webhooks exclude each other", usage)
 	}
 	if webhookURL != "" {
 		return i.installLocalWebhooks(ctx, c, webhookURL, certDir, printOnly)

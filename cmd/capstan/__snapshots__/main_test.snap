@@ -9,14 +9,16 @@ error: no cluster reachable
 ---
 
 [TestADevFlagThatDoesNotExistIsAnErrorLineWithTheUsageAsItsHelp - 1]
-error: flag provided but not defined: -nope
-   = help: usage: capstan dev [--kubeconfig=<file>] [--context=<name>] [--yes] [--metrics-port=8080] [--health-port=0] [--webhook-port=9443] [--debug-port=<free port>]
+error: unknown flag: --nope
+   = help: usage: capstan dev [flags]
+   = help: run `capstan dev --help` to see every flag
 
 ---
 
 [TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp - 1]
 error: expected one project name
    = help: usage: capstan new <name>
+   = help: run `capstan new --help` to see every flag
 
 ---
 
@@ -25,5 +27,43 @@ error: not in a capstan project
    = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
    = help: run `capstan new <name>` to create a project
    = help: or go to the folder of your project and run the command again
+
+---
+
+[TestTheHelpOfTheCLIListsItsCommandsAndTheProjectCommands - 1]
+Run a command of the current project with "capstan <command> ...".
+
+Project commands:
+  about                   Show the operator name, group and kinds
+  make:resource <Kind>    Add a resource, its reconcile, factory and tests
+  make:settings <Name>    Add settings an admin edits live
+  make:version <v> <Kind> Add an API version of a resource
+  build                   Write the CRDs, RBAC and webhook manifests
+  migrate                 Rewrite stored objects after a new version
+  run                     Run the operator
+  explain [<kind>/<name>] Say why an object is in its state
+  install                 Apply the CRDs to the current cluster
+  schedule:list           List the scheduled tasks and their next run
+
+Every command other than "new", "dev", "self-update", "version" and "completion" goes to the project's own binary.
+Run "capstan about" inside a project for its details.
+
+Usage:
+  capstan [flags]
+  capstan [command]
+
+Available Commands:
+  completion  Generate the autocompletion script for the specified shell
+  dev         Run the operator against a cluster from your kubeconfig and rebuild on change
+  help        Help about any command
+  list        List the commands of the CLI and of the project
+  new         Create a new operator project
+  self-update Update capstan to the latest release
+  version     Print the CLI version
+
+Flags:
+  -h, --help   help for capstan
+
+Use "capstan [command] --help" for more information about a command.
 
 ---

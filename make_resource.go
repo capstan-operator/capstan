@@ -3,13 +3,12 @@ package operator
 import (
 	"context"
 	"errors"
-	"flag"
-	"io"
 	"os"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/capstan-operator/capstan/console"
-	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/scaffold"
 )
 
@@ -21,11 +20,33 @@ func (makeResource) Description() string {
 	return "Create a resource: API types, controller, factory and tests"
 }
 
-func (makeResource) Run(ctx context.Context, c *console.Console) error {
-	kind, group, version, short, field, err := parseResourceArgs(c.Args)
-	if err != nil {
-		return err
+func (m makeResource) Run(ctx context.Context, c *console.Console) error {
+	return runBuiltin(ctx, c, m)
+}
+
+type resourceFlags struct{ group, version, short, field string }
+
+func (m makeResource) command(ctx context.Context, c *console.Console) *cobra.Command {
+	var f resourceFlags
+	cmd := &cobra.Command{
+		Use:   "make:resource NAME",
+		Short: m.Description(),
+		Args:  exactArgs(1, "expected exactly one name"),
 	}
+	fs := cmd.Flags()
+	fs.StringVar(&f.group, "group", "", "API group, default the group of api/VERSION/groupversion.go, else asked")
+	fs.StringVar(&f.version, "version", "", "API version, such as v1 or v1alpha1, default the only version of the project, else v1")
+	fs.StringVar(&f.short, "short", "", "short name for kubectl")
+	fs.StringVar(&f.field, "field", "", "name of the spec field that the reconcile copies into the status, default message")
+	cmd.RunE = func(_ *cobra.Command, args []string) error {
+		return m.execute(ctx, c, args[0], f)
+	}
+
+	return cmd
+}
+
+func (makeResource) execute(ctx context.Context, c *console.Console, kind string, f resourceFlags) error {
+	group, version, short, field := f.group, f.version, f.short, f.field
 	root, err := os.Getwd()
 	if err != nil {
 		return err
@@ -76,34 +97,6 @@ func resolveGroup(ctx context.Context, c *console.Console, root, version string)
 	return c.Ask(ctx, "API group, such as db.acme.io", console.Required())
 }
 
-func parseResourceArgs(args []string) (kind, group, version, short, field string, err error) {
-	const usage = "make:resource NAME [--group=GROUP] [--version=VERSION] [--short=SHORT] [--field=FIELD]"
-	fs := flag.NewFlagSet("make:resource", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go, else asked")
-	fs.StringVar(&version, "version", "", "API version, such as v1 or v1alpha1, default the only version of the project, else v1")
-	fs.StringVar(&short, "short", "", "short name for kubectl")
-	fs.StringVar(&field, "field", "", "name of the spec field that the reconcile copies into the status, default message")
-
-	var positional []string
-	for len(args) > 0 {
-		if err := fs.Parse(args); err != nil {
-			return "", "", "", "", "", flagError(fs, err, usage)
-		}
-		args = fs.Args()
-		if len(args) > 0 {
-			positional = append(positional, args[0])
-			args = args[1:]
-		}
-	}
-
-	if len(positional) != 1 {
-		return "", "", "", "", "", diag.Usage("expected exactly one name", usage)
-	}
-
-	return positional[0], group, version, short, field, nil
-}
-
 type makeSettings struct{}
 
 func (makeSettings) Name() string { return "make:settings" }
@@ -112,11 +105,28 @@ func (makeSettings) Description() string {
 	return "Create a cluster-scoped kind that an admin edits while the operator runs"
 }
 
-func (makeSettings) Run(_ context.Context, c *console.Console) error {
-	kind, group, version, err := parseSettingsArgs(c.Args)
-	if err != nil {
-		return err
+func (m makeSettings) Run(ctx context.Context, c *console.Console) error {
+	return runBuiltin(ctx, c, m)
+}
+
+func (m makeSettings) command(ctx context.Context, c *console.Console) *cobra.Command {
+	var group, version string
+	cmd := &cobra.Command{
+		Use:   "make:settings NAME",
+		Short: m.Description(),
+		Args:  exactArgs(1, "expected exactly one name"),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return m.execute(c, args[0], group, version)
+		},
 	}
+	fs := cmd.Flags()
+	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go")
+	fs.StringVar(&version, "version", "", "API version, such as v1, default the only version of the project, else v1")
+
+	return cmd
+}
+
+func (makeSettings) execute(c *console.Console, kind, group, version string) error {
 	root, err := os.Getwd()
 	if err != nil {
 		return err
@@ -136,31 +146,6 @@ func (makeSettings) Run(_ context.Context, c *console.Console) error {
 	return nil
 }
 
-func parseSettingsArgs(args []string) (kind, group, version string, err error) {
-	const usage = "make:settings NAME [--group=GROUP] [--version=VERSION]"
-	fs := flag.NewFlagSet("make:settings", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go")
-	fs.StringVar(&version, "version", "", "API version, such as v1, default the only version of the project, else v1")
-
-	var positional []string
-	for len(args) > 0 {
-		if err := fs.Parse(args); err != nil {
-			return "", "", "", flagError(fs, err, usage)
-		}
-		args = fs.Args()
-		if len(args) > 0 {
-			positional = append(positional, args[0])
-			args = args[1:]
-		}
-	}
-	if len(positional) != 1 {
-		return "", "", "", diag.Usage("expected exactly one name", usage)
-	}
-
-	return positional[0], group, version, nil
-}
-
 type makeVersion struct{}
 
 func (makeVersion) Name() string { return "make:version" }
@@ -169,21 +154,27 @@ func (makeVersion) Description() string {
 	return "Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test"
 }
 
-func (makeVersion) Run(_ context.Context, c *console.Console) error {
-	const usage = "make:version VERSION KIND"
-	fs := flag.NewFlagSet("make:version", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	if err := fs.Parse(c.Args); err != nil {
-		return flagError(fs, err, usage)
+func (m makeVersion) Run(ctx context.Context, c *console.Console) error {
+	return runBuiltin(ctx, c, m)
+}
+
+func (m makeVersion) command(_ context.Context, c *console.Console) *cobra.Command {
+	return &cobra.Command{
+		Use:   "make:version VERSION KIND",
+		Short: m.Description(),
+		Args:  exactArgs(2, "expected a version and a kind"),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return m.execute(c, args[0], args[1])
+		},
 	}
-	if fs.NArg() != 2 {
-		return diag.Usage("expected a version and a kind", usage)
-	}
+}
+
+func (makeVersion) execute(c *console.Console, from, kind string) error {
 	root, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	version, err := scaffold.NewVersion(root, fs.Arg(0), fs.Arg(1))
+	version, err := scaffold.NewVersion(root, from, kind)
 	if err != nil {
 		return err
 	}

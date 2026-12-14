@@ -4,22 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
 )
-
-const explainUsage = "explain [<kind>[/<name>]] [-n <namespace>] [-o json] [--pod=<name>] [--debug-port=8082] [--operator-namespace=<namespace>] [--kubeconfig=<file>] [--context=<name>]"
 
 type explain struct{ opts Options }
 
@@ -37,52 +34,62 @@ type explainArgs struct {
 	kubeconfig        string
 	context           string
 	debugPort         int
+	usage             string
 }
 
-func parseExplainArgs(args []string) (explainArgs, error) {
-	a := explainArgs{debugPort: debugPort}
-	output := "text"
-	var positional []string
-	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.StringVar(&a.namespace, "n", "", "")
-	fs.StringVar(&a.namespace, "namespace", "", "")
-	fs.StringVar(&output, "o", "text", "")
-	fs.StringVar(&output, "output", "text", "")
-	fs.StringVar(&a.pod, "pod", "", "")
-	fs.StringVar(&a.operatorNamespace, "operator-namespace", "", "")
-	fs.StringVar(&a.kubeconfig, "kubeconfig", "", "")
-	fs.StringVar(&a.context, "context", "", "")
-	fs.IntVar(&a.debugPort, "debug-port", debugPort, "")
-	for len(args) > 0 {
-		if err := fs.Parse(args); err != nil {
-			return a, flagError(fs, err, explainUsage)
-		}
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "n" || f.Name == "namespace" {
-				a.namespaceGiven = true
-			}
-		})
-		if fs.NArg() == 0 {
-			break
-		}
-		positional = append(positional, fs.Arg(0))
-		args = fs.Args()[1:]
+func (e explain) command(ctx context.Context, c *console.Console) *cobra.Command {
+	return e.commandWith(ctx, c, explainSetup{dir: ".", restCfg: restConfigFor})
+}
+
+func (e explain) commandWith(ctx context.Context, c *console.Console, setup explainSetup) *cobra.Command {
+	var a explainArgs
+	cmd := explainCommand(&a)
+	cmd.Short = e.Description()
+	cmd.RunE = func(*cobra.Command, []string) error {
+		return e.run(ctx, c, a, setup)
 	}
+
+	return cmd
+}
+
+func explainCommand(a *explainArgs) *cobra.Command {
+	output := "text"
+	cmd := &cobra.Command{
+		Use: "explain [<kind>[/<name>]]",
+		Args: func(cmd *cobra.Command, args []string) error {
+			return a.read(cmd, args, output)
+		},
+	}
+	fs := cmd.Flags()
+	fs.StringVarP(&a.namespace, "namespace", "n", "", "namespace of the object, default the one of the kubeconfig")
+	fs.StringVarP(&output, "output", "o", "text", "output format, text or json")
+	fs.StringVar(&a.pod, "pod", "", "operator pod to ask, default the leader")
+	fs.StringVar(&a.operatorNamespace, "operator-namespace", "", "namespace of the operator pods")
+	fs.StringVar(&a.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
+	fs.StringVar(&a.context, "context", "", "context of the kubeconfig")
+	fs.IntVar(&a.debugPort, "debug-port", debugPort, "port of the explain endpoints of the operator")
+
+	return cmd
+}
+
+func (a *explainArgs) read(cmd *cobra.Command, positional []string, output string) error {
+	usage := usageOf(cmd)
+	a.usage = usage
+	a.namespaceGiven = cmd.Flags().Changed("namespace")
 	switch output {
 	case "text":
 	case "json":
 		a.json = true
 	default:
-		return a, diag.Usage(fmt.Sprintf("-o %q is not supported, use json", output), explainUsage)
+		return diag.Usage(fmt.Sprintf("-o %q is not supported, use json", output), usage)
 	}
 	if len(positional) > 2 {
-		return a, diag.Usage(fmt.Sprintf("unexpected argument %q", positional[2]), explainUsage)
+		return diag.Usage(fmt.Sprintf("unexpected argument %q", positional[2]), usage)
 	}
 	if len(positional) > 0 {
 		if kind, name, ok := strings.Cut(positional[0], "/"); ok {
 			if len(positional) > 1 || kind == "" || name == "" {
-				return a, diag.Usage("use <kind>/<name> or <kind> <name>", explainUsage)
+				return diag.Usage("use <kind>/<name> or <kind> <name>", usage)
 			}
 			a.kind, a.name = kind, name
 		} else {
@@ -93,7 +100,14 @@ func parseExplainArgs(args []string) (explainArgs, error) {
 		}
 	}
 
-	return a, nil
+	return nil
+}
+
+func parseExplainArgs(args []string) (explainArgs, error) {
+	a := explainArgs{debugPort: debugPort}
+	err := parseOnly(explainCommand(&a), args)
+
+	return a, err
 }
 
 type explainSetup struct {
@@ -101,17 +115,14 @@ type explainSetup struct {
 	restCfg func(a explainArgs) (*rest.Config, error)
 }
 
-func (e explain) Run(ctx context.Context, c *console.Console) error {
-	return e.runWith(ctx, c, explainSetup{dir: ".", restCfg: restConfigFor})
-}
+func (e explain) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, e) }
 
 func (e explain) runWith(ctx context.Context, c *console.Console, setup explainSetup) error {
-	a, err := parseExplainArgs(c.Args)
-	if err != nil {
-		return err
-	}
+	root := newRoot(ctx, Options{}, c, nil)
+	root.AddCommand(e.commandWith(ctx, c, setup))
+	root.SetArgs(append([]string{e.Name()}, c.Args...))
 
-	return e.run(ctx, c, a, setup)
+	return root.ExecuteContext(ctx)
 }
 
 func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, setup explainSetup) error {
@@ -123,7 +134,7 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 		return errors.New("the operator has no controller, nothing to explain")
 	}
 	if (a.kind == "" || a.name == "") && c.Input == nil {
-		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", explainUsage)
+		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", a.usage)
 	}
 	kind, err := e.pickKind(ctx, c, kinds, a.kind)
 	if err != nil {

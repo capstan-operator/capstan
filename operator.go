@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/pflag"
 	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/capstan-operator/capstan/console"
@@ -53,31 +54,20 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 		return 1
 	}
 
-	commands := commandsOf(opts)
-	if _, named := find(commands, "list"); len(args) == 0 || (args[0] == "list" && !named) {
-		listCommands(c, commands)
-		return 0
-	}
+	root := newRoot(ctx, opts, c, commandsOf(opts))
+	root.SetArgs(args)
 
-	cmd, ok := find(commands, args[0])
-	if !ok {
-		diag.Render(stderr, fmt.Errorf("unknown command %q", args[0]), diag.Color(stderr))
-		return 1
-	}
-	c.Args = args[1:]
-
-	return exitCode(c, stderr, cmd.Run(ctx, c))
+	return exitCode(stderr, root.ExecuteContext(ctx))
 }
 
-func exitCode(c *console.Console, stderr io.Writer, err error) int {
+func exitCode(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
-	if help, ok := errors.AsType[*helpRequested](err); ok {
-		c.Line(help.text)
+	if errors.Is(err, pflag.ErrHelp) {
 		return 0
 	}
 	if exit, ok := errors.AsType[*console.ExitError](err); ok {

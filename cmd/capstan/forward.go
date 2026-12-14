@@ -79,7 +79,7 @@ func goBuild(root, binary string) error {
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build failed:\n%s", out)
+		stdio().Errorf("build failed:\n%s", strings.TrimRight(string(out), "\n"))
 	}
 	return err
 }

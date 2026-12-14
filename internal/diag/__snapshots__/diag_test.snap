@@ -83,6 +83,7 @@ error: m
 [TestAnUsageErrorCarriesTheUsageLineAsItsOnlyHelp - 1]
 error: missing name
    = help: usage: make:thing NAME
+   = help: run `capstan make:thing --help` to see every flag
 
 ---
 

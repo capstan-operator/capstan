@@ -95,7 +95,7 @@ func TestExplainArgumentsReadTheNamespaceAndTheOutput(t *testing.T) {
 func TestExplainArgumentsRejectWhatTheyCannotRead(t *testing.T) {
 	for _, args := range [][]string{{"-o", "yaml"}, {"a", "b", "c"}, {"a/b", "c"}, {"/b"}, {"--nope"}} {
 		_, err := parseExplainArgs(args)
-		if err == nil || !strings.Contains(renderedText(err), "= help: usage: "+explainUsage) {
+		if err == nil || !strings.Contains(renderedText(err), "= help: usage: explain [<kind>[/<name>]] [flags]") {
 			t.Errorf("%v accepted, err=%v", args, err)
 		}
 	}
@@ -557,9 +557,29 @@ func TestTheDebugPortServesNoProbeAndTheHealthPortServesNoTrace(t *testing.T) {
 func TestTheDebugPortIsFixedInAClusterAndOffInALocalRun(t *testing.T) {
 	cluster := servedPorts(t.Context()).debug
 	local := servedPorts(Local(t.Context())).debug
-	given, ok, err := parseRunPorts(ports{}, []string{"--debug-port=9200"})
+	ctx, err := runContext(t.Context(), []string{"--debug-port=9200"})
 
-	if cluster != 8082 || local != 0 || err != nil || !ok || given.debug != 9200 {
-		t.Fatalf("cluster=%d local=%d given=%+v ok=%v err=%v", cluster, local, given, ok, err)
+	if cluster != 8082 || local != 0 || err != nil || servedPorts(ctx).debug != 9200 {
+		t.Fatalf("cluster=%d local=%d given=%d err=%v", cluster, local, servedPorts(ctx).debug, err)
+	}
+}
+
+func TestExplainAcceptsTheDebugPortAndTheNamespaceInEveryDocumentedForm(t *testing.T) {
+	for _, tc := range []struct {
+		args      []string
+		debugPort int
+		namespace string
+	}{
+		{[]string{"--debug-port=9000"}, 9000, ""},
+		{[]string{"--debug-port", "9000"}, 9000, ""},
+		{[]string{"-n", "ns"}, debugPort, "ns"},
+		{[]string{"-n=ns"}, debugPort, "ns"},
+		{[]string{"--namespace", "ns", "lantern/porch"}, debugPort, "ns"},
+	} {
+		got, err := parseExplainArgs(tc.args)
+
+		if err != nil || got.debugPort != tc.debugPort || got.namespace != tc.namespace || !got.namespaceGiven == (tc.namespace != "") {
+			t.Errorf("%v: got %+v err=%v", tc.args, got, err)
+		}
 	}
 }

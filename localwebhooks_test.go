@@ -178,14 +178,6 @@ func TestAnExpiredLocalCertificateIsRenewed(t *testing.T) {
 	}
 }
 
-func TestRunTakesTheCertDirFlagOutOfTheArguments(t *testing.T) {
-	rest, dir := withoutFlagValue([]string{"--local", "--webhook-cert-dir=bin/dev/w", "--webhook-port=9443"}, "webhook-cert-dir")
-
-	if dir != "bin/dev/w" || strings.Join(rest, " ") != "--local --webhook-port=9443" {
-		t.Fatalf("rest=%v dir=%q", rest, dir)
-	}
-}
-
 func TestLocalWebhooksPatchOnlyTheClientConfig(t *testing.T) {
 	path := "/validate/g/v1/k"
 	cfg := &admissionregistrationv1.ValidatingWebhookConfiguration{Webhooks: []admissionregistrationv1.ValidatingWebhook{{
