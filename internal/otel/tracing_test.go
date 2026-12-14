@@ -1,4 +1,4 @@
-package tracing_test
+package otel_test
 
 import (
 	"log/slog"

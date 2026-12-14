@@ -17,7 +17,7 @@
 // derived context, just like [context.WithValue]. The application's logger
 // reads these attributes automatically through [web.LogHandler].
 //
-// [web.LogHandler]: https://pkg.go.dev/github.com/capstan-operator/capstan/web#LogHandler
+// [web.LogHandler]: https://pkg.go.dev/go.laravel.com/web#LogHandler
 package log
 
 import (

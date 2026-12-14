@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/scope"
-	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 func flushTracing(ctx context.Context) {
@@ -50,11 +50,12 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 	}
 
 	installLogging(cfg.Log.Level)
-	tracing, err := telemetry.Install(ctx, telemetry.Config{Name: opts.Name})
+	tracing, err := otel.Install(ctx, otel.Config{Name: opts.Name})
 	if err != nil {
 		return ctx, fmt.Errorf("tracing: %w", err)
 	}
 	app.tracing = tracing
+	ctx = otel.Ensure(ctx)
 	app.addServices(built...)
 	app.booted = true
 

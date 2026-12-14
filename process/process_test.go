@@ -162,20 +162,20 @@ func TestATimeoutKillsTheProcessAndWhatItStarted(t *testing.T) {
 }
 
 func TestAnIdleTimeoutResetsOnOutput(t *testing.T) {
-	res, err := runner(t).Timeout(0).IdleTimeout(2*time.Second).Shell(t.Context(), "for i in 1 2 3 4 5 6 7 8 9 10; do echo $i; sleep 0.3; done")
+	res, err := runner(t).Timeout(0).IdleTimeout(400*time.Millisecond).Shell(t.Context(), "for i in 1 2 3 4 5 6; do echo $i; sleep 0.1; done")
 	if err != nil {
-		t.Fatalf("a process that writes every 300ms was killed: %v", err)
+		t.Fatalf("a process that writes every 100ms was killed: %v", err)
 	}
-	if res.Output != "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" {
+	if res.Output != "1\n2\n3\n4\n5\n6\n" {
 		t.Errorf("got %q", res.Output)
 	}
 
-	_, err = runner(t).Timeout(0).IdleTimeout(time.Second).Shell(t.Context(), "echo started; sleep 30")
+	_, err = runner(t).Timeout(0).IdleTimeout(200*time.Millisecond).Shell(t.Context(), "echo started; sleep 30")
 	var timedOut *process.TimeoutError
 	if !errors.As(err, &timedOut) || !timedOut.Idle || timedOut.Result.Output != "started\n" {
 		t.Fatalf("got %v", err)
 	}
-	if !strings.Contains(err.Error(), "wrote no output for 1s") {
+	if !strings.Contains(err.Error(), "wrote no output for 200ms") {
 		t.Errorf("got %q", err)
 	}
 }

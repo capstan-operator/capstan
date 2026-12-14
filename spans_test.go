@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/telemetry"
 	"github.com/capstan-operator/capstan/tracing"
 )
@@ -184,7 +185,7 @@ func aboutRow(t *testing.T, key string) string {
 }
 
 func TestAboutShowsTracingOffWhenNoEndpointIsSet(t *testing.T) {
-	t.Setenv(telemetry.EndpointEnv, "")
+	t.Setenv(otel.EndpointEnv, "")
 
 	if got := aboutRow(t, "Tracing"); got != "off" {
 		t.Fatalf("Tracing = %q", got)
@@ -192,7 +193,7 @@ func TestAboutShowsTracingOffWhenNoEndpointIsSet(t *testing.T) {
 }
 
 func TestAboutShowsTracingOnWithTheEndpointAndTheProtocol(t *testing.T) {
-	t.Setenv(telemetry.EndpointEnv, "http://otel-collector:4317")
+	t.Setenv(otel.EndpointEnv, "http://otel-collector:4317")
 
 	if got := aboutRow(t, "Tracing"); got != "on, http://otel-collector:4317 (grpc)" {
 		t.Fatalf("Tracing = %q", got)
@@ -206,7 +207,7 @@ func TestSpansOfACommandAreFlushedToTheCollectorWhenTheCommandEnds(t *testing.T)
 		paths <- r.URL.Path
 	}))
 	t.Cleanup(collector.Close)
-	t.Setenv(telemetry.EndpointEnv, collector.URL)
+	t.Setenv(otel.EndpointEnv, collector.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
 
 	code := Execute(t.Context(), Options{Name: "caches"}, []string{"about"}, strings.NewReader(""), io.Discard, io.Discard)
@@ -214,7 +215,7 @@ func TestSpansOfACommandAreFlushedToTheCollectorWhenTheCommandEnds(t *testing.T)
 	if got := <-paths; code != 0 || got != "/v1/traces" {
 		t.Fatalf("code = %d, collector path = %q", code, got)
 	}
-	if telemetry.Tracer(t.Context()) != nil {
+	if otel.Tracer(t.Context()) != nil {
 		t.Fatal("the tracer is still installed after the command ended")
 	}
 }
@@ -235,7 +236,7 @@ func admissionSpan(t *testing.T, phase webhookPhase, run func(*Request, client.O
 	}
 	req := admission.Request{}
 	req.Object.Raw = raw
-	ctx, end := telemetry.Start(ctx, "webhook /admit")
+	ctx, end := otel.Start(ctx, "webhook /admit")
 	handler.Handle(ctx, req)
 	end(nil)
 

@@ -36,8 +36,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/capstan-operator/capstan/date"
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/scope"
-	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 type reconciler struct {
@@ -457,7 +457,7 @@ func (r *reconciler) recordEvents(ctx context.Context, red *redactor, obj client
 		return
 	}
 	for _, ev := range evs {
-		_, end := telemetry.Start(ctx, "event "+ev.Reason, attribute.String("reason", ev.Reason), attribute.String("type", string(ev.Type)))
+		_, end := otel.Start(ctx, "event "+ev.Reason, attribute.String("reason", ev.Reason), attribute.String("type", string(ev.Type)))
 		r.recorder.Eventf(obj, nil, string(ev.Type), ev.Reason, ev.Reason, "%s", red.apply(ev.Message))
 		end(nil)
 	}

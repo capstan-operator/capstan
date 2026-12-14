@@ -31,17 +31,12 @@ func WithTracer(ctx context.Context, tracer trace.Tracer) context.Context {
 	return context.WithValue(ctx, tracerKey{}, tracer)
 }
 
-// Tracer returns ctx's tracer, else the one Install made, or nil when the
-// application exports no traces.
+// Tracer returns ctx's tracer, or nil when the application exports no
+// traces.
 func Tracer(ctx context.Context) trace.Tracer {
-	if tracer, ok := ctx.Value(tracerKey{}).(trace.Tracer); ok {
-		return tracer
-	}
-	if installed := installed.Load(); installed != nil {
-		return installed.tracer
-	}
+	tracer, _ := ctx.Value(tracerKey{}).(trace.Tracer)
 
-	return nil
+	return tracer
 }
 
 // Child returns the tracer for a span inside ctx's span, or nil when ctx
@@ -330,7 +325,7 @@ func sourceOf(pc uintptr) source {
 }
 
 // CallerPackage returns the Go import path of the package containing pc, such
-// as "github.com/capstan-operator/capstan/sms", or "".
+// as "go.laravel.com/sms", or "".
 func CallerPackage(pc uintptr) string {
 	if pc == 0 {
 		return ""
@@ -377,15 +372,4 @@ func appendEventAttr(attrs []attribute.KeyValue, prefix string, attr slog.Attr) 
 	}
 
 	return append(attrs, attribute.String(key, attr.Value.String()))
-}
-
-// Start begins a span named name under ctx's span and returns a function that ends it, marked as failed when given an error. It starts nothing when the application exports no traces.
-func Start(ctx context.Context, name string, attrs ...attribute.KeyValue) (context.Context, func(error)) {
-	tracer := Tracer(ctx)
-	if tracer == nil {
-		return ctx, func(error) {}
-	}
-	ctx, span := tracer.Start(ctx, name, trace.WithAttributes(attrs...))
-
-	return ctx, func(err error) { End(span, err) }
 }

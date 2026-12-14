@@ -12,8 +12,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
+	"github.com/capstan-operator/capstan/internal/otel"
 	"github.com/capstan-operator/capstan/internal/scope"
-	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 // LogOptions say which logs of a pod Request.Logs reads.
@@ -114,7 +114,7 @@ func (r *Request) readLogs(pod string, opts []LogOption, source logSource) (stri
 		return "", err
 	}
 
-	ctx, end := telemetry.Start(r.ctx, "logs", attribute.String("namespace", namespace), attribute.String("pod", pod))
+	ctx, end := otel.Start(r.ctx, "logs", attribute.String("namespace", namespace), attribute.String("pod", pod))
 	out, err := reader.Logs(ctx, namespace, pod, o)
 	end(err)
 

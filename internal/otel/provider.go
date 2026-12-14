@@ -1,4 +1,4 @@
-package telemetry
+package otel
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel"
+	otelsdk "go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
@@ -21,6 +21,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/capstan-operator/capstan/internal/telemetry"
 )
 
 const (
@@ -126,8 +128,8 @@ func start(ctx context.Context, exporter sdktrace.SpanExporter, protocol string,
 		sdktrace.WithResource(res),
 	)
 	p.tracer = p.provider.Tracer(scope)
-	otel.SetTextMapPropagator(propagation.TraceContext{})
-	otel.SetErrorHandler(otel.ErrorHandlerFunc(p.health.failed))
+	otelsdk.SetTextMapPropagator(propagation.TraceContext{})
+	otelsdk.SetErrorHandler(otelsdk.ErrorHandlerFunc(p.health.failed))
 	installed.Store(p)
 
 	return p, nil
@@ -235,4 +237,33 @@ func (h *exportHealth) succeeded() {
 	if recovered {
 		h.log().Info("trace export recovered", "endpoint", h.endpoint, "protocol", h.protocol)
 	}
+}
+
+// Ensure returns ctx carrying the installed tracer when ctx has none.
+func Ensure(ctx context.Context) context.Context {
+	if telemetry.Tracer(ctx) != nil {
+		return ctx
+	}
+	if p := installed.Load(); p != nil {
+		return telemetry.WithTracer(ctx, p.tracer)
+	}
+
+	return ctx
+}
+
+// Tracer returns ctx's tracer, else the installed one, or nil when the application exports no traces.
+func Tracer(ctx context.Context) trace.Tracer {
+	return telemetry.Tracer(Ensure(ctx))
+}
+
+// Start begins a span named name under ctx's span and returns a function that ends it, marked as failed when given an error. It starts nothing when the application exports no traces.
+func Start(ctx context.Context, name string, attrs ...attribute.KeyValue) (context.Context, func(error)) {
+	ctx = Ensure(ctx)
+	tracer := telemetry.Tracer(ctx)
+	if tracer == nil {
+		return ctx, func(error) {}
+	}
+	ctx, span := tracer.Start(ctx, name, trace.WithAttributes(attrs...))
+
+	return ctx, func(err error) { telemetry.End(span, err) }
 }
