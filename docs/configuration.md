@@ -128,7 +128,7 @@ Configure: func(cfg *operator.Config) {
 <a name="ports"></a>
 ## Ports
 
-The `run` command serves three ports. Each has a flag, and `0` turns it off:
+The `run` command serves four ports. Each has a flag, and `0` turns it off:
 
 | Port | Flag | Default | Serves |
 |---|---|---|---|
@@ -150,7 +150,7 @@ The command checks that each port is free before it starts. A port in use gives 
 
 `capstan dev` starts a kind cluster, installs the CRDs and runs the operator against it. It passes `--local` to `run`.
 
-With `--local`, leader election is off, and the ports of the table above are off unless you pass them. In a cluster, leader election is on, and the lock uses `Options.Name`.
+With `--local`, leader election is off. A local run serves no port until you pass one of the port flags. Then each port you leave out keeps the default of the table above. In a cluster, leader election is on, and the lock uses `Options.Name`.
 
 See [Development](development.md) for the rest of `capstan dev`.
 

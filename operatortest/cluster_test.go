@@ -285,6 +285,7 @@ func TestAboutListsThePortsAndProbePathsTheDeploymentMustMatch(t *testing.T) {
 	cluster.Operator().Command("about").AssertSuccess().
 		AssertRow("Metrics port", "8080").
 		AssertRow("Health port", "8081").
+		AssertRow("Debug port", "8082, 127.0.0.1 only").
 		AssertRow("Probe paths", "/healthz, /readyz")
 }
 

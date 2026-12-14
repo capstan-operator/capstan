@@ -30,6 +30,7 @@ func (a about) Run(ctx context.Context, c *console.Console) error {
 		{"Go", runtime.Version()},
 		{"Metrics port", strconv.Itoa(metricsPort)},
 		{"Health port", strconv.Itoa(healthPort)},
+		{"Debug port", strconv.Itoa(debugPort) + ", 127.0.0.1 only"},
 		{"Probe paths", "/healthz, /readyz"},
 	}
 	if need.any() {

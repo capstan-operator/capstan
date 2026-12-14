@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -123,23 +124,39 @@ func readFiles(out string) (map[string][]byte, error) {
 }
 
 func writeFiles(c *console.Console, out string, files, schemas map[string][]byte) error {
-	for _, dir := range manifest.Dirs {
-		if err := os.RemoveAll(filepath.Join(out, dir)); err != nil {
+	have, err := readFiles(out)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for _, name := range slices.Sorted(maps.Keys(have)) {
+		if _, kept := files[name]; kept {
+			continue
+		}
+		if err := os.Remove(filepath.Join(out, filepath.FromSlash(name))); err != nil {
 			return err
 		}
+		c.Successf("removed %s", filepath.Join(out, name))
+		changed = true
 	}
-	if err := write(out, files); err != nil {
-		return err
+	for _, set := range []struct {
+		root  string
+		files map[string][]byte
+	}{{out, files}, {".", schemas}} {
+		for _, name := range slices.Sorted(maps.Keys(set.files)) {
+			path := filepath.Join(set.root, filepath.FromSlash(name))
+			if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, set.files[name]) {
+				continue
+			}
+			if err := write(set.root, map[string][]byte{name: set.files[name]}); err != nil {
+				return err
+			}
+			c.Successf("wrote %s", path)
+			changed = true
+		}
 	}
-	if err := write(".", schemas); err != nil {
-		return err
-	}
-
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		c.Successf("wrote %s", filepath.Join(out, name))
-	}
-	for _, name := range slices.Sorted(maps.Keys(schemas)) {
-		c.Successf("wrote %s", name)
+	if !changed {
+		c.Successf("%s is up to date, nothing written", out)
 	}
 
 	return nil
