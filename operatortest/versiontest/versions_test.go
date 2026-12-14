@@ -3,15 +3,19 @@ package versiontest_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest"
@@ -211,51 +215,62 @@ func storeWidgetsAs(version string) func(spec map[string]any) {
 	}
 }
 
-func waitForWidgetConversionToFail(t *testing.T, api client.Client) {
-	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		list := &unstructured.UnstructuredList{}
-		list.SetAPIVersion("widget.example.com/v2")
-		list.SetKind("WidgetList")
-		if err := api.List(t.Context(), list); err != nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the API server kept converting through the removed webhook")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+var objectLocation = regexp.MustCompile(`(?m)^  --> Widget [a-z0-9-]+/[a-z0-9-]+$`)
+
+const goneWebhook = `conversion webhook for widget.example.com/v1, Kind=Widget failed: Post "https://gone.gone.svc:443/convert?timeout=30s": service "gone" not found`
+
+type withoutWatch struct{ client.Client }
+
+func (withoutWatch) Watch(context.Context, client.ObjectList, ...client.ListOption) (watch.Interface, error) {
+	return nil, errors.New("watch is not used by migrate")
 }
 
-func TestMigrateWithTheConversionWebhookDownNamesTheObjectAndHowToStartTheOperator(t *testing.T) {
-	cluster := widgets(t)
+func migrateThrough(t *testing.T, cluster *operatortest.Cluster, funcs interceptor.Funcs) (int, string) {
+	t.Helper()
 	api := cluster.Client()
 	original := liveWidgetsCRD(t, api).Object["spec"]
 	t.Cleanup(func() {
 		changeWidgetsCRD(t, api, func(spec map[string]any) {
 			spec["versions"] = original.(map[string]any)["versions"]
-			spec["conversion"] = original.(map[string]any)["conversion"]
 		})
 	})
 	changeWidgetsCRD(t, api, storeWidgetsAs("v1"))
 	cluster.Create(widget("w"))
 	changeWidgetsCRD(t, api, storeWidgetsAs("v2"))
-	changeWidgetsCRD(t, api, func(spec map[string]any) {
-		spec["conversion"] = map[string]any{"strategy": "Webhook", "webhook": map[string]any{
-			"conversionReviewVersions": []any{"v1"},
-			"clientConfig":             map[string]any{"service": map[string]any{"name": "gone", "namespace": "gone", "path": "/convert", "port": int64(443)}},
-		}}
+	var stdout, stderr bytes.Buffer
+
+	code := operator.Execute(operator.WithClient(cluster.Operator().Context(), interceptor.NewClient(withoutWatch{api}, funcs)), widgetsOptions(), []string{"migrate"}, strings.NewReader(""), &stdout, &stderr)
+
+	return code, stderr.String()
+}
+
+func TestMigrateWithTheConversionWebhookDownNamesTheObjectAndHowToStartTheOperator(t *testing.T) {
+	cluster := widgets(t)
+
+	code, stderr := migrateThrough(t, cluster, interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return apierrors.NewInternalError(errors.New(goneWebhook))
+		},
 	})
 
-	waitForWidgetConversionToFail(t, api)
-
-	out := cluster.Operator().Command("migrate")
-
-	if out.Code != 1 {
-		t.Fatalf("code=%d stderr:\n%s", out.Code, out.Stderr)
+	if code != 1 {
+		t.Fatalf("code=%d stderr:\n%s", code, stderr)
 	}
-	operatortest.AssertSnapshot(t, out.Stderr[strings.Index(out.Stderr, "error:"):])
+	operatortest.AssertSnapshot(t, stderr[strings.Index(stderr, "error:"):])
+}
+
+func TestMigrateWithTheConversionWebhookDownOnARewriteNamesThatObject(t *testing.T) {
+	cluster := widgets(t)
+
+	code, stderr := migrateThrough(t, cluster, interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return apierrors.NewInternalError(errors.New(goneWebhook))
+		},
+	})
+
+	if code != 1 || !objectLocation.MatchString(stderr) || !strings.Contains(stderr, "the conversion webhook is not running") {
+		t.Fatalf("code=%d, want a webhook diagnostic that names one Widget, stderr:\n%s", code, stderr)
+	}
 }
 
 func TestMigrateWhenTheCRDIsNotInstalledSaysSoAndOffersInstall(t *testing.T) {
