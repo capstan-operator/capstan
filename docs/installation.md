@@ -46,6 +46,12 @@ The script downloads the release for your system (macOS or Linux, `amd64` or `ar
 | `CAPSTAN_VERSION` | latest release | Pins a release tag from the [releases page](https://github.com/capstan-operator/capstan/releases). |
 | `CAPSTAN_INSTALL_DIR` | `~/.local/bin` | The directory for the binary. |
 
+On macOS or Linux with [Homebrew](https://brew.sh):
+
+```shell
+brew install --cask capstan-operator/tap/capstan
+```
+
 You can also install it with Go:
 
 ```shell
