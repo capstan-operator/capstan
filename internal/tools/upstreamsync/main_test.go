@@ -121,6 +121,30 @@ func TestSyncSkipsExcludedFilesAndKeepsThemInUpstream(t *testing.T) {
 	}
 }
 
+func TestLatestMovesUpstreamToTheBranchHeadWithItsDescribedVersion(t *testing.T) {
+	root, source := fixture(t)
+	dir := strings.TrimPrefix(source, "file://")
+	gitIn(t, dir, "tag", "v1.0.0")
+	write(t, filepath.Join(dir, "pkg", "pkg.go"), "package pkg\n\nconst Latest = true\n")
+	gitIn(t, dir, "commit", "-q", "-am", "second")
+	head := gitIn(t, dir, "rev-parse", "HEAD")
+	branch := gitIn(t, dir, "branch", "--show-current")
+
+	if err := run([]string{"-root", root, "-source", source, "-latest", branch}); err != nil {
+		t.Fatal(err)
+	}
+
+	u, err := readUpstream(filepath.Join(root, "UPSTREAM"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "pkg", "pkg.go"))
+	snaps.MatchSnapshot(t, strings.ReplaceAll(u.Version, head[:7], "<short>")+"\n"+string(got))
+	if u.Commit != head {
+		t.Fatalf("commit = %s, want %s", u.Commit, head)
+	}
+}
+
 func TestCheckPassesRightAfterASync(t *testing.T) {
 	root, source := fixture(t)
 	if err := run([]string{"-root", root, "-source", source}); err != nil {

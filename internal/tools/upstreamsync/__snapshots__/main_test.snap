@@ -43,3 +43,11 @@ checksums:
 pkg
 other
 ---
+
+[TestLatestMovesUpstreamToTheBranchHeadWithItsDescribedVersion - 1]
+v1.0.0-1-g<short>
+package pkg
+
+const Latest = true
+
+---

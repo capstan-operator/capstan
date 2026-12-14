@@ -46,6 +46,37 @@ func fetchCommit(repository, commit, dir string) error {
 	return nil
 }
 
+func gitOutput(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func fetchLatest(repository, branch, dir string) (commit, version, date string, err error) {
+	steps := [][]string{
+		{"init", "-q"},
+		{"fetch", "-q", "--filter=blob:none", "--tags", repository, branch},
+		{"checkout", "-q", "FETCH_HEAD"},
+	}
+	for _, args := range steps {
+		if err = git(dir, args...); err != nil {
+			return
+		}
+	}
+	if commit, err = gitOutput(dir, "rev-parse", "HEAD"); err != nil {
+		return
+	}
+	if version, err = gitOutput(dir, "describe", "--tags", "HEAD"); err != nil {
+		return
+	}
+	date, err = gitOutput(dir, "show", "-s", "--format=%cI", "HEAD", "--")
+	return
+}
+
 func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string) error {
 	src := filepath.Join(srcRoot, filepath.FromSlash(path))
 	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
@@ -99,7 +130,7 @@ func computeChecksums(root string, paths []string) (map[string]string, error) {
 	return sums, nil
 }
 
-func runSync(root, source string) error {
+func runSync(root, source, branch string) error {
 	file := filepath.Join(root, "UPSTREAM")
 	u, err := readUpstream(file)
 	if err != nil {
@@ -117,7 +148,14 @@ func runSync(root, source string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	if err := fetchCommit(source, u.Commit, tmp); err != nil {
+	if branch != "" {
+		if u.Commit, u.Version, u.Date, err = fetchLatest(source, branch, tmp); err != nil {
+			return err
+		}
+		if err := writeUpstream(file, u); err != nil {
+			return err
+		}
+	} else if err := fetchCommit(source, u.Commit, tmp); err != nil {
 		return err
 	}
 	for _, p := range u.Paths {
