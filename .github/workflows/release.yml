@@ -21,8 +21,14 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Test CLI
-        run: go test ./cmd/capstan/...
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
 
   snapshot:
     if: github.ref_type != 'tag'
