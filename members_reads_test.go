@@ -8,7 +8,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/capstan-operator/capstan/internal/scope"
@@ -20,7 +19,7 @@ func TestAMemberReadIsNotTheSameReadAsTheHubRead(t *testing.T) {
 	run := tracker.begin(subject)
 	run.in("eu-1").get(&corev1.ConfigMap{}, "caches", "settings")
 	run.finish()
-	changed := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "settings"}}
+	changed := &corev1.ConfigMap{Namespace: "caches", Name: "settings"}
 
 	if got := tracker.readersIn("eu-1", changed); len(got) != 1 || got[0].NamespacedName != subject {
 		t.Fatalf("readers in eu-1 = %v", got)
@@ -45,7 +44,7 @@ func TestMemberReadsOfAKindNobodyDeclaredFailBeforeTheMemberIsAsked(t *testing.T
 }
 
 func TestAMemberReaderOfARequestWithoutAClusterFailsEveryReadAndNamesTheMember(t *testing.T) {
-	r := NewRequest(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}})
+	r := NewRequest(&corev1.ConfigMap{Namespace: "caches", Name: "web"})
 
 	_, err := r.Member("eu-1").Get[corev1.Secret]("db-password")
 
@@ -121,7 +120,7 @@ func TestAMemberLogOverrideSetAfterTheApplicationWasClonedDoesNotRaceWithTheOrig
 }
 
 func TestAMemberReadInAWebhookSaysItIsNotAvailableThere(t *testing.T) {
-	r := NewRequest(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}})
+	r := NewRequest(&corev1.ConfigMap{Namespace: "caches", Name: "web"})
 	r.webhook = true
 
 	_, err := r.Member("eu-1").Get[corev1.Secret]("db-password")

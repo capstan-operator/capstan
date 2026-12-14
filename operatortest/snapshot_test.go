@@ -6,7 +6,6 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/console"
@@ -17,7 +16,7 @@ import (
 func TestAssertYAMLRendersAKubernetesObjectCleanly(t *testing.T) {
 	replicas := int32(2)
 	sts := &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{Name: "orders", Namespace: "db"},
+		Name: "orders", Namespace: "db",
 		Spec: appsv1.StatefulSetSpec{
 			Replicas:    &replicas,
 			ServiceName: "orders",

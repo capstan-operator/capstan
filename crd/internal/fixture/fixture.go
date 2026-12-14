@@ -12,7 +12,7 @@ import (
 // Widget is a thing that a cluster runs.
 type Widget struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 
 	Spec   WidgetSpec   `json:"spec,omitempty"`
 	Status WidgetStatus `json:"status,omitempty"`

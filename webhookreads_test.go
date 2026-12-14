@@ -10,7 +10,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -33,7 +32,7 @@ func webhookReading(t *testing.T, reads func(*Request) error, budget time.Durati
 	}
 	declared := &Binding{logs: true}
 	handler := &admissionHandler{group: &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}}, reader: &reconciler{binding: declared}, declared: declared, budget: budget}
-	raw, err := json.Marshal(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "theme", Namespace: "caches"}})
+	raw, err := json.Marshal(&corev1.ConfigMap{Name: "theme", Namespace: "caches"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,13 +81,13 @@ func configMapClient(objs ...client.Object) client.Client {
 }
 
 func admissionReaderOver(cache, api client.Client, webhook bool) *reconciler {
-	declared := &Binding{reads: []readKind{{ownedKind: ownedKind{typ: reflect.TypeFor[corev1.ConfigMap](), new: func() client.Object { return &corev1.ConfigMap{} }}}}}
+	declared := &Binding{reads: []readKind{{typ: reflect.TypeFor[corev1.ConfigMap](), new: func() client.Object { return &corev1.ConfigMap{} }}}}
 
 	return &reconciler{binding: declared, client: cache, api: api, webhook: webhook}
 }
 
 func TestAWebhookReadFindsAnObjectThatTheCacheHasNotSeenYet(t *testing.T) {
-	allowed := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "allowed", Namespace: "caches"}}
+	allowed := &corev1.ConfigMap{Name: "allowed", Namespace: "caches"}
 	r := admissionReaderOver(configMapClient(), configMapClient(allowed), true)
 
 	got, err := r.getter(nil)(t.Context(), &corev1.ConfigMap{}, "allowed", "caches")
@@ -109,7 +108,7 @@ func TestAWebhookReadOfAnObjectThatDoesNotExistAnywhereIsMissing(t *testing.T) {
 }
 
 func TestAControllerReadStaysOnTheCacheAndDoesNotAskTheAPIServer(t *testing.T) {
-	allowed := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "allowed", Namespace: "caches"}}
+	allowed := &corev1.ConfigMap{Name: "allowed", Namespace: "caches"}
 	r := admissionReaderOver(configMapClient(), configMapClient(allowed), false)
 
 	got, err := r.getter(nil)(t.Context(), &corev1.ConfigMap{}, "allowed", "caches")

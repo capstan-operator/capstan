@@ -13,10 +13,8 @@ import (
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 
 	ruleschema "github.com/capstan-operator/capstan/schema"
@@ -146,7 +144,7 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 	}
 	if d, ok := sample.(deprecator); ok {
 		version.Deprecated = true
-		version.DeprecationWarning = ptr.To(d.Deprecated())
+		version.DeprecationWarning = new(d.Deprecated())
 	}
 	if status, ok := root.Properties["status"]; ok {
 		version.Subresources = &apiextensionsv1.CustomResourceSubresources{
@@ -157,14 +155,14 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 			version.Subresources.Scale = &apiextensionsv1.CustomResourceSubresourceScale{
 				SpecReplicasPath:   ".spec.replicas",
 				StatusReplicasPath: ".status.replicas",
-				LabelSelectorPath:  ptr.To(".status.selector"),
+				LabelSelectorPath:  new(".status.selector"),
 			}
 		}
 	}
 
 	return &apiextensionsv1.CustomResourceDefinition{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition"},
-		ObjectMeta: metav1.ObjectMeta{Name: plural + "." + gv.Group, Annotations: annotations},
+		APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition",
+		Name: plural + "." + gv.Group, Annotations: annotations,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group:    gv.Group,
 			Names:    names,

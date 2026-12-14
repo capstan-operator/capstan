@@ -41,7 +41,7 @@ func namedCache(name string) *fixture.Cache {
 }
 
 func secret(name, token string) *corev1.Secret {
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name}, Data: map[string][]byte{"token": []byte(token)}}
+	return &corev1.Secret{Name: name, Data: map[string][]byte{"token": []byte(token)}}
 }
 
 func TestChangingASecretReconcilesOnlyTheSubjectThatReadIt(t *testing.T) {
@@ -92,7 +92,7 @@ func TestChangingTheSecretThatAProviderConfigNamesReconcilesTheSubject(t *testin
 	cluster := cachesWith(t, func(c *operator.Router) {
 		c.Reconcile(handler).Watches[corev1.ConfigMap]().Watches[corev1.Secret]()
 	})
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "provider"}, Data: map[string]string{"secret": "first"}})
+	cluster.Create(&corev1.ConfigMap{Name: "provider", Data: map[string]string{"secret": "first"}})
 	cluster.Create(secret("first", "one"))
 	cluster.Create(secret("second", "two"))
 	cluster.Create(namedCache("sessions"))

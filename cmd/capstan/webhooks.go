@@ -49,7 +49,7 @@ func kindGateway(run commandRunner) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("docker network inspect %s: %w", kindNetwork, err)
 	}
-	for _, gateway := range strings.Fields(out) {
+	for gateway := range strings.FieldsSeq(out) {
 		if ip := net.ParseIP(gateway); ip != nil && ip.To4() != nil {
 			return gateway, nil
 		}

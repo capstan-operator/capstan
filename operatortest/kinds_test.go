@@ -7,7 +7,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -21,7 +20,7 @@ var (
 )
 
 func settingsMap(name, value string) *corev1.ConfigMap {
-	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"tier": "web"}}, Data: map[string]string{"color": value}}
+	return &corev1.ConfigMap{Name: name, Labels: map[string]string{"tier": "web"}, Data: map[string]string{"color": value}}
 }
 
 func readColor(r *operator.Request, s *fixture.Cache) *operator.Result {
@@ -70,7 +69,7 @@ func TestAKindListHonoursTheLabelSelector(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(countTagged).ReadsKind(configMapKind) })
 	cluster.Create(settingsMap("one", "a"))
 	cluster.Create(settingsMap("two", "b"))
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "plain"}})
+	cluster.Create(&corev1.ConfigMap{Name: "plain"})
 
 	cluster.Create(cache(1))
 
@@ -89,7 +88,7 @@ func TestAKindDeclaredWithReadsAllKindsIsReadFromTheAPIServer(t *testing.T) {
 func TestAKindListWithReadsAllKindsHonoursTheLabelSelector(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(countTagged).ReadsAllKinds() })
 	cluster.Create(settingsMap("one", "a"))
-	cluster.Create(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "plain"}})
+	cluster.Create(&corev1.ConfigMap{Name: "plain"})
 
 	cluster.Create(cache(1))
 

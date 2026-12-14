@@ -6,7 +6,6 @@ import (
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/version"
-	"k8s.io/utils/ptr"
 )
 
 // ConversionPath is where the API server sends conversion requests.
@@ -70,8 +69,8 @@ func mergeVersions(defs []*apiextensionsv1.CustomResourceDefinition, service Con
 			ClientConfig: &apiextensionsv1.WebhookClientConfig{Service: &apiextensionsv1.ServiceReference{
 				Name:      service.Name,
 				Namespace: service.Namespace,
-				Path:      ptr.To(ConversionPath),
-				Port:      ptr.To(int32(443)),
+				Path:      new(ConversionPath),
+				Port:      new(int32(443)),
 			}},
 		},
 	}

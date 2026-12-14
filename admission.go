@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -161,7 +160,7 @@ func (h *admissionHandler) refuse(request *Request, req admission.Request, err e
 		causes = append(causes, cause)
 	}
 
-	return admission.Response{AdmissionResponse: admissionv1.AdmissionResponse{Allowed: false, Result: &metav1.Status{
+	return admission.Response{Allowed: false, Result: &metav1.Status{
 		Status:  metav1.StatusFailure,
 		Code:    http.StatusUnprocessableEntity,
 		Reason:  metav1.StatusReasonInvalid,
@@ -172,7 +171,7 @@ func (h *admissionHandler) refuse(request *Request, req admission.Request, err e
 			Name:   req.Name,
 			Causes: causes,
 		},
-	}}}
+	}}
 }
 
 func flatten(err error) []error {

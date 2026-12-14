@@ -478,7 +478,7 @@ func (r *memberRegistry) wake(ctx context.Context, sub *memberSubscription, obj 
 	if notes[r.keys.group] != sub.group || notes[r.keys.kind] != sub.kind || notes[r.keys.name] == "" {
 		return
 	}
-	subject := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Namespace: notes[r.keys.namespace], Name: notes[r.keys.name]}}
+	subject := &metav1.PartialObjectMetadata{Namespace: notes[r.keys.namespace], Name: notes[r.keys.name]}
 	select {
 	case sub.events <- event.TypedGenericEvent[client.Object]{Object: subject}:
 	case <-ctx.Done():
@@ -494,7 +494,7 @@ func (r *memberRegistry) wakeReaders(ctx context.Context, member string, sub *me
 		return
 	}
 	for _, req := range sub.tracker.readersIn(member, o) {
-		subject := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Namespace: req.Namespace, Name: req.Name}}
+		subject := &metav1.PartialObjectMetadata{Namespace: req.Namespace, Name: req.Name}
 		select {
 		case sub.events <- event.TypedGenericEvent[client.Object]{Object: subject}:
 		case <-ctx.Done():
@@ -562,11 +562,9 @@ func memberRegistryOf(mgr manager.Manager, opts Options, router *Router) (*membe
 // Create it in the namespace of the operator. The kubeconfig must authenticate with credentials that carry the member role that build writes.
 func NewMemberSecret(opts Options, namespace, name string, kubeconfig []byte) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "member-" + name,
-			Namespace: namespace,
-			Labels:    map[string]string{memberKeysOf(memberPrefixOf(opts)).member: name},
-		},
-		Data: map[string][]byte{memberKubeconfigKey: kubeconfig},
+		Name:      "member-" + name,
+		Namespace: namespace,
+		Labels:    map[string]string{memberKeysOf(memberPrefixOf(opts)).member: name},
+		Data:      map[string][]byte{memberKubeconfigKey: kubeconfig},
 	}
 }

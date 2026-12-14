@@ -7,7 +7,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -60,9 +59,9 @@ func memberRolesOf(opts Options, target deployment) ([]runtime.Object, error) {
 	labels := map[string]string{"app.kubernetes.io/name": opts.Name}
 	clusterRole := func(rules []rbacv1.PolicyRule) runtime.Object {
 		return &rbacv1.ClusterRole{
-			TypeMeta:   metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole"},
-			ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
-			Rules:      rules,
+			APIVersion: "rbac.authorization.k8s.io/v1", Kind: "ClusterRole",
+			Name: name, Labels: labels,
+			Rules: rules,
 		}
 	}
 	if target.watchNamespace == "" {
@@ -73,9 +72,9 @@ func memberRolesOf(opts Options, target deployment) ([]runtime.Object, error) {
 		return []runtime.Object{clusterRole(all.rules())}, nil
 	}
 	roles := []runtime.Object{&rbacv1.Role{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "Role"},
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: target.watchNamespace, Labels: labels},
-		Rules:      need.namespaced.rules(),
+		APIVersion: "rbac.authorization.k8s.io/v1", Kind: "Role",
+		Name: name, Namespace: target.watchNamespace, Labels: labels,
+		Rules: need.namespaced.rules(),
 	}}
 	if cluster := need.cluster.rules(); len(cluster) > 0 {
 		roles = append(roles, clusterRole(cluster))
