@@ -34,6 +34,7 @@ type explainArgs struct {
 	kubeconfig        string
 	context           string
 	debugPort         int
+	debugPortGiven    bool
 	usage             string
 }
 
@@ -76,6 +77,7 @@ func (a *explainArgs) read(cmd *cobra.Command, positional []string, output strin
 	usage := usageOf(cmd)
 	a.usage = usage
 	a.namespaceGiven = cmd.Flags().Changed("namespace")
+	a.debugPortGiven = cmd.Flags().Changed("debug-port")
 	switch output {
 	case "text":
 	case "json":
@@ -232,6 +234,11 @@ func subjectLabel(namespace, name string) string {
 }
 
 func (e explain) openSource(ctx context.Context, c *console.Console, a explainArgs, setup explainSetup) (explainSource, error) {
+	if a.debugPortGiven {
+		if local, err := probeLocalSource(ctx, a.debugPort, "the local operator of `run --local`"); err == nil {
+			return local, nil
+		}
+	}
 	dev, err := openDevSource(ctx, setup.dir)
 	if err == nil {
 		return dev, nil

@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -581,5 +582,34 @@ func TestExplainAcceptsTheDebugPortAndTheNamespaceInEveryDocumentedForm(t *testi
 		if err != nil || got.debugPort != tc.debugPort || got.namespace != tc.namespace || !got.namespaceGiven == (tc.namespace != "") {
 			t.Errorf("%v: got %+v err=%v", tc.args, got, err)
 		}
+	}
+}
+
+func TestExplainWithADebugPortReachesAStandaloneLocalOperatorWithoutTheDevFile(t *testing.T) {
+	_, server := devSetup(t, lanternStore(), true)
+	u, _ := url.Parse(server.URL)
+	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}
+
+	out, err := explainOutput(t, setup, "", "lantern/porch", "-n", "default", "--debug-port="+u.Port())
+
+	if err != nil || !strings.HasPrefix(out, "source: the local operator of `run --local`, on localhost:"+u.Port()) || !strings.Contains(out, "Lantern default/porch") {
+		t.Fatalf("err=%v out=%s", err, out)
+	}
+}
+
+func TestExplainWithADebugPortNothingListensOnFallsBackToTheCluster(t *testing.T) {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(free.Addr().(*net.TCPAddr).Port)
+	free.Close()
+	asked := false
+	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) { asked = true; return nil, errors.New("no kubeconfig") }}
+
+	_, err = explainOutput(t, setup, "", "lantern/porch", "--debug-port="+port)
+
+	if !asked || err == nil {
+		t.Fatalf("asked=%v err=%v", asked, err)
 	}
 }

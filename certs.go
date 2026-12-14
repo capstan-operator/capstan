@@ -11,14 +11,16 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/open-policy-agent/cert-controller/pkg/rotator"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
+	toolscache "k8s.io/client-go/tools/cache"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 )
@@ -28,8 +30,6 @@ const (
 	serviceAccountSpace = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 	certFile            = "tls.crt"
 	keyFile             = "tls.key"
-	certPollFirst       = time.Second
-	certPollSteady      = 30 * time.Second
 )
 
 type webhookIdentity struct {
@@ -56,7 +56,9 @@ func (id webhookIdentity) secret() types.NamespacedName {
 }
 
 type certStore struct {
-	dir string
+	dir    string
+	loaded chan struct{}
+	once   sync.Once
 
 	mu   sync.RWMutex
 	cert *tls.Certificate
@@ -69,7 +71,7 @@ func newCertStore() (*certStore, error) {
 		return nil, fmt.Errorf("a folder for the webhook certificates: %w", err)
 	}
 
-	return &certStore{dir: dir}, nil
+	return &certStore{dir: dir, loaded: make(chan struct{})}, nil
 }
 
 func (s *certStore) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -112,34 +114,47 @@ func (s *certStore) load(secret *corev1.Secret) (bool, error) {
 	s.mu.Lock()
 	s.cert, s.last = &pair, crt
 	s.mu.Unlock()
+	s.once.Do(func() { close(s.loaded) })
 
 	return true, nil
 }
 
 type certSync struct {
-	store  *certStore
-	reader client.Reader
-	key    types.NamespacedName
+	store *certStore
+	cfg   *rest.Config
+	key   types.NamespacedName
 }
 
 func (c *certSync) NeedLeaderElection() bool { return false }
 
 func (c *certSync) Start(ctx context.Context) error {
-	wait := certPollFirst
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(wait):
-		}
-		secret := &corev1.Secret{}
-		if err := c.reader.Get(ctx, c.key, secret); err != nil {
-			continue
-		}
-		if _, err := c.store.load(secret); err == nil && c.store.Ready(nil) == nil {
-			wait = certPollSteady
+	secrets, err := cache.New(c.cfg, cache.Options{
+		Scheme:            Scheme(),
+		DefaultNamespaces: map[string]cache.Config{c.key.Namespace: {}},
+		ByObject: map[client.Object]cache.ByObject{
+			&corev1.Secret{}: {Field: fields.OneTermEqualSelector("metadata.name", c.key.Name)},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	informer, err := secrets.GetInformer(ctx, &corev1.Secret{}, cache.BlockUntilSynced(false))
+	if err != nil {
+		return err
+	}
+	load := func(obj any) {
+		if secret, ok := obj.(*corev1.Secret); ok {
+			_, _ = c.store.load(secret)
 		}
 	}
+	if _, err := informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
+		AddFunc:    load,
+		UpdateFunc: func(_, obj any) { load(obj) },
+	}); err != nil {
+		return err
+	}
+
+	return secrets.Start(ctx)
 }
 
 func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.NamespacedName, opts Options) error {
@@ -159,16 +174,22 @@ func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.Namespace
 	return nil
 }
 
-func addCertificates(mgr manager.Manager, opts Options, id webhookIdentity, store *certStore, hooks []rotator.WebhookInfo) error {
+func addCertificates(mgr manager.Manager, opts Options, id webhookIdentity, store *certStore, gate chan struct{}, hooks []rotator.WebhookInfo) error {
 	key := id.secret()
-	if err := mgr.Add(&certSync{store: store, reader: mgr.GetAPIReader(), key: key}); err != nil {
+	if err := mgr.Add(&certSync{store: store, cfg: mgr.GetConfig(), key: key}); err != nil {
 		return err
 	}
+
 	if err := mgr.AddReadyzCheck("webhook-certificates", store.Ready); err != nil {
 		return err
 	}
 
 	dns := fmt.Sprintf("%s.%s.svc", id.service, id.namespace)
+
+	injected := make(chan struct{})
+	if err := mgr.Add(webhooksServing(store, injected, gate)); err != nil {
+		return err
+	}
 
 	return rotator.AddRotator(mgr, &rotator.CertRotator{
 		SecretKey:             key,
@@ -177,9 +198,59 @@ func addCertificates(mgr manager.Manager, opts Options, id webhookIdentity, stor
 		CAOrganization:        opts.Name,
 		DNSName:               dns,
 		ExtraDNSNames:         []string{dns + ".cluster.local"},
-		IsReady:               make(chan struct{}),
+		IsReady:               injected,
 		Webhooks:              hooks,
 		FieldOwner:            opts.Name,
 		RequireLeaderElection: true,
 	})
+}
+
+func webhooksServing(store *certStore, injected <-chan struct{}, gate chan struct{}) manager.Runnable {
+	var once sync.Once
+
+	return manager.RunnableFunc(func(ctx context.Context) error {
+		for _, ready := range []<-chan struct{}{injected, store.loaded} {
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		once.Do(func() { close(gate) })
+		<-ctx.Done()
+
+		return nil
+	})
+}
+
+type gatedManager struct {
+	manager.Manager
+	gate <-chan struct{}
+}
+
+func (g gatedManager) Add(r manager.Runnable) error {
+	return g.Manager.Add(afterGate{Runnable: r, gate: g.gate})
+}
+
+type afterGate struct {
+	manager.Runnable
+	gate <-chan struct{}
+}
+
+func (a afterGate) Start(ctx context.Context) error {
+	select {
+	case <-a.gate:
+	case <-ctx.Done():
+		return nil
+	}
+
+	return a.Runnable.Start(ctx)
+}
+
+func (a afterGate) NeedLeaderElection() bool {
+	if l, ok := a.Runnable.(manager.LeaderElectionRunnable); ok {
+		return l.NeedLeaderElection()
+	}
+
+	return true
 }
