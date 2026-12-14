@@ -13,6 +13,9 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	oteltrace "go.opentelemetry.io/otel/trace"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/telemetry"
@@ -81,6 +84,37 @@ func TestACommandThatFailsMarksItsSpanAsFailed(t *testing.T) {
 
 	if span := spanNamed(t, exporter, "command explain"); code == 0 || span.Status.Code != codes.Error {
 		t.Fatalf("code = %d, status = %v", code, span.Status)
+	}
+}
+
+type runForever struct{}
+
+func (runForever) Name() string                                { return "run" }
+func (runForever) Description() string                         { return "Run the operator" }
+func (runForever) Run(context.Context, *console.Console) error { return nil }
+
+func TestTheRunCommandIsTheOperatorItselfAndStartsNoSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+
+	runCtx, end := startCommandSpan(ctx, []Command{runForever{}}, []string{"run", "--local"})
+	end(nil)
+
+	if oteltrace.SpanFromContext(runCtx).SpanContext().IsValid() || len(exporter.GetSpans()) != 0 {
+		t.Fatalf("run started a span: %v", exporter.GetSpans())
+	}
+}
+
+func TestAReconcileStartsItsOwnTraceEvenUnderAnotherSpan(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	parentCtx, parent := telemetry.Tracer(ctx).Start(ctx, "outer")
+
+	_, span := startReconcileSpan(parentCtx, schema.GroupVersionKind{Kind: "Cache"}, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "sessions"}})
+	span.End()
+	parent.End()
+
+	got := spanNamed(t, exporter, "reconcile Cache")
+	if got.Parent.IsValid() || got.SpanContext.TraceID() == parent.SpanContext().TraceID() {
+		t.Fatalf("reconcile joined the outer trace: parent=%v trace=%v", got.Parent, got.SpanContext.TraceID())
 	}
 }
 

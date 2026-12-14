@@ -49,7 +49,7 @@ func startReconcileSpan(ctx context.Context, gvk schema.GroupVersionKind, req re
 		return ctx, nil
 	}
 
-	return tracer.Start(ctx, "reconcile "+gvk.Kind, trace.WithAttributes(objectAttrs(gvk.Kind, req.Namespace, req.Name)...))
+	return tracer.Start(ctx, "reconcile "+gvk.Kind, trace.WithNewRoot(), trace.WithAttributes(objectAttrs(gvk.Kind, req.Namespace, req.Name)...))
 }
 
 func endReconcileSpan(span trace.Span, res reconcile.Result, err error) {
@@ -81,7 +81,7 @@ func startCommandSpan(ctx context.Context, commands []Command, args []string) (c
 	if len(args) > 0 {
 		name = args[0]
 	}
-	if _, known := find(commands, name); !known && name != "list" {
+	if _, known := find(commands, name); (!known && name != "list") || name == "run" {
 		return ctx, func(error) {}
 	}
 
