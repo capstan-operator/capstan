@@ -167,15 +167,14 @@ func TestNewNamesTheOperatorAfterTheProjectAndLeavesTheGroup(t *testing.T) {
 	}
 }
 
-func TestNewKeepsTheStarterNameWhenTheProjectNameIsNotAKubernetesName(t *testing.T) {
-	src := fakeSource(t)
+func TestNewRejectsAProjectNameThatIsNotAKubernetesName(t *testing.T) {
 	dir := t.TempDir()
 
-	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "Demo_App")
-	app, _ := os.ReadFile(filepath.Join(dir, "Demo_App", "bootstrap", "app.go"))
+	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + fakeSource(t)}, "new", "Demo_App")
 
-	if code != 0 || !strings.Contains(string(app), `Name:        "app",`) || !strings.Contains(out, "Set Name and Group") {
-		t.Fatalf("code=%d out=%s\nbootstrap/app.go:\n%s", code, out, app)
+	_, err := os.Stat(filepath.Join(dir, "Demo_App"))
+	if code != 1 || err == nil || !strings.Contains(out, "try capstan new demo-app") {
+		t.Fatalf("code=%d out=%s", code, out)
 	}
 }
 
