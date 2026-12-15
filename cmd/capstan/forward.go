@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +33,11 @@ func forward(args []string) int {
 		return 1
 	}
 	err = syscall.Exec(binary, append([]string{binary}, args...), os.Environ())
-	fail(fmt.Errorf("cannot run the project: %w", err))
+	fail(&diag.Diagnostic{
+		Message: "cannot run the project",
+		Cause:   err,
+		Helps:   []string{"build it with `go build -o bin/app .`, then run the command again"},
+	})
 	return 1
 }
 

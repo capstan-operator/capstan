@@ -17,6 +17,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/version"
 
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/stubs"
 )
 
@@ -45,15 +46,18 @@ func (v Evolution) data() versionData {
 
 // NewVersion validates the names, finds the newest version of the kind under api/ and reads the group. It sets Module from go.mod.
 func NewVersion(root, to, kind string) (Evolution, error) {
-	var errs []error
+	var problems []problem
 	if !versionName.MatchString(to) {
-		errs = append(errs, fmt.Errorf("version %q must be a Kubernetes API version, such as v2, v1beta1 or v2alpha1", to))
+		problems = append(problems, problem{
+			message: fmt.Sprintf("version %q must be a Kubernetes API version, such as v2, v1beta1 or v2alpha1", to),
+			help:    "pass a version such as v2",
+		})
 	}
 	if !kindName.MatchString(kind) || !token.IsIdentifier(kind) {
-		errs = append(errs, fmt.Errorf("kind %q must be an exported Go identifier made of letters and digits", kind))
+		problems = append(problems, kindProblem(kind))
 	}
-	if err := errors.Join(errs...); err != nil {
-		return Evolution{}, err
+	if len(problems) > 0 {
+		return Evolution{}, invalid(problems...)
 	}
 
 	module, err := ModulePath(root)
@@ -65,7 +69,10 @@ func NewVersion(root, to, kind string) (Evolution, error) {
 		return Evolution{}, err
 	}
 	if version.CompareKubeAwareVersionStrings(to, from) <= 0 {
-		return Evolution{}, fmt.Errorf("version %s must be newer than %s, the newest version of %s", to, from, kind)
+		return Evolution{}, refuse(
+			fmt.Sprintf("version %s must be newer than %s, the newest version of %s", to, from, kind),
+			"pass a version newer than "+from,
+		)
 	}
 	group, err := GroupOf(root, from)
 	if err != nil {
@@ -78,7 +85,11 @@ func NewVersion(root, to, kind string) (Evolution, error) {
 func newestVersionOf(root, kind string) (string, error) {
 	dirs, err := os.ReadDir(filepath.Join(root, "api"))
 	if err != nil {
-		return "", fmt.Errorf("run this command from the operator's root: %w", err)
+		return "", &diag.Diagnostic{
+			Message: "no api folder here",
+			Cause:   err,
+			Helps:   []string{"run the command from the root of your operator, the folder with api/ and controllers/"},
+		}
 	}
 	var found []string
 	for _, d := range dirs {
@@ -87,7 +98,10 @@ func newestVersionOf(root, kind string) (string, error) {
 		}
 	}
 	if len(found) == 0 {
-		return "", fmt.Errorf("no api/<version>/%s.go: %s is not a kind of this operator", strings.ToLower(kind), kind)
+		return "", refuse(
+			fmt.Sprintf("no api/<version>/%s.go: %s is not a kind of this operator", strings.ToLower(kind), kind),
+			fmt.Sprintf("check the name of the kind, or run `capstan make:resource %s` to create it", kind),
+		)
 	}
 	slices.SortFunc(found, version.CompareKubeAwareVersionStrings)
 
@@ -169,7 +183,7 @@ func (v Evolution) keepExistingGroupVersion(root string, files []file) ([]file, 
 		return nil, err
 	}
 	if have != v.Group {
-		return nil, fmt.Errorf("%s declares group %s, but %s uses group %s", path, have, v.From, v.Group)
+		return nil, refuse(fmt.Sprintf("%s declares group %s, but %s uses group %s", path, have, v.From, v.Group), "give both versions the same group")
 	}
 
 	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil

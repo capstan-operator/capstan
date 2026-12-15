@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -143,7 +144,10 @@ func runDev(opts devOptions) error {
 	defer func() { _ = os.Remove(debugFile) }()
 	binary := filepath.Join(root, "bin", "app")
 	if err := goBuild(root, binary); err != nil {
-		return errors.New("build failed")
+		return &diag.Diagnostic{
+			Message: "build failed",
+			Helps:   []string{"fix the compile errors above and run `capstan dev` again"},
+		}
 	}
 	env := append(os.Environ(), "KUBECONFIG="+kubeconfig)
 	if opts.webhookPort > 0 {
@@ -155,7 +159,11 @@ func runDev(opts devOptions) error {
 		defer func() { _ = execIn(root, env, binary, "install", "--remove-webhooks") }()
 	}
 	if _, err := os.Stat(filepath.Join(root, ".air.toml")); err != nil {
-		return errors.New("no .air.toml in the project root")
+		return &diag.Diagnostic{
+			Message: "no .air.toml in the project root",
+			Notes:   []string{"capstan dev rebuilds the operator with air, which reads .air.toml"},
+			Helps:   []string{"copy .air.toml from a new project made with `capstan new <name>`"},
+		}
 	}
 	if !inWorkspace(root) {
 		env = append(env, "GOWORK=off")
@@ -253,9 +261,16 @@ func loadingRules(kubeconfig, env, home string) *clientcmd.ClientConfigLoadingRu
 
 func resolveCluster(kubeconfig, context, env, home string) (cluster, error) {
 	overrides := &clientcmd.ConfigOverrides{CurrentContext: context}
-	raw, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules(kubeconfig, env, home), overrides).RawConfig()
+	rules := loadingRules(kubeconfig, env, home)
+	raw, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides).RawConfig()
+	if errors.Is(err, fs.ErrNotExist) {
+		return cluster{}, diag.NoKubeconfig(err, true)
+	}
 	if err != nil {
 		return cluster{}, diag.NoCluster(fmt.Errorf("cannot read the kubeconfig: %w", err), true)
+	}
+	if kubeconfig == "" && !slices.ContainsFunc(rules.GetLoadingPrecedence(), fileExists) {
+		return cluster{}, diag.NoKubeconfig(nil, true)
 	}
 	if context != "" {
 		raw.CurrentContext = context
@@ -304,7 +319,11 @@ func confirmCluster(c cluster, yes bool, in io.Reader, out io.Writer, tty bool) 
 		return nil
 	}
 	if !tty {
-		return fmt.Errorf("refusing to apply CRDs to %s (%s) without a terminal to ask: pass --yes", c.context, c.server)
+		return &diag.Diagnostic{
+			Message: fmt.Sprintf("refusing to apply CRDs to %s (%s) without a terminal to ask", c.context, c.server),
+			Notes:   []string{"the cluster is not local, so capstan dev asks before it changes it"},
+			Helps:   []string{"pass --yes to apply the CRDs without asking", "or run capstan dev in a terminal to answer the question"},
+		}
 	}
 	_, _ = fmt.Fprintf(out, "Apply CRDs to %s (%s)? [y/N] ", c.context, c.server)
 	answer, _ := bufio.NewReader(in).ReadString('\n')
@@ -415,4 +434,10 @@ func (f *airShutdownFilter) Write(p []byte) (int, error) {
 		}
 		f.line = f.line[i+1:]
 	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+
+	return err == nil
 }

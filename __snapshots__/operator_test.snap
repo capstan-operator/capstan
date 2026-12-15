@@ -108,3 +108,10 @@ Flags:
 └───────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 ---
+
+[TestMakeResourceFailsWithoutGroupWhenNotInteractiveAndNoGroupversionExists - 1]
+error: --group is required
+   = note: the project has no api/v1/groupversion.go to read the group from, and there is no terminal to ask
+   = help: pass a group such as --group=db.acme.io
+
+---

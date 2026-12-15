@@ -1,32 +1,4 @@
 
-[TestWithoutAClusterInTheKubeconfigTheCommandsSayNoClusterIsReachable - 1]
-error: no cluster reachable
-   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
-   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
-   = help: create a local cluster with `kind create cluster`
-   = help: or set KUBECONFIG to the kubeconfig of a cluster you have
-
----
-
-[TestExplainWithoutAClusterAlsoOffersTheKubeconfigAndContextFlags - 1]
-error: no cluster reachable
-   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
-   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
-   = help: create a local cluster with `kind create cluster`
-   = help: or pass --kubeconfig and --context to pick a cluster you have
-
----
-
-[TestExplainWithoutALocalOperatorNorAClusterSaysWhyItAsksTheCluster - 1]
-error: no cluster reachable
-   = cause: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
-   = note: no operator runs from `capstan dev`, so explain asks the operator in the cluster
-   = note: the cluster comes from the kubeconfig, which is KUBECONFIG or ~/.kube/config
-   = help: create a local cluster with `kind create cluster`
-   = help: or pass --kubeconfig and --context to pick a cluster you have
-
----
-
 [TestAnUnknownKindNamesTheKindsOfTheOperator - 1]
 error: unknown kind "lamp"
    = note: the operator reconciles Beacon, Lantern (ln)
@@ -45,5 +17,87 @@ error: explain needs a kind and a name when there is no terminal to ask
 error: explain needs a kind and a name when there is no terminal to ask
    = help: usage: explain [<kind>[/<name>]] [flags]
    = help: run `capstan explain --help` to see every flag
+
+---
+
+[TestAKubeconfigThatDoesNotExistSaysNoKubeconfigWasFound - 1]
+error: no kubeconfig found
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: set KUBECONFIG to the path of a kubeconfig file
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
+
+---
+
+[TestBuildCheckListsEachFileThatDiffersAndSaysToRunBuild - 1]
+error: testdata/deploy-stale is out of date
+   = note: operator/deployment.yaml: differs
+           operator/service.yaml: missing
+   = help: run `capstan build` to write the files again, then commit them
+
+---
+
+[TestBuildWithAnEmptyOutFolderSaysToPassOne - 1]
+error: --out is empty
+   = help: pass the folder to write to, such as --out=deploy
+
+---
+
+[TestExplainOfAnOperatorWithoutControllersSaysHowToAddOne - 1]
+error: the operator has no controller, nothing to explain
+   = help: run `capstan make:resource <Name>` to create a resource and its controller
+
+---
+
+[TestExplainOfAKindTheOperatorNeverReconciledSaysToCreateOne - 1]
+error: the operator has not reconciled any Lantern yet
+   = help: create a Lantern in the cluster, then run `capstan explain Lantern` again
+
+---
+
+[TestExplainOfAnObjectTheOperatorDoesNotKnowSaysToPickOne - 1]
+error: cannot explain Lantern default/ghost
+   = cause: no trace
+   = help: run `capstan explain Lantern` to pick one of the objects the operator reconciled
+
+---
+
+[TestAClusterWithoutReadyPodsAndWithoutALeaseSaysHowToPickThePod - 1]
+error: no ready pod labeled app.kubernetes.io/name=lights in ops, and no leader lease lights
+   = help: pass --pod with the name of the operator pod
+   = help: or pass --operator-namespace if the operator runs in another namespace
+
+---
+
+[TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven - 1]
+error: kind "gate" is ambiguous
+   = note: the word matches gates.a.io, gates.b.io
+   = help: run `capstan explain gates.a.io/<name>` to pick that one
+
+---
+
+[TestAnEmptyKubeconfigMakesTheCommandsSayNoKubeconfigWasFound - 1]
+error: no kubeconfig found
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: set KUBECONFIG to the path of a kubeconfig file
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
+
+---
+
+[TestExplainWithoutAKubeconfigAlsoOffersTheKubeconfigFlag - 1]
+error: no kubeconfig found
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: pass --kubeconfig with the path of a kubeconfig file
+   = help: or set KUBECONFIG to the path of one
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
+
+---
+
+[TestExplainWithoutALocalOperatorNorAKubeconfigSaysWhyItAsksTheCluster - 1]
+error: no kubeconfig found
+   = note: no operator runs from `capstan dev`, so explain asks the operator in the cluster
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: pass --kubeconfig with the path of a kubeconfig file
+   = help: or set KUBECONFIG to the path of one
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
 
 ---

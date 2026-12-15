@@ -156,7 +156,11 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 	}
 	found, err := source.Explain(ctx, kind, namespace, name)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", kind.Kind, subjectLabel(namespace, name), err)
+		return &diag.Diagnostic{
+			Message: fmt.Sprintf("cannot explain %s %s", kind.Kind, subjectLabel(namespace, name)),
+			Cause:   err,
+			Helps:   []string{fmt.Sprintf("run `capstan explain %s` to pick one of the objects the operator reconciled", kind.Kind)},
+		}
 	}
 	if a.json {
 		return printExplainJSON(c, source.Describe(), found)
@@ -168,7 +172,10 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 
 func checkExplainable(c *console.Console, a explainArgs, kinds []explainKind) error {
 	if len(kinds) == 0 {
-		return errors.New("the operator has no controller, nothing to explain")
+		return &diag.Diagnostic{
+			Message: "the operator has no controller, nothing to explain",
+			Helps:   []string{"run `capstan make:resource <Name>` to create a resource and its controller"},
+		}
 	}
 	if (a.kind == "" || a.name == "") && c.Input == nil {
 		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", a.usage)
@@ -226,7 +233,10 @@ func pickSubject(ctx context.Context, c *console.Console, source explainSource, 
 		subjects = slices.DeleteFunc(slices.Clone(subjects), func(s TraceSubject) bool { return s.Namespace != a.namespace })
 	}
 	if len(subjects) == 0 {
-		return "", "", fmt.Errorf("the operator has not reconciled any %s yet", kind.Kind)
+		return "", "", &diag.Diagnostic{
+			Message: fmt.Sprintf("the operator has not reconciled any %s yet", kind.Kind),
+			Helps:   []string{fmt.Sprintf("create a %s in the cluster, then run `capstan explain %s` again", kind.Kind, kind.Kind)},
+		}
 	}
 	type ref struct{ namespace, name string }
 	items := make([]console.Item[ref], len(subjects))
@@ -286,7 +296,7 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 func restConfigFor(a explainArgs) (*rest.Config, error) {
 	cfg, err := kubeconfigFor(a).ClientConfig()
 	if err != nil {
-		return nil, diag.NoCluster(err, true)
+		return nil, diag.Cluster(err, true)
 	}
 
 	return cfg, nil

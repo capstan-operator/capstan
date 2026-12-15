@@ -72,13 +72,14 @@ const (
 
 func newRoot(code *int, raw []string) *cobra.Command {
 	root := &cobra.Command{
-		Use:                "capstan",
-		Short:              "Capstan CLI",
-		Long:               projectHelp,
-		SilenceErrors:      true,
-		SilenceUsage:       true,
-		DisableFlagParsing: true,
-		Args:               cobra.ArbitraryArgs,
+		Use:                        "capstan",
+		Short:                      "Capstan CLI",
+		Long:                       projectHelp,
+		SilenceErrors:              true,
+		SilenceUsage:               true,
+		DisableFlagParsing:         true,
+		SuggestionsMinimumDistance: 2,
+		Args:                       cobra.ArbitraryArgs,
 	}
 	root.SetOut(os.Stdout)
 	root.SetErr(os.Stderr)
@@ -171,7 +172,25 @@ func dispatch(root *cobra.Command, args []string) int {
 		return forward(args[1:])
 	}
 
+	if _, err := findRoot(); err != nil {
+		if suggestions := cliSuggestions(root, args[0]); len(suggestions) > 0 {
+			fail(diag.UnknownCommand(args[0], suggestions))
+			return 1
+		}
+	}
+
 	return forward(args)
+}
+
+func cliSuggestions(root *cobra.Command, word string) []string {
+	var found []string
+	for _, name := range root.SuggestionsFor(word) {
+		if cmd, _, err := root.Find([]string{name}); err == nil && cmd.GroupID == cliGroup && name != word {
+			found = append(found, name)
+		}
+	}
+
+	return found
 }
 
 func usageOf(cmd *cobra.Command) string {

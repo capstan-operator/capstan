@@ -47,7 +47,11 @@ func nodeReaches(run commandRunner, node, host string, port int) bool {
 func kindGateway(run commandRunner) (string, error) {
 	out, err := run("docker", "network", "inspect", kindNetwork, "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
 	if err != nil {
-		return "", fmt.Errorf("docker network inspect %s: %w", kindNetwork, err)
+		return "", &diag.Diagnostic{
+			Message: "cannot inspect the docker network " + kindNetwork,
+			Cause:   err,
+			Helps:   []string{"start docker and create the cluster with `kind create cluster`"},
+		}
 	}
 	for gateway := range strings.FieldsSeq(out) {
 		if ip := net.ParseIP(gateway); ip != nil && ip.To4() != nil {
@@ -70,7 +74,11 @@ func webhookHost(run commandRunner, node string, port int) (string, error) {
 		tried = append(tried, gateway)
 	}
 
-	return "", fmt.Errorf("the kind node %s cannot reach this machine on port %d (tried %s): the webhooks cannot run locally, pass --webhook-port=0 to turn them off", node, port, strings.Join(tried, ", "))
+	return "", &diag.Diagnostic{
+		Message: fmt.Sprintf("the kind node %s cannot reach this machine on port %d (tried %s)", node, port, strings.Join(tried, ", ")),
+		Notes:   []string{"the webhooks cannot run locally"},
+		Helps:   []string{"pass --webhook-port=0 to turn the webhooks off"},
+	}
 }
 
 func detectWebhookHost(run commandRunner, node string, port int) (string, error) {

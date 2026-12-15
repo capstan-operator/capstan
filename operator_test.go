@@ -384,9 +384,10 @@ func TestMakeResourceFailsWithoutGroupWhenNotInteractiveAndNoGroupversionExists(
 
 	code, _, stderr := executeWithInput(t, nil, operator.Options{}, "make:resource", "Database")
 
-	if code != 1 || !strings.Contains(stderr, "--group is required, such as --group=db.acme.io") {
+	if code != 1 {
 		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
+	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, stderr)
 }
 
 func TestMakeResourceGroupFlagWinsOverGroupversion(t *testing.T) {

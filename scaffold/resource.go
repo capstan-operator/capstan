@@ -2,7 +2,6 @@ package scaffold
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"go/token"
 	"regexp"
@@ -41,13 +40,13 @@ func (r Resource) WithField(name string) (Resource, error) {
 		return r, nil
 	}
 	if !fieldName.MatchString(name) {
-		return Resource{}, fmt.Errorf("field %q must start with a lowercase letter and hold only letters and digits, such as greet", name)
+		return Resource{}, refuse(fmt.Sprintf("field %q must start with a lowercase letter and hold only letters and digits, such as greet", name), "pass a field such as --field=greet")
 	}
 	if token.IsKeyword(name) {
-		return Resource{}, fmt.Errorf("field %q is a Go keyword", name)
+		return Resource{}, refuse(fmt.Sprintf("field %q is a Go keyword", name), "pass another name with --field")
 	}
 	if specMembers[exported(name)] {
-		return Resource{}, fmt.Errorf("field %q clashes with the %s method of the generated spec", name, exported(name))
+		return Resource{}, refuse(fmt.Sprintf("field %q clashes with the %s method of the generated spec", name, exported(name)), "pass another name with --field")
 	}
 	r.Field = name
 
@@ -69,35 +68,41 @@ func NewResource(kind, group, short string) (Resource, error) {
 
 // NewResourceWithVersion validates the names and version and derives the rest. The caller sets Module.
 func NewResourceWithVersion(kind, group, apiVersion, short string) (Resource, error) {
-	var errs []error
+	var problems []problem
 	if !kindName.MatchString(kind) || !token.IsIdentifier(kind) {
-		errs = append(errs, fmt.Errorf("kind %q must be an exported Go identifier made of letters and digits", kind))
+		problems = append(problems, kindProblem(kind))
 	}
 	if !groupName.MatchString(group) {
-		errs = append(errs, fmt.Errorf("group %q must be a lowercase domain with at least one dot, such as db.acme.io", group))
+		problems = append(problems, problem{
+			message: fmt.Sprintf("group %q must be a lowercase domain with at least one dot, such as db.acme.io", group),
+			help:    "pass a group such as --group=db.acme.io",
+		})
 	}
 	if !versionName.MatchString(apiVersion) {
-		errs = append(errs, fmt.Errorf(
-			"version %q must be a Kubernetes API version, such as v1, v1alpha1 or v1beta1",
-			apiVersion,
-		))
+		problems = append(problems, problem{
+			message: fmt.Sprintf("version %q must be a Kubernetes API version, such as v1, v1alpha1 or v1beta1", apiVersion),
+			help:    "pass a version such as --version=v1",
+		})
 	}
 	if short != "" && !shortName.MatchString(short) {
-		errs = append(errs, fmt.Errorf("short name %q must be lowercase letters, digits and dashes", short))
+		problems = append(problems, problem{
+			message: fmt.Sprintf("short name %q must be lowercase letters, digits and dashes", short),
+			help:    "pass a short name such as --short=wd",
+		})
 	}
-	if err := errors.Join(errs...); err != nil {
-		return Resource{}, err
+	if len(problems) > 0 {
+		return Resource{}, invalid(problems...)
 	}
 
 	lower := strings.ToLower(kind)
 	if token.IsKeyword(lower) {
-		return Resource{}, fmt.Errorf("kind %q gives the Go keyword %q as package name", kind, lower)
+		return Resource{}, refuse(fmt.Sprintf("kind %q gives the Go keyword %q as package name", kind, lower), "pick another name for the kind")
 	}
 	if importedPackages[lower] || lower == apiVersion {
-		return Resource{}, fmt.Errorf("kind %q gives the package name %q, which the generated files already import", kind, lower)
+		return Resource{}, refuse(fmt.Sprintf("kind %q gives the package name %q, which the generated files already import", kind, lower), "pick another name for the kind")
 	}
 	if short == lower {
-		return Resource{}, fmt.Errorf("short name %q equals the lowercase kind, so it adds nothing", short)
+		return Resource{}, refuse(fmt.Sprintf("short name %q equals the lowercase kind, so it adds nothing", short), "pass another --short, or leave it out")
 	}
 
 	return Resource{Kind: kind, Group: group, Version: apiVersion, Short: short}, nil

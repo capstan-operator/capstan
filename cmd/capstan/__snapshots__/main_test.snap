@@ -314,3 +314,73 @@ created api/v1/tuningsettings.go
 Next: run capstan build
 
 ---
+
+[TestDevWithoutAnyKubeconfigSaysNoKubeconfigWasFoundAndOffersTheFlag - 1]
+error: no kubeconfig found
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: pass --kubeconfig with the path of a kubeconfig file
+   = help: or set KUBECONFIG to the path of one
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
+
+---
+
+[TestDevWithAKubeconfigFlagThatPointsToNothingSaysNoKubeconfigWasFound - 1]
+error: no kubeconfig found
+   = cause: stat <kubeconfig>: no such file or directory
+   = note: capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set
+   = help: pass --kubeconfig with the path of a kubeconfig file
+   = help: or set KUBECONFIG to the path of one
+   = help: or create a local cluster with `kind create cluster`, which writes ~/.kube/config
+
+---
+
+[TestANonEmptyProjectFolderIsRefusedWithAHelpLine - 1]
+error: demo exists and is not empty
+   = help: pick another name, or empty the folder demo first
+
+---
+
+[TestCapstanTestOutsideAGoModuleSaysNoGoModuleWasFound - 1]
+error: no Go module found
+   = note: capstan test runs from a folder with a go.mod, or from a folder below one
+   = help: run capstan test from your project folder
+
+---
+
+[TestWhenNothingIsReachableTheErrorNamesTheNodePortAndEveryNameTried - 1]
+error: the kind node orders-control-plane cannot reach this machine on port 9443 (tried host.docker.internal, 172.18.0.1)
+   = note: the webhooks cannot run locally
+   = help: pass --webhook-port=0 to turn the webhooks off
+
+---
+
+[TestARemoteClusterWithoutATerminalAndWithoutYesIsRefusedNamingYes - 1]
+error: refusing to apply CRDs to work (https://api.example.com) without a terminal to ask
+   = note: the cluster is not local, so capstan dev asks before it changes it
+   = help: pass --yes to apply the CRDs without asking
+   = help: or run capstan dev in a terminal to answer the question
+
+---
+
+[TestAProjectCommandOutsideAProjectStillSaysItIsNotInAProject - 1]
+error: not in a capstan project
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestAnUnrelatedWordOutsideAProjectStillSaysItIsNotInAProject - 1]
+error: not in a capstan project
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestATypoOfACLICommandOutsideAProjectSuggestsTheCommand - 1]
+error: unknown command "slef-update"
+   = help: did you mean `capstan self-update`?
+   = help: run `capstan list` to see every command
+
+---

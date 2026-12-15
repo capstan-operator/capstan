@@ -272,12 +272,13 @@ func TestAPatternThatMatchesNoPackageGivesOneDiagnosticAndNoTable(t *testing.T) 
 	matchSnapshot(t, rendered.String())
 }
 
-func TestCapstanTestOutsideAGoModuleSaysItIsNotInAProject(t *testing.T) {
+func TestCapstanTestOutsideAGoModuleSaysNoGoModuleWasFound(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), []string{"GOWORK=off"}, "test")
 
-	if code != 1 || !strings.Contains(out, "not in a capstan project") || strings.Contains(out, "go.mod file not found") {
+	if code != 1 || strings.Contains(out, "not in a capstan project") || strings.Contains(out, "go.mod file not found") {
 		t.Fatalf("capstan test (%d):\n%s", code, out)
 	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
 }
 
 func TestCapstanTestWithAMissingPackageNamesThePattern(t *testing.T) {

@@ -81,7 +81,11 @@ func resolveExplainKind(kinds []explainKind, word string) (explainKind, error) {
 		names[i] = k.qualified()
 	}
 
-	return explainKind{}, fmt.Errorf("kind %q is ambiguous, use one of %s", word, strings.Join(names, ", "))
+	return explainKind{}, &diag.Diagnostic{
+		Message: fmt.Sprintf("kind %q is ambiguous", word),
+		Notes:   []string{"the word matches " + strings.Join(names, ", ")},
+		Helps:   []string{"run `capstan explain " + names[0] + "/<name>` to pick that one"},
+	}
 }
 
 func describeExplainKinds(kinds []explainKind) string {

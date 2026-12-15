@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/scaffold"
 )
 
@@ -90,7 +91,11 @@ func resolveGroup(ctx context.Context, c *console.Console, root, version string)
 		return "", err
 	}
 	if c.Input == nil {
-		return "", errors.New("--group is required, such as --group=db.acme.io")
+		return "", &diag.Diagnostic{
+			Message: "--group is required",
+			Notes:   []string{"the project has no api/" + version + "/groupversion.go to read the group from, and there is no terminal to ask"},
+			Helps:   []string{"pass a group such as --group=db.acme.io"},
+		}
 	}
 
 	return c.Ask(ctx, "API group, such as db.acme.io", console.Required())

@@ -313,10 +313,17 @@ func checkTarget(name string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("cannot use %s: %w", name, err)
+		return &diag.Diagnostic{
+			Message: "cannot use " + name,
+			Cause:   err,
+			Helps:   []string{"pick another name, or fix the permissions of the folder"},
+		}
 	}
 	if len(entries) > 0 {
-		return fmt.Errorf("%s exists and is not empty", name)
+		return &diag.Diagnostic{
+			Message: name + " exists and is not empty",
+			Helps:   []string{"pick another name, or empty the folder " + name + " first"},
+		}
 	}
 	return nil
 }
