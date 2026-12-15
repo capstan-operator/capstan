@@ -259,3 +259,11 @@ func TestDurationsUnderASecondAreWholeMillisecondsAndLongerOnesHaveTwoDecimals(t
 		}
 	}
 }
+
+func TestACachedPackageSaysCachedAndTheTotalCountsOnlyThePackagesThatRan(t *testing.T) {
+	matchSnapshot(t, replay(t, "cachedmixed", 0, testOptions{coverage: true}))
+}
+
+func TestWhenEveryPackageIsCachedTheTotalSaysSo(t *testing.T) {
+	matchSnapshot(t, replay(t, "cached", 0, testOptions{}))
+}

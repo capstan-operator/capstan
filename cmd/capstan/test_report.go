@@ -24,6 +24,7 @@ var coverageLine = regexp.MustCompile(`coverage: (\d+(?:\.\d+)?)% of statements`
 type testReport struct {
 	out      *console.Console
 	coverage map[string]string
+	cached   map[string]bool
 	stderr   []string
 }
 
@@ -42,7 +43,7 @@ func streamTests(ctx context.Context, opts testOptions, dir string, env []string
 		done <- result{code, err}
 	}()
 
-	report := &testReport{out: deps.out, coverage: map[string]string{}}
+	report := &testReport{out: deps.out, coverage: map[string]string{}, cached: map[string]bool{}}
 	execution, scanErr := testjson.ScanTestOutput(testjson.ScanConfig{
 		Stdout:                   stdout,
 		Stderr:                   stderr,
@@ -67,6 +68,9 @@ func (r *testReport) Event(event testjson.TestEvent, execution *testjson.Executi
 		if match := coverageLine.FindStringSubmatch(event.Output); match != nil {
 			r.coverage[event.Package] = match[1] + "%"
 		}
+		if strings.Contains(event.Output, "\t(cached)") {
+			r.cached[event.Package] = true
+		}
 	}
 	if event.PackageEvent() && event.Package != "" && event.Action.IsTerminal() {
 		r.packageLine(event.Package, execution.Package(event.Package))
@@ -89,7 +93,7 @@ func (r *testReport) packageLine(name string, pkg *testjson.Package) {
 	if pkg.Result() == testjson.ActionFail {
 		status, tone = "FAIL", console.Error
 	}
-	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, formatDuration(pkg.Elapsed())))
+	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, r.elapsed(name, pkg)))
 	if cover, ok := r.coverage[name]; ok {
 		line += r.out.Paint(console.Muted, "  "+cover)
 	}
@@ -112,13 +116,18 @@ func (r *testReport) table(execution *testjson.Execution, coverage bool) {
 	}
 	var rows [][]string
 	var passed, failed, skipped int
+	var ran time.Duration
+	allCached := true
 	for _, name := range execution.Packages() {
 		pkg := execution.Package(name)
 		if name == "" || pkg.IsEmpty() {
 			continue
 		}
 		passed, failed, skipped = passed+len(pkg.Passed), failed+len(pkg.Failed), skipped+len(pkg.Skipped)
-		row := []string{name, fmt.Sprint(len(pkg.Passed)), r.count(console.Error, len(pkg.Failed)), r.count(console.Warning, len(pkg.Skipped)), formatDuration(pkg.Elapsed())}
+		if !r.cached[name] {
+			ran, allCached = ran+pkg.Elapsed(), false
+		}
+		row := []string{name, fmt.Sprint(len(pkg.Passed)), r.count(console.Error, len(pkg.Failed)), r.count(console.Warning, len(pkg.Skipped)), r.elapsed(name, pkg)}
 		if coverage {
 			row = append(row, r.coverage[name])
 		}
@@ -128,11 +137,23 @@ func (r *testReport) table(execution *testjson.Execution, coverage bool) {
 		r.out.Line("No tests to run.")
 		return
 	}
-	total := []string{"Total", fmt.Sprint(passed), r.count(console.Error, failed), r.count(console.Warning, skipped), formatDuration(execution.Elapsed())}
+	totalElapsed := formatDuration(ran)
+	if allCached {
+		totalElapsed = "all cached"
+	}
+	total := []string{"Total", fmt.Sprint(passed), r.count(console.Error, failed), r.count(console.Warning, skipped), totalElapsed}
 	if coverage {
 		total = append(total, "")
 	}
 	ui.Table(r.out, headers, append(rows, total))
+}
+
+func (r *testReport) elapsed(name string, pkg *testjson.Package) string {
+	if r.cached[name] {
+		return "cached"
+	}
+
+	return formatDuration(pkg.Elapsed())
 }
 
 func (r *testReport) count(tone console.Tone, n int) string {
