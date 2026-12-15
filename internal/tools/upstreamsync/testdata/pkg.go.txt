@@ -1,0 +1,22 @@
+package pkg
+
+import (
+	"fmt"
+
+	"go.laravel.com/internal/scope"
+	other "go.laravel.com/log"
+	"go.laravel.com.evil/x"
+)
+
+// Laravel calls this and Laravel-Go answers.
+func Run() { fmt.Println(scope.X, other.Y, x.Z) }
+
+var (
+	module = "go.laravel.com"
+	nested = "go.laravel.com/sms"
+	raw    = `go.laravel.com/raw`
+	other2 = "go.laravel.com.evil"
+	prose  = "see go.laravel.com/docs"
+	agent  = "Laravel-Go"
+	other3 = "Laravel is untouched"
+)

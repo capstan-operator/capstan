@@ -10,30 +10,6 @@ import (
 	"github.com/gkampitakis/go-snaps/snaps"
 )
 
-const sourceFile = `package pkg
-
-import (
-	"fmt"
-
-	"go.laravel.com/internal/scope"
-	other "go.laravel.com/log"
-	"go.laravel.com.evil/x"
-)
-
-// Laravel calls this and Laravel-Go answers.
-func Run() { fmt.Println(scope.X, other.Y, x.Z) }
-
-var (
-	module = "go.laravel.com"
-	nested = "go.laravel.com/sms"
-	raw    = ` + "`go.laravel.com/raw`" + `
-	other2 = "go.laravel.com.evil"
-	prose  = "see go.laravel.com/docs"
-	agent  = "Laravel-Go"
-	other3 = "Laravel is untouched"
-)
-`
-
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -61,7 +37,7 @@ func fixture(t *testing.T) (root, source string) {
 	gitIn(t, source, "init", "-q")
 	gitIn(t, source, "config", "uploadpack.allowFilter", "true")
 	gitIn(t, source, "config", "uploadpack.allowAnySHA1InWant", "true")
-	write(t, filepath.Join(source, "pkg", "pkg.go"), sourceFile)
+	write(t, filepath.Join(source, "pkg", "pkg.go"), string(sourceFile(t)))
 	write(t, filepath.Join(source, "pkg", "testdata", "snap.txt"), "snapshot\n")
 	write(t, filepath.Join(source, "pkg", "needs_laravel_test.go"), "package pkg\n")
 	write(t, filepath.Join(source, "other", "other.go"), "package other\n")
@@ -181,4 +157,13 @@ func TestCheckFailsWhenNoChecksumWasRecorded(t *testing.T) {
 	if err := run([]string{"-root", root, "-check"}); err == nil {
 		t.Fatal("check passed without recorded checksums")
 	}
+}
+
+func sourceFile(t *testing.T) []byte {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join("testdata", "pkg.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
 }

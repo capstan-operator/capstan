@@ -51,49 +51,19 @@ func fakeSource(t *testing.T) string {
 
 func writeStarter(t *testing.T, root string) {
 	t.Helper()
-	files := map[string]string{
-		"go.mod": "module app\n\ngo 1.27\n\nrequire " + frameworkModule + " v0.0.0\n",
-		"main.go": `package main
-
-import (
-	"app/bootstrap"
-	"` + frameworkModule + `"
-)
-
-func main() {
-	operator.Run(bootstrap.Options())
-}
-`,
-		"bootstrap/app.go": `package bootstrap
-
-import (
-	"app/controllers"
-	"` + frameworkModule + `"
-)
-
-func Options() operator.Options {
-	return operator.Options{
-		Name:        "app",
-		Group:       "app.example.com",
-		Controllers: controllers.Controllers,
+	if err := os.CopyFS(root, os.DirFS(filepath.Join("testdata", "starter"))); err != nil {
+		t.Fatal(err)
 	}
 }
-`,
-		"controllers/controllers.go": `package controllers
 
-import "` + frameworkModule + `"
-
-func Controllers(c *operator.Router, cfg *operator.Config) {}
-`,
+func writeBootstrap(t *testing.T, project, fixture string) {
+	t.Helper()
+	app, err := os.ReadFile(filepath.Join("testdata", "list", fixture))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for rel, content := range files {
-		full := filepath.Join(root, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(project, "bootstrap", "app.go"), app, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -388,29 +358,7 @@ func TestListOutsideAProjectShowsTheHelpAndSaysProjectCommandsAppearInsideOne(t 
 
 func TestListInsideAProjectShowsTheCLICommandsAndEveryProjectCommand(t *testing.T) {
 	project, _ := scaffold(t)
-	app := `package bootstrap
-
-import (
-	"context"
-
-	"app/controllers"
-	"` + frameworkModule + `"
-	"` + frameworkModule + `/console"
-)
-
-type ping struct{}
-
-func (ping) Name() string        { return "ping" }
-func (ping) Description() string { return "Answer pong" }
-func (ping) Run(context.Context, *console.Console) error { return nil }
-
-func Options() operator.Options {
-	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{ping{}}}
-}
-`
-	if err := os.WriteFile(filepath.Join(project, "bootstrap", "app.go"), []byte(app), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeBootstrap(t, project, "ping.go")
 
 	for _, args := range [][]string{{}, {"list"}} {
 		out, code := operatorIn(t, project, nil, args...)
@@ -428,33 +376,7 @@ func Options() operator.Options {
 
 func TestAUserCommandNamedListRunsWithDoubleDashAndTheListingStillShowsTheTable(t *testing.T) {
 	project, _ := scaffold(t)
-	app := `package bootstrap
-
-import (
-	"context"
-
-	"app/controllers"
-	"` + frameworkModule + `"
-	"` + frameworkModule + `/console"
-)
-
-type list struct{}
-
-func (list) Name() string        { return "list" }
-func (list) Description() string { return "My own list" }
-func (list) Run(_ context.Context, c *console.Console) error {
-	c.Line("USER-LIST-OUTPUT")
-
-	return nil
-}
-
-func Options() operator.Options {
-	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{list{}}}
-}
-`
-	if err := os.WriteFile(filepath.Join(project, "bootstrap", "app.go"), []byte(app), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeBootstrap(t, project, "list.go")
 
 	listing, code := operatorIn(t, project, nil, "list")
 	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "Create a new operator project") || !strings.Contains(listing, "My own list") {

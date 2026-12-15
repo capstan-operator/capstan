@@ -275,8 +275,8 @@ func TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks(t *testing.T) {
 
 func TestExplainReadsTheDefaultNamespaceFromTheKubeconfig(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "kubeconfig")
-	config := "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: c\n  cluster: {server: 'https://127.0.0.1:1'}\ncontexts:\n- name: c\n  context: {cluster: c, user: u, namespace: yard}\nusers:\n- name: u\n  user: {}\n"
-	if err := os.WriteFile(file, []byte(config), 0o600); err != nil {
+	config := kubeconfigFixture(t)
+	if err := os.WriteFile(file, config, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -290,8 +290,8 @@ func TestExplainReadsTheDefaultNamespaceFromTheKubeconfig(t *testing.T) {
 
 func TestExplainUsesTheKubeconfigOfTheDevCommandForTheDefaultNamespace(t *testing.T) {
 	setup, _ := devSetup(t, lanternStore(), true)
-	config := "apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters:\n- name: c\n  cluster: {server: 'https://127.0.0.1:1'}\ncontexts:\n- name: c\n  context: {cluster: c, user: u, namespace: yard}\nusers:\n- name: u\n  user: {}\n"
-	if err := os.WriteFile(filepath.Join(setup.dir, "bin", "dev", "kubeconfig"), []byte(config), 0o600); err != nil {
+	config := kubeconfigFixture(t)
+	if err := os.WriteFile(filepath.Join(setup.dir, "bin", "dev", "kubeconfig"), config, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -611,4 +611,13 @@ func TestExplainWithADebugPortNothingListensOnFallsBackToTheCluster(t *testing.T
 	if !asked || err == nil {
 		t.Fatalf("asked=%v err=%v", asked, err)
 	}
+}
+
+func kubeconfigFixture(t *testing.T) []byte {
+	t.Helper()
+	config, err := os.ReadFile(filepath.Join("testdata", "kubeconfig.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
 }

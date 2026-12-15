@@ -26,21 +26,11 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 	module := "github.com/capstan-operator/capstan/scaffold/" + filepath.ToSlash(root)
 
 	write(t, root, "controllers/controllers.go", "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\n// Controllers lists the controllers.\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n")
-	write(t, root, "tests/tests.go", `package tests
-
-import (
-	"testing"
-
-	"github.com/capstan-operator/capstan"
-	"github.com/capstan-operator/capstan/operatortest"
-
-	"`+module+`/controllers"
-)
-
-func New(t testing.TB) *operatortest.Cluster {
-	return operatortest.New(t, operator.Options{Name: "gen", Group: "`+compileGroup+`", Controllers: controllers.Controllers})
-}
-`)
+	tests, err := os.ReadFile(filepath.Join("testdata", "compile-tests.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, "tests/tests.go", strings.NewReplacer("{{module}}", module, "{{group}}", compileGroup).Replace(string(tests)))
 	kinds := []string{"Website", "Subject", "Resource", "Item", "Outcome", "Ready", "BackupJob", "Greeting"}
 	for _, kind := range kinds {
 		r, err := NewResource(kind, compileGroup, "")

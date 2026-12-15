@@ -2,9 +2,14 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"net/http"
@@ -14,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,8 +82,9 @@ func newProject(args []string) int {
 }
 
 var (
-	starterName = regexp.MustCompile(`(?m)^(\s*Name:\s*)"app",`)
-	dnsLabel    = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+	errNoNameField = errors.New(`no operator.Options literal with Name: "app"`)
 )
 
 func nameOperator(dir string) (bool, error) {
@@ -87,14 +94,65 @@ func nameOperator(dir string) (bool, error) {
 	}
 	path := filepath.Join(dir, "bootstrap", "app.go")
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && !starterName.Match(data)) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	named, err := setOperatorName(data, name)
+	if errors.Is(err, errNoNameField) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 
-	return true, os.WriteFile(path, starterName.ReplaceAll(data, []byte(`${1}"`+name+`",`)), 0o644)
+	return true, os.WriteFile(path, named, 0o644)
+}
+
+func setOperatorName(src []byte, name string) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "app.go", src, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	ast.Inspect(file, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok || !isOptionsType(lit.Type) {
+			return true
+		}
+		for _, elt := range lit.Elts {
+			field, ok := elt.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			key, ok := field.Key.(*ast.Ident)
+			value, isString := field.Value.(*ast.BasicLit)
+			if ok && key.Name == "Name" && isString && value.Kind == token.STRING && value.Value == `"app"` {
+				value.Value = strconv.Quote(name)
+				found = true
+			}
+		}
+
+		return true
+	})
+	if !found {
+		return nil, errNoNameField
+	}
+	var out bytes.Buffer
+	if err := format.Node(&out, fset, file); err != nil {
+		return nil, err
+	}
+
+	return out.Bytes(), nil
+}
+
+func isOptionsType(expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+
+	return ok && sel.Sel.Name == "Options"
 }
 
 func fillProject(name, source string) error {
