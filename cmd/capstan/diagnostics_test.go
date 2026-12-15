@@ -60,3 +60,30 @@ func TestANonEmptyProjectFolderIsRefusedWithAHelpLine(t *testing.T) {
 
 	matchSnapshot(t, renderedText(err))
 }
+
+func TestATypoOfACLICommandOutsideAProjectSuggestsTheCommand(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "slef-update")
+
+	if code != 1 {
+		t.Fatalf("code=%d\n%s", code, out)
+	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
+}
+
+func TestAProjectCommandOutsideAProjectStillSaysItIsNotInAProject(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "migrate")
+
+	if code != 1 {
+		t.Fatalf("code=%d\n%s", code, out)
+	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
+}
+
+func TestAnUnrelatedWordOutsideAProjectStillSaysItIsNotInAProject(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), nil, "zzzzzz")
+
+	if code != 1 {
+		t.Fatalf("code=%d\n%s", code, out)
+	}
+	matchSnapshot(t, out[strings.Index(out, "error:"):])
+}

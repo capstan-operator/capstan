@@ -361,3 +361,26 @@ error: refusing to apply CRDs to work (https://api.example.com) without a termin
    = help: or run capstan dev in a terminal to answer the question
 
 ---
+
+[TestAProjectCommandOutsideAProjectStillSaysItIsNotInAProject - 1]
+error: not in a capstan project
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestAnUnrelatedWordOutsideAProjectStillSaysItIsNotInAProject - 1]
+error: not in a capstan project
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestATypoOfACLICommandOutsideAProjectSuggestsTheCommand - 1]
+error: unknown command "slef-update"
+   = help: did you mean `capstan self-update`?
+   = help: run `capstan list` to see every command
+
+---
