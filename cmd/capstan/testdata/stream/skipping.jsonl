@@ -1,0 +1,9 @@
+{"Time":"2026-12-15T11:47:15.905745+04:00","Action":"start","Package":"example.com/mixed/skipped"}
+{"Time":"2026-12-15T11:47:16.029292+04:00","Action":"run","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster"}
+{"Time":"2026-12-15T11:47:16.029395+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"=== RUN   TestNeedsACluster\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029457+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"    skipped_test.go:6: no cluster\n"}
+{"Time":"2026-12-15T11:47:16.029474+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"--- SKIP: TestNeedsACluster (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029486+04:00","Action":"skip","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Elapsed":0}
+{"Time":"2026-12-15T11:47:16.029499+04:00","Action":"output","Package":"example.com/mixed/skipped","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029683+04:00","Action":"output","Package":"example.com/mixed/skipped","Output":"ok  \texample.com/mixed/skipped\t0.124s\n"}
+{"Time":"2026-12-15T11:47:16.029705+04:00","Action":"pass","Package":"example.com/mixed/skipped","Elapsed":0.124}

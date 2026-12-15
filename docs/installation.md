@@ -271,7 +271,7 @@ The CLI only forwards a command to your own binary. When it is not installed, ca
 go run . about
 ```
 
-Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev`, `fmt`, `version`, `self-update` and `completion` are the exception. They belong to the CLI.
+Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev`, `fmt`, `test`, `version`, `self-update` and `completion` are the exception. They belong to the CLI.
 
 <a name="compared-with-other-frameworks"></a>
 ## Compared with other frameworks

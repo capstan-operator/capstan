@@ -44,6 +44,7 @@ CLI commands:
   list          List the commands of the CLI and of the project
   new           Create a new operator project
   self-update   Update capstan to the latest release
+  test          Run the tests of the project with the envtest binaries ready and a readable summary
   version       Print the CLI version
 
 Project commands:
@@ -112,5 +113,93 @@ Next steps:
   capstan make:resource Widget --group=example.com
   kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
+
+---
+
+
+[TestGoTestArgumentsFollowEachCombinationOfFlags - 1]
+capstan test 
+  go test -json ./...
+capstan test --filter TestOrders
+  go test -json -run TestOrders ./...
+capstan test --parallel 2
+  go test -json -p 2 ./...
+capstan test --coverage
+  go test -json -cover ./...
+capstan test --filter=Orders --parallel=4 --coverage
+  go test -json -run Orders -p 4 -cover ./...
+capstan test ./controllers/... ./webhooks
+  go test -json ./controllers/... ./webhooks
+capstan test --coverage ./controllers -- -race -count=1
+  go test -json -cover ./controllers -race -count=1
+capstan test -- -v -timeout 30s
+  go test -json ./... -v -timeout 30s
+---
+
+
+[TestAPassingStreamShowsOneLinePerPackageAndTheSummary - 1]
+PASS  example.com/mixed/ok  171.0ms  100.0%
+
+┌──────────────────────┬────────┬────────┬─────────┬─────────┬──────────┐
+│ Package              │ Passed │ Failed │ Skipped │ Elapsed │ Coverage │
+├──────────────────────┼────────┼────────┼─────────┼─────────┼──────────┤
+│ example.com/mixed/ok │ 3      │ 0      │ 0       │ 171.0ms │ 100.0%   │
+│ Total                │ 3      │ 0      │ 0       │ 170.6ms │          │
+└──────────────────────┴────────┴────────┴─────────┴─────────┴──────────┘
+
+Slowest tests:
+  30.0ms  example.com/mixed/ok.TestSubtestsPass
+
+---
+
+[TestAFailingStreamShowsOnlyTheOutputOfTheFailingTest - 1]
+PASS  example.com/mixed/skipped  167.0ms
+FAIL  example.com/mixed/bad  182.0ms
+PASS  example.com/mixed/ok  196.0ms  100.0%
+
+┌───────────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package                   │ Passed │ Failed │ Skipped │ Elapsed │
+├───────────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/mixed/bad     │ 1      │ 1      │ 0       │ 182.0ms │
+│ example.com/mixed/ok      │ 3      │ 0      │ 0       │ 196.0ms │
+│ example.com/mixed/skipped │ 0      │ 0      │ 1       │ 167.0ms │
+│ Total                     │ 4      │ 1      │ 1       │ 197.4ms │
+└───────────────────────────┴────────┴────────┴─────────┴─────────┘
+
+Slowest tests:
+  30.0ms  example.com/mixed/ok.TestSubtestsPass
+  20.0ms  example.com/mixed/bad.TestTheOtherOnePasses
+
+FAIL  example.com/mixed/bad TestTheTotalIsWrong
+=== RUN   TestTheTotalIsWrong
+    bad_test.go:9: total = 3, want 4
+--- FAIL: TestTheTotalIsWrong (0.00s)
+
+---
+
+[TestASkippingStreamCountsTheSkippedTests - 1]
+PASS  example.com/mixed/skipped  124.0ms
+
+┌───────────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package                   │ Passed │ Failed │ Skipped │ Elapsed │
+├───────────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/mixed/skipped │ 0      │ 0      │ 1       │ 124.0ms │
+│ Total                     │ 0      │ 0      │ 1       │ 124.0ms │
+└───────────────────────────┴────────┴────────┴─────────┴─────────┘
+
+---
+
+[TestABuildErrorIsShownWithItsCompilerMessage - 1]
+FAIL  example.com/broken  0.0ms
+
+┌────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package            │ Passed │ Failed │ Skipped │ Elapsed │
+├────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/broken │ 0      │ 0      │ 0       │ 0.0ms   │
+│ Total              │ 0      │ 0      │ 0       │ 0.2ms   │
+└────────────────────┴────────┴────────┴─────────┴─────────┘
+
+Build errors:
+./broken_test.go:6:14: cannot use "text" (untyped string constant) as int value in variable declaration
 
 ---

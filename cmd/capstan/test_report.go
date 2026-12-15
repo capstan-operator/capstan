@@ -1,0 +1,192 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"io"
+	"regexp"
+	"slices"
+	"strings"
+
+	"gotest.tools/gotestsum/testjson"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/terminal"
+	"github.com/capstan-operator/capstan/internal/ui"
+)
+
+const slowestTests = 5
+
+var coverageLine = regexp.MustCompile(`coverage: (\d+(?:\.\d+)?)% of statements`)
+
+type testReport struct {
+	out      *console.Console
+	coverage map[string]string
+	stderr   []string
+}
+
+func streamTests(ctx context.Context, opts testOptions, dir string, env []string, deps testDeps) (int, error) {
+	stdout, stdoutWriter := io.Pipe()
+	stderr, stderrWriter := io.Pipe()
+	type result struct {
+		code int
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		code, err := deps.goTest(ctx, dir, env, opts.goTestArgs(), stdoutWriter, stderrWriter)
+		_ = stdoutWriter.Close()
+		_ = stderrWriter.Close()
+		done <- result{code, err}
+	}()
+
+	report := &testReport{out: deps.out, coverage: map[string]string{}}
+	execution, scanErr := testjson.ScanTestOutput(testjson.ScanConfig{
+		Stdout:                   stdout,
+		Stderr:                   stderr,
+		Handler:                  report,
+		IgnoreNonJSONOutputLines: true,
+		Stop:                     func() { _ = stdout.Close(); _ = stderr.Close() },
+	})
+	process := <-done
+	if process.err != nil {
+		return 0, process.err
+	}
+	if scanErr != nil {
+		return 0, scanErr
+	}
+	report.summarize(execution, opts.coverage, process.code != 0)
+
+	return process.code, nil
+}
+
+func (r *testReport) Event(event testjson.TestEvent, execution *testjson.Execution) error {
+	if event.Action == testjson.ActionOutput && event.PackageEvent() {
+		if match := coverageLine.FindStringSubmatch(event.Output); match != nil {
+			r.coverage[event.Package] = match[1] + "%"
+		}
+	}
+	if event.PackageEvent() && event.Package != "" && event.Action.IsTerminal() {
+		r.packageLine(event.Package, execution.Package(event.Package))
+	}
+
+	return nil
+}
+
+func (r *testReport) Err(text string) error {
+	r.stderr = append(r.stderr, text)
+
+	return nil
+}
+
+func (r *testReport) packageLine(name string, pkg *testjson.Package) {
+	if pkg.IsEmpty() {
+		return
+	}
+	status, tone := "PASS", console.Success
+	if pkg.Result() == testjson.ActionFail {
+		status, tone = "FAIL", console.Error
+	}
+	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, terminal.Elapsed(pkg.Elapsed())))
+	if cover, ok := r.coverage[name]; ok {
+		line += r.out.Paint(console.Muted, "  "+cover)
+	}
+	r.out.Line(line)
+}
+
+func (r *testReport) summarize(execution *testjson.Execution, coverage, failed bool) {
+	r.out.NewLine()
+	r.table(execution, coverage)
+	r.slowest(execution)
+	if failed {
+		r.failures(execution)
+	}
+}
+
+func (r *testReport) table(execution *testjson.Execution, coverage bool) {
+	headers := []string{"Package", "Passed", "Failed", "Skipped", "Elapsed"}
+	if coverage {
+		headers = append(headers, "Coverage")
+	}
+	var rows [][]string
+	var passed, failed, skipped int
+	for _, name := range execution.Packages() {
+		pkg := execution.Package(name)
+		if name == "" || pkg.IsEmpty() {
+			continue
+		}
+		passed, failed, skipped = passed+len(pkg.Passed), failed+len(pkg.Failed), skipped+len(pkg.Skipped)
+		row := []string{name, fmt.Sprint(len(pkg.Passed)), r.count(console.Error, len(pkg.Failed)), r.count(console.Warning, len(pkg.Skipped)), terminal.Elapsed(pkg.Elapsed())}
+		if coverage {
+			row = append(row, r.coverage[name])
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) == 0 {
+		r.out.Line("No tests to run.")
+		return
+	}
+	total := []string{"Total", fmt.Sprint(passed), r.count(console.Error, failed), r.count(console.Warning, skipped), terminal.Elapsed(execution.Elapsed())}
+	if coverage {
+		total = append(total, "")
+	}
+	ui.Table(r.out, headers, append(rows, total))
+}
+
+func (r *testReport) count(tone console.Tone, n int) string {
+	if n == 0 {
+		return "0"
+	}
+
+	return r.out.Paint(tone, fmt.Sprint(n))
+}
+
+func (r *testReport) slowest(execution *testjson.Execution) {
+	var cases []testjson.TestCase
+	for _, name := range execution.Packages() {
+		if pkg := execution.Package(name); name != "" {
+			cases = append(cases, slices.DeleteFunc(pkg.TestCases(), func(c testjson.TestCase) bool { return c.Test.IsSubTest() })...)
+		}
+	}
+	slices.SortFunc(cases, func(a, b testjson.TestCase) int {
+		if c := cmp.Compare(b.Elapsed, a.Elapsed); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Package+"."+string(a.Test), b.Package+"."+string(b.Test))
+	})
+	cases = cases[:min(len(cases), slowestTests)]
+	cases = slices.DeleteFunc(cases, func(c testjson.TestCase) bool { return c.Elapsed <= 0 })
+	if len(cases) == 0 {
+		return
+	}
+	r.out.NewLine()
+	r.out.Line("Slowest tests:")
+	for _, c := range cases {
+		r.out.Linef("  %s  %s.%s", r.out.Paint(console.Muted, terminal.Elapsed(c.Elapsed)), c.Package, c.Test)
+	}
+}
+
+func (r *testReport) failures(execution *testjson.Execution) {
+	buildErrors := execution.Errors()
+	if len(buildErrors) > 0 {
+		r.out.NewLine()
+		r.out.Line(r.out.Paint(console.Error, "Build errors:"))
+		for _, line := range buildErrors {
+			r.out.Line(strings.TrimRight(line, "\n"))
+		}
+	}
+	for _, tc := range testjson.FilterFailedUnique(execution.Failed()) {
+		lines := execution.Package(tc.Package).OutputLines(tc)
+		if tc.Test == "" && len(buildErrors) > 0 {
+			continue
+		}
+		r.out.NewLine()
+		r.out.Line(r.out.Paint(console.Error, "FAIL  "+tc.Package+" "+string(tc.Test)))
+		r.out.Line(strings.TrimRight(strings.Join(lines, ""), "\n"))
+	}
+	if len(r.stderr) > 0 {
+		r.out.NewLine()
+		r.out.Line(strings.Join(r.stderr, "\n"))
+	}
+}
