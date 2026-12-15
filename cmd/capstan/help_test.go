@@ -91,7 +91,7 @@ func TestHelpOfACommandIsTheSameWhetherAskedWithHelpOrWithTheFlag(t *testing.T) 
 }
 
 func TestHelpOfAProjectCommandInsideAProjectIsTheHelpOutsideOneAndNamesCapstan(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	outside := t.TempDir()
 	for _, cmd := range cliRoot().Commands() {
 		if cmd.GroupID != projectGroup {
@@ -119,7 +119,7 @@ func TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppear
 }
 
 func TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommands(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 
 	out, code := operatorIn(t, project, nil, "list")
 

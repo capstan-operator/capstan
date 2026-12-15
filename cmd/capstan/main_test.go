@@ -86,11 +86,11 @@ func operatorIn(t *testing.T, dir string, env []string, args ...string) (string,
 	return out.String(), code
 }
 
-func scaffold(t *testing.T) (string, string) {
+func createdProject(t *testing.T) (string, string) {
 	t.Helper()
 	src := fakeSource(t)
 	dir := t.TempDir()
-	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo")
+	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo", "--module=app")
 	if code != 0 {
 		t.Fatalf("new failed (%d): %s", code, out)
 	}
@@ -98,7 +98,7 @@ func scaffold(t *testing.T) (string, string) {
 }
 
 func TestNewCopiesTheStarterAndBuilds(t *testing.T) {
-	project, src := scaffold(t)
+	project, src := createdProject(t)
 
 	for _, file := range []string{"main.go", "bootstrap/app.go", "controllers/controllers.go"} {
 		if _, err := os.Stat(filepath.Join(project, file)); err != nil {
@@ -121,7 +121,7 @@ func TestNewCopiesTheStarterAndBuilds(t *testing.T) {
 }
 
 func TestForwardingFromASubfolderRunsTheProjectBinary(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	sub := filepath.Join(project, "controllers")
 
 	out, code := operatorIn(t, sub, nil, "make:resource", "Widget", "--group=demo.acme.io")
@@ -135,7 +135,7 @@ func TestForwardingFromASubfolderRunsTheProjectBinary(t *testing.T) {
 }
 
 func TestForwardingSkipsTheBuildWhenNothingChangedAndRebuildsAfterAnEdit(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	if out, code := operatorIn(t, project, nil, "about"); code != 0 {
 		t.Fatalf("first run failed (%d): %s", code, out)
 	}
@@ -155,14 +155,14 @@ func TestForwardingSkipsTheBuildWhenNothingChangedAndRebuildsAfterAnEdit(t *test
 	}
 }
 
-func TestNewNamesTheOperatorAfterTheProjectAndLeavesTheGroup(t *testing.T) {
-	project, _ := scaffold(t)
+func TestNewNamesTheOperatorAfterTheProjectAndTheGroupAfterTheName(t *testing.T) {
+	project, _ := createdProject(t)
 
 	app, err := os.ReadFile(filepath.Join(project, "bootstrap", "app.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(app), `Name:        "demo",`) || !strings.Contains(string(app), `Group:       "app.example.com",`) {
+	if !strings.Contains(string(app), `Name:        "demo",`) || !strings.Contains(string(app), `Group:       "demo.example.com",`) {
 		t.Fatalf("bootstrap/app.go:\n%s", app)
 	}
 }
@@ -179,7 +179,7 @@ func TestNewRejectsAProjectNameThatIsNotAKubernetesName(t *testing.T) {
 }
 
 func TestDoubleDashIsStrippedBeforeForwarding(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 
 	out, code := operatorIn(t, project, nil, "--", "about")
 	if code != 0 || strings.Contains(out, "not in a capstan project") {
@@ -241,7 +241,7 @@ func TestNewPrintsOneLinePerStep(t *testing.T) {
 		t.Fatalf("new failed (%d): %s", code, out)
 	}
 	last := -1
-	for _, want := range []string{"Copying starter", "Resolving modules", "Building", "Set Group in bootstrap/app.go", "make:resource", "kind create cluster --name demo", "capstan dev"} {
+	for _, want := range []string{"Copying starter", "Resolving modules", "Building", "make:resource", "kind create cluster --name demo", "capstan dev"} {
 		i := strings.Index(out, want)
 		if i < last {
 			t.Fatalf("%q is missing or out of order in:\n%s", want, out)
@@ -358,7 +358,7 @@ func TestListOutsideAProjectShowsTheHelpAndSaysProjectCommandsAppearInsideOne(t 
 }
 
 func TestListInsideAProjectShowsTheCLICommandsAndEveryProjectCommand(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	writeBootstrap(t, project, "ping.go")
 
 	for _, args := range [][]string{{}, {"list"}} {
@@ -376,7 +376,7 @@ func TestListInsideAProjectShowsTheCLICommandsAndEveryProjectCommand(t *testing.
 }
 
 func TestAUserCommandNamedListRunsWithDoubleDashAndTheListingStillShowsTheTable(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	writeBootstrap(t, project, "list.go")
 
 	listing, code := operatorIn(t, project, nil, "list")
@@ -457,27 +457,27 @@ func TestNewPrintsTimedStepsThenTheNextStepsWithoutABlankLineBeforeCreated(t *te
 }
 
 func TestMakeResourceListsTheFilesItCreatedAndUpdatedThenTheNextStep(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 
 	matchSnapshot(t, stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io"))
 }
 
 func TestMakeSettingsListsTheFileItCreatedThenTheNextStep(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
 
 	matchSnapshot(t, stepOutput(t, project, "make:settings", "TuningSettings"))
 }
 
 func TestMakeVersionListsTheFilesItCreatedAndUpdatedThenTheNextStep(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
 
 	matchSnapshot(t, stepOutput(t, project, "make:version", "v2", "Widget"))
 }
 
 func TestBuildListsTheFilesItCreatedAndSaysWhenTheDeployFolderIsUpToDate(t *testing.T) {
-	project, _ := scaffold(t)
+	project, _ := createdProject(t)
 	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
 
 	first := stepOutput(t, project, "build")

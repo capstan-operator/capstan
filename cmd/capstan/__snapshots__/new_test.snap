@@ -29,49 +29,49 @@ func Options() operator.Options {
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/a_path_with_a_slash - 1]
 error: "my/app" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new my-app
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/more_than_63_chars - 1]
 error: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/spaces_and_a_bang - 1]
 error: "Bad Name!" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new bad-name
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/a_bang - 1]
 error: "demo!" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new demo
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/uppercase - 1]
 error: "Demo" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new demo
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/a_leading_dash - 1]
 error: "-demo" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
    = help: try capstan new demo
 
 ---
 
 [TestANameThatIsNotADNSLabelIsRejectedWithTheFixedNameAsHelp/only_invalid_chars - 1]
 error: "!!!" is not a valid project name
-   = note: the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
+   = note: the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most
 
 ---
 

@@ -111,33 +111,57 @@ capstan new hello-world
 cd hello-world
 ```
 
-The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
+The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path. The folder must not exist, or it must be empty. In a terminal, it then asks four questions:
 
-In a terminal, `capstan new` starts with a banner and ends with the next steps in a box:
+```text
+Go module path [hello-world]
+API group [hello-world.example.com]
+First resource kind, empty to skip
+Create the kind cluster hello-world now? [y/N]
+```
+
+| Question | Flag | Default | What it does |
+| --- | --- | --- | --- |
+| Go module path | `--module` | the project name | Sets the `module` line in `go.mod` and every import of the starter module `app` in the `.go` files. |
+| API group | `--group` | `<name>.example.com` | Sets `Group` in `bootstrap/app.go`. It is a lowercase DNS domain with at least one dot. |
+| First resource kind | `--resource` | none | Runs [`capstan make:resource`](#adding-your-first-resource) for the kind with the group. An empty answer skips it. |
+| Create the kind cluster | `--kind` | no | Runs `kind create cluster --name <name> --config kind.yaml --kubeconfig bin/kubeconfig`. It needs `kind` on your `PATH`. |
+
+An invalid answer shows what is wrong and how to fix it, and asks again. A flag skips its question. A flag with an invalid value stops the command before it copies anything.
+
+Without a terminal on standard input or output, or with `CI` set, `capstan new` never asks. It uses the flags, and the defaults for the rest: no resource and no cluster:
+
+```shell
+capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind
+```
+
+The CLI then downloads the latest starter into the new folder and requires the latest framework release. It sets the module path, `Name` and `Group`, creates the resource, runs `go mod tidy`, builds the project and creates the cluster. It prints one line for each step.
+
+In a terminal, `capstan new` starts with a banner and ends with the next steps in a box that is at most 80 columns wide. The next steps leave out what the CLI already did: with the defaults, it did not create a resource or a cluster, so the box shows both:
 
 ```text
 Created hello-world.
 
-╭───────────────────────────────────────────────────────────────────────────────────────╮
-│ Next steps                                                                            │
-│                                                                                       │
-│ cd hello-world                                                                        │
-│ Set Group in bootstrap/app.go                                                         │
-│ capstan make:resource Widget --group=example.com                                      │
-│ kind create cluster --name hello-world --config kind.yaml --kubeconfig bin/kubeconfig │
-│ KUBECONFIG=bin/kubeconfig capstan dev                                                 │
-│ capstan test                                                                          │
-╰───────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────╮
+│ Next steps                                                   │
+│                                                              │
+│ cd hello-world                                               │
+│ capstan make:resource Widget --group=hello-world.example.com │
+│ kind create cluster --name hello-world --config kind.yaml \  │
+│   --kubeconfig bin/kubeconfig                                │
+│ KUBECONFIG=bin/kubeconfig capstan dev                        │
+│ capstan test                                                 │
+╰──────────────────────────────────────────────────────────────╯
 ```
 
-When the output is not a terminal, the next steps are plain lines with no box. The banner also shows on `capstan list` and on `capstan` with no arguments. It does not show when `CI`, `NO_COLOR` or `CAPSTAN_NO_BANNER` is set, when `TERM` is `dumb`, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
+A long command breaks with a trailing `\`, so you can still paste it. When the output is not a terminal, the next steps are plain lines with no box. The banner also shows on `capstan list` and on `capstan` with no arguments. It does not show when `CI`, `NO_COLOR` or `CAPSTAN_NO_BANNER` is set, when `TERM` is `dumb`, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
 
-The starter module is named `app`, so imports of your own packages start with `app/`. `capstan new` sets `Name` in `bootstrap/app.go` to the project name. Set `Group` to a domain you own. See [Configuration](configuration.md#describing-the-operator).
+Your own packages import from the module path you chose. If the group is not one you own, change `Group` in `bootstrap/app.go`. See [Configuration](configuration.md#describing-the-operator).
 
 ```go
 // bootstrap/app.go
 Name:  "hello-world",
-Group: "hello.example.com",
+Group: "hello-world.example.com",
 ```
 
 The starter has no resource, but its tests pass. Run them to check your setup:

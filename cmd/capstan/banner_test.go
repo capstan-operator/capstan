@@ -50,5 +50,5 @@ func TestTheBannerPaintsTheWordmarkInTheAccentColorWhenTheTerminalShowsColors(t 
 }
 
 func TestTheNextStepsInATerminalAreBoxed(t *testing.T) {
-	matchSnapshot(t, boxSteps("Next steps", nextSteps("tunnels", false), terminal.Plain)+"\n")
+	matchSnapshot(t, boxSteps("Next steps", wrapSteps(nextSteps(nextPlan{name: "tunnels", group: "tunnels.example.com"}), maxBoxWidth-boxFrame), terminal.Plain)+"\n")
 }

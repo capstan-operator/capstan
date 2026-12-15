@@ -97,15 +97,7 @@ func newRoot(code *int, raw []string) *cobra.Command {
 		root.AddCommand(forwarded(cmd, raw, code))
 	}
 	root.AddCommand(
-		&cobra.Command{
-			GroupID: cliGroup,
-			Use:     "new <name>",
-			Short:   "Create a project",
-			Long:    "Create a project from the starter, resolve its modules and build it.",
-			Example: "  capstan new hello-world",
-			Args:    cobra.ArbitraryArgs,
-			Run:     func(_ *cobra.Command, args []string) { *code = newProject(args) },
-		},
+		newCommand(code),
 		devCommand(code),
 		fmtCommand(code),
 		testCommand(code),
