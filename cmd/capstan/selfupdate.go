@@ -177,29 +177,49 @@ func replaceBinary(ctx context.Context, out *console.Console, exe, base, current
 }
 
 type meter struct {
-	bar   *console.Progress
-	label string
-	known bool
-	read  int
+	bar     *console.Progress
+	label   string
+	total   int64
+	read    int64
+	percent int
+	shown   int64
 }
 
 func newMeter(out *console.Console, label string, total int64) *meter {
 	if total > 0 {
-		return &meter{bar: out.Progress(int(total), label), label: label, known: true}
+		return &meter{bar: out.Progress(100, label), label: label, total: total}
 	}
 
 	return &meter{bar: out.Spinner(label), label: label}
 }
 
 func (m *meter) Write(p []byte) (int, error) {
-	if m.known {
-		m.bar.Advance(len(p))
+	m.read += int64(len(p))
+	if m.total <= 0 {
+		if m.read-m.shown >= 1e5 {
+			m.shown = m.read
+			m.bar.Message(fmt.Sprintf("%s (%s)", m.label, formatSize(m.read)))
+		}
 		return len(p), nil
 	}
-	m.read += len(p)
-	m.bar.Message(fmt.Sprintf("%s (%.1f MB)", m.label, float64(m.read)/(1<<20)))
+	if percent := int(min(m.read, m.total) * 100 / m.total); percent > m.percent {
+		m.bar.Advance(percent - m.percent)
+		m.percent = percent
+		m.bar.Message(fmt.Sprintf("%s (%s / %s)", m.label, formatSize(m.read), formatSize(m.total)))
+	}
 
 	return len(p), nil
+}
+
+func formatSize(bytes int64) string {
+	switch {
+	case bytes >= 1e6:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/1e6)
+	case bytes >= 1e3:
+		return fmt.Sprintf("%.1f kB", float64(bytes)/1e3)
+	}
+
+	return fmt.Sprintf("%d B", bytes)
 }
 
 func (m *meter) end(err error) {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gkampitakis/go-snaps/snaps"
 
@@ -336,5 +337,42 @@ func TestSelfUpdateReportsAFailedBrewUpgrade(t *testing.T) {
 
 	if err == nil || !strings.HasPrefix(err.Error(), "brew upgrade --cask capstan-operator/tap/capstan failed") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+type arrivals struct {
+	first time.Time
+}
+
+func (a *arrivals) Write(p []byte) (int, error) {
+	if a.first.IsZero() && strings.Contains(string(p), "first") {
+		a.first = time.Now()
+	}
+
+	return len(p), nil
+}
+
+func TestSelfUpdateShowsCommandOutputWhileTheCommandIsStillRunning(t *testing.T) {
+	seen := &arrivals{}
+	out := console.New(strings.NewReader(""), seen, io.Discard)
+	command := []string{"sh", "-c", "echo first; sleep 1; echo second"}
+
+	err := runPackageManager(context.Background(), out, process.New(process.Options{}), command)
+	finished := time.Now()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lead := finished.Sub(seen.first); seen.first.IsZero() || lead < 500*time.Millisecond {
+		t.Errorf("first line arrived %v before the command ended, want at least 500ms", lead)
+	}
+}
+
+func TestSelfUpdateFormatsDownloadSizesForPeople(t *testing.T) {
+	cases := map[int64]string{512: "512 B", 1500: "1.5 kB", 41943040: "41.9 MB", 60817408: "60.8 MB"}
+	for bytes, want := range cases {
+		if got := formatSize(bytes); got != want {
+			t.Errorf("formatSize(%d) = %q, want %q", bytes, got, want)
+		}
 	}
 }
