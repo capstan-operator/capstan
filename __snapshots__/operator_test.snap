@@ -23,10 +23,15 @@ error: expected a version and a kind
 ---
 
 [TestHelpOfRunListsEveryPortFlagWithItsDefault - 1]
-Run the controllers until the process is stopped, with --local no port is served until a port flag is given
+Run the controllers until the process is stopped.
+With --local, the operator runs on this machine against the current cluster and serves no port until a port flag is given.
 
 Usage:
-  demo run [flags]
+  capstan run [flags]
+
+Examples:
+  capstan run
+  capstan run --local --metrics-port=8080
 
 Flags:
       --debug-port int            port of the explain endpoints on 127.0.0.1, 0 turns them off (default 8082)
@@ -40,28 +45,37 @@ Flags:
 ---
 
 [TestHelpOfExplainShowsTheShortFlagsAndTheKindArgument - 1]
-Say why an object is in its state
+Ask the operator why an object is in its state.
+Without a kind or a name, ask for them on a terminal.
 
 Usage:
-  demo explain [<kind>[/<name>]] [flags]
+  capstan explain [<kind>[/<name>]] [flags]
+
+Examples:
+  capstan explain
+  capstan explain greeting/jing
+  capstan explain greeting/jing --namespace=team-a --output=json
 
 Flags:
       --context string              context of the kubeconfig
       --debug-port int              port of the explain endpoints of the operator (default 8082)
   -h, --help                        help for explain
       --kubeconfig string           kubeconfig file to read the cluster from
-  -n, --namespace string            namespace of the object, default the one of the kubeconfig
+  -n, --namespace string            namespace of the object, defaults to the one of the kubeconfig
       --operator-namespace string   namespace of the operator pods
   -o, --output string               output format, text or json (default "text")
-      --pod string                  operator pod to ask, default the leader
+      --pod string                  operator pod to ask, defaults to the leader
 
 ---
 
 [TestHelpOfMigrateHasNoFlagButHelp - 1]
-Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
+Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status.
 
 Usage:
-  demo migrate [flags]
+  capstan migrate [flags]
+
+Examples:
+  capstan migrate
 
 Flags:
   -h, --help   help for migrate
@@ -91,21 +105,21 @@ Flags:
 ---
 
 [TestTheListCommandRendersItsTable - 1]
-┌───────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Command       │ Description                                                                                                  │
-├───────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ about         │ Show the operator name, group and kinds                                                                      │
-│ build         │ Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes        │
-│ explain       │ Say why an object is in its state                                                                            │
-│ install       │ Apply the CRDs to the current cluster                                                                        │
-│ make:resource │ Create a resource: API types, controller, factory and tests                                                  │
-│ make:settings │ Create a cluster-scoped kind that an admin edits while the operator runs                                     │
-│ make:version  │ Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test                │
-│ migrate       │ Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status │
-│ run           │ Run the controllers until the process is stopped, with --local no port is served until a port flag is given  │
-│ schedule:list │ List the scheduled tasks and their next run time                                                             │
-│ addr          │ Print the configured address                                                                                 │
-└───────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─────────┬───────────────┬──────────────────────────────────────────────┐
+│ Group   │ Command       │ Description                                  │
+├─────────┼───────────────┼──────────────────────────────────────────────┤
+│ Project │ about         │ Show the operator name, group and kinds      │
+│ Project │ build         │ Write the CRDs, RBAC and Deployment          │
+│ Project │ explain       │ Explain why an object is in its state        │
+│ Project │ install       │ Apply the CRDs to the current cluster        │
+│ Project │ make:resource │ Create a resource                            │
+│ Project │ make:settings │ Create a settings kind                       │
+│ Project │ make:version  │ Add a version of a kind                      │
+│ Project │ migrate       │ Rewrite stored objects in the stored version │
+│ Project │ run           │ Run the controllers                          │
+│ Project │ schedule:list │ List the scheduled tasks                     │
+│ Project │ addr          │ Print the configured address                 │
+└─────────┴───────────────┴──────────────────────────────────────────────┘
 
 ---
 
@@ -113,5 +127,134 @@ Flags:
 error: --group is required
    = note: the project has no api/v1/groupversion.go to read the group from, and there is no terminal to ask
    = help: pass a group such as --group=db.acme.io
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/about - 1]
+Show the operator name, group and kinds
+
+Usage:
+  capstan about [flags]
+
+Flags:
+  -h, --help   help for about
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/build - 1]
+Write the CRDs, RBAC, settings and Deployment of the operator to a folder.
+Check the API for breaking changes against the files already there.
+
+Usage:
+  capstan build [flags]
+
+Examples:
+  capstan build
+  capstan build --out=manifests --image=registry.example.com/team-operator:v1
+  capstan build --check
+
+Flags:
+      --check                    write nothing, fail when the folder differs from what the code gives
+  -h, --help                     help for build
+      --image string             image of the operator Deployment, defaults to <name>:dev
+      --namespace string         namespace of the operator, defaults to the operator name
+      --out string               folder to write the files to (default "deploy")
+      --service string           Service the webhooks call, defaults to the operator name
+      --watch-namespace string   the only namespace the operator watches, defaults to all
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/install - 1]
+Apply the CRDs of the operator to the current cluster, or write them to stdout with --print.
+
+Usage:
+  capstan install [flags]
+
+Flags:
+      --has-webhooks              print true or false for whether the operator has webhooks
+  -h, --help                      help for install
+      --print                     write the manifests to stdout instead of applying them
+      --remove-webhooks           delete the webhook configurations and point the CRDs back at the Service
+      --webhook-cert-dir string   folder of the certificate that the process behind --webhook-url serves
+      --webhook-url string        reach the webhooks at this URL instead of the Service, for a process outside the cluster
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/make:resource - 1]
+Create a resource: API types, controller, factory and tests.
+
+Usage:
+  capstan make:resource NAME [flags]
+
+Examples:
+  capstan make:resource Greeting
+  capstan make:resource Greeting --group=hello.example.com --short=greet --version=v1alpha1
+
+Flags:
+      --field string     spec field that the reconcile copies into the status, defaults to message
+      --group string     API group, defaults to the group of api/VERSION/groupversion.go, else asked
+  -h, --help             help for make:resource
+      --short string     short name for kubectl
+      --version string   API version, such as v1 or v1alpha1, defaults to the only version of the project, else v1
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/make:settings - 1]
+Create a cluster-scoped kind that an admin edits while the operator runs.
+
+Usage:
+  capstan make:settings NAME [flags]
+
+Examples:
+  capstan make:settings Limits
+  capstan make:settings Limits --group=hello.example.com --version=v1
+
+Flags:
+      --group string     API group, defaults to the group of api/VERSION/groupversion.go
+  -h, --help             help for make:settings
+      --version string   API version, such as v1, defaults to the only version of the project, else v1
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/make:version - 1]
+Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test.
+
+Usage:
+  capstan make:version VERSION KIND [flags]
+
+Examples:
+  capstan make:version v1beta1 Greeting
+
+Flags:
+  -h, --help   help for make:version
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/schedule:list - 1]
+List the scheduled tasks
+
+Usage:
+  capstan schedule:list [flags]
+
+Flags:
+  -h, --help   help for schedule:list
+
+---
+
+[TestTheListOfTheBinaryHasAGroupColumn - 1]
+┌─────────┬───────────────┬──────────────────────────────────────────────┐
+│ Group   │ Command       │ Description                                  │
+├─────────┼───────────────┼──────────────────────────────────────────────┤
+│ Project │ about         │ Show the operator name, group and kinds      │
+│ Project │ build         │ Write the CRDs, RBAC and Deployment          │
+│ Project │ explain       │ Explain why an object is in its state        │
+│ Project │ install       │ Apply the CRDs to the current cluster        │
+│ Project │ make:resource │ Create a resource                            │
+│ Project │ make:settings │ Create a settings kind                       │
+│ Project │ make:version  │ Add a version of a kind                      │
+│ Project │ migrate       │ Rewrite stored objects in the stored version │
+│ Project │ run           │ Run the controllers                          │
+│ Project │ schedule:list │ List the scheduled tasks                     │
+└─────────┴───────────────┴──────────────────────────────────────────────┘
 
 ---

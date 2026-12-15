@@ -16,7 +16,7 @@ import (
 type scheduleList struct{ opts Options }
 
 func (scheduleList) Name() string        { return "schedule:list" }
-func (scheduleList) Description() string { return "List the scheduled tasks and their next run time" }
+func (scheduleList) Description() string { return "List the scheduled tasks" }
 
 func (s scheduleList) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, s)

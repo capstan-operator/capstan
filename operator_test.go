@@ -484,7 +484,7 @@ func TestHelpOnEveryBuiltInCommandPrintsItsUsageAndExitsZeroWithoutReachingAClus
 	for _, command := range commands {
 		code, stdout, stderr := execute(t, operator.Options{}, command, "--help")
 
-		if code != 0 || !strings.Contains(stdout, "Usage:\n  app "+command) || stderr != "" || strings.Contains(stdout, "help requested") {
+		if code != 0 || !strings.Contains(stdout, "Usage:\n  capstan "+command) || stderr != "" || strings.Contains(stdout, "help requested") {
 			t.Errorf("%s: code=%d stdout=%q stderr=%q", command, code, stdout, stderr)
 		}
 	}

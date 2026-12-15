@@ -22,9 +22,7 @@ type build struct{ opts Options }
 
 func (build) Name() string { return "build" }
 
-func (build) Description() string {
-	return "Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes"
-}
+func (build) Description() string { return "Write the CRDs, RBAC and Deployment" }
 
 type buildFlags struct {
 	out   string
@@ -39,7 +37,12 @@ func (b build) command(ctx context.Context, c *console.Console) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "build",
 		Short: b.Description(),
-		Args:  noArgs,
+		Long: `Write the CRDs, RBAC, settings and Deployment of the operator to a folder.
+Check the API for breaking changes against the files already there.`,
+		Example: `  capstan build
+  capstan build --out=manifests --image=registry.example.com/team-operator:v1
+  capstan build --check`,
+		Args: noArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return b.execute(ctx, c, flags)
 		},
@@ -47,10 +50,10 @@ func (b build) command(ctx context.Context, c *console.Console) *cobra.Command {
 	set := cmd.Flags()
 	set.StringVar(&flags.out, "out", flags.out, "folder to write the files to")
 	set.BoolVar(&flags.check, "check", false, "write nothing, fail when the folder differs from what the code gives")
-	set.StringVar(&flags.service, "service", "", "Service the webhooks call, default the operator name")
-	set.StringVar(&flags.namespace, "namespace", "", "namespace of the operator, default the operator name")
-	set.StringVar(&flags.watchNamespace, "watch-namespace", "", "the only namespace the operator watches")
-	set.StringVar(&flags.image, "image", "", "image of the operator Deployment, default <name>:dev")
+	set.StringVar(&flags.service, "service", "", "Service the webhooks call, defaults to the operator name")
+	set.StringVar(&flags.namespace, "namespace", "", "namespace of the operator, defaults to the operator name")
+	set.StringVar(&flags.watchNamespace, "watch-namespace", "", "the only namespace the operator watches, defaults to all")
+	set.StringVar(&flags.image, "image", "", "image of the operator Deployment, defaults to <name>:dev")
 
 	return cmd
 }

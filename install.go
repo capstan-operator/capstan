@@ -33,6 +33,7 @@ func (i install) command(ctx context.Context, c *console.Console) *cobra.Command
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: i.Description(),
+		Long:  "Apply the CRDs of the operator to the current cluster, or write them to stdout with --print.",
 		Args:  noArgs,
 	}
 	fs := cmd.Flags()

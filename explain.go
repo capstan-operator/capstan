@@ -22,7 +22,7 @@ type explain struct{ opts Options }
 
 func (explain) Name() string { return "explain" }
 
-func (explain) Description() string { return "Say why an object is in its state" }
+func (explain) Description() string { return "Explain why an object is in its state" }
 
 type explainArgs struct {
 	kind, name        string
@@ -57,14 +57,19 @@ func explainCommand(a *explainArgs) *cobra.Command {
 	output := "text"
 	cmd := &cobra.Command{
 		Use: "explain [<kind>[/<name>]]",
+		Long: `Ask the operator why an object is in its state.
+Without a kind or a name, ask for them on a terminal.`,
+		Example: `  capstan explain
+  capstan explain greeting/jing
+  capstan explain greeting/jing --namespace=team-a --output=json`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			return a.read(cmd, args, output)
 		},
 	}
 	fs := cmd.Flags()
-	fs.StringVarP(&a.namespace, "namespace", "n", "", "namespace of the object, default the one of the kubeconfig")
+	fs.StringVarP(&a.namespace, "namespace", "n", "", "namespace of the object, defaults to the one of the kubeconfig")
 	fs.StringVarP(&output, "output", "o", "text", "output format, text or json")
-	fs.StringVar(&a.pod, "pod", "", "operator pod to ask, default the leader")
+	fs.StringVar(&a.pod, "pod", "", "operator pod to ask, defaults to the leader")
 	fs.StringVar(&a.operatorNamespace, "operator-namespace", "", "namespace of the operator pods")
 	fs.StringVar(&a.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
 	fs.StringVar(&a.context, "context", "", "context of the kubeconfig")
@@ -120,7 +125,7 @@ type explainSetup struct {
 func (e explain) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, e) }
 
 func (e explain) runWith(ctx context.Context, c *console.Console, setup explainSetup) error {
-	root := newRoot(ctx, Options{}, c, nil)
+	root := newRoot(ctx, c, nil)
 	root.AddCommand(e.commandWith(ctx, c, setup))
 	root.SetArgs(append([]string{e.Name()}, c.Args...))
 

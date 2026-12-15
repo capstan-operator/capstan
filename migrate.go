@@ -27,16 +27,18 @@ type migrateStorage struct{ opts Options }
 
 func (migrateStorage) Name() string { return "migrate" }
 
-func (migrateStorage) Description() string {
-	return "Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status"
-}
+func (migrateStorage) Description() string { return "Rewrite stored objects in the stored version" }
 
 func (m migrateStorage) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
 }
 
 func (m migrateStorage) command(ctx context.Context, c *console.Console) *cobra.Command {
-	return withoutFlags(ctx, c, m, m.execute)
+	cmd := withoutFlags(ctx, c, m, m.execute)
+	cmd.Long = "Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status."
+	cmd.Example = "  capstan migrate"
+
+	return cmd
 }
 
 func (m migrateStorage) execute(ctx context.Context, c *console.Console) error {

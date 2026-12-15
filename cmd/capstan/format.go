@@ -39,7 +39,10 @@ func newFmtCommand(opts *fmtOptions, run func()) *cobra.Command {
 	*opts = fmtOptions{}
 	cmd := &cobra.Command{
 		Use:   "fmt",
-		Short: "Fix and format the project with go fix and golangci-lint",
+		Short: "Fix and format the project",
+		Long:  "Fix and format the project with go fix and golangci-lint.",
+		Example: `  capstan fmt
+  capstan fmt --check`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				return usageExit(diag.Usage(fmt.Sprintf("unexpected argument %q", args[0]), usageOf(cmd)))
