@@ -42,7 +42,12 @@ func newTestCommand(opts *testOptions, run func()) *cobra.Command {
 	*opts = testOptions{}
 	cmd := &cobra.Command{
 		Use:   "test [packages] [-- go test arguments]",
-		Short: "Run the tests of the project with the envtest binaries ready and a readable summary",
+		Short: "Run the tests",
+		Long: `Run the tests of the project with the envtest binaries ready, and print a readable summary.
+Pass arguments to go test after --.`,
+		Example: `  capstan test
+  capstan test ./controllers --filter=Greeting
+  capstan test --coverage -- -race`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			return usageExit(checkTestArguments(opts, cmd, args))
 		},
@@ -53,7 +58,7 @@ func newTestCommand(opts *testOptions, run func()) *cobra.Command {
 	})
 	fs := cmd.Flags()
 	fs.StringVar(&opts.filter, "filter", "", "run only the tests that match this regular expression, as go test -run")
-	fs.IntVar(&opts.parallel, "parallel", 0, "number of packages to test at the same time, as go test -p")
+	fs.IntVar(&opts.parallel, "parallel", 0, "number of packages to test at the same time, as go test -p, defaults to the number of CPUs")
 	fs.BoolVar(&opts.coverage, "coverage", false, "measure the coverage of each package")
 
 	return cmd

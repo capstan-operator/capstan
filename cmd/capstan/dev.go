@@ -49,7 +49,12 @@ func newDevCommand(opts *devOptions, run func()) *cobra.Command {
 	*opts = devOptions{metricsPort: 8080, healthPort: 0, webhookPort: 9443}
 	cmd := &cobra.Command{
 		Use:   "dev",
-		Short: "Run the operator against a cluster from your kubeconfig and rebuild on change",
+		Short: "Run the operator against a cluster",
+		Long: `Run the operator against a cluster from your kubeconfig, and rebuild it when you save a Go file.
+Apply the CRDs to the cluster first. On a cluster that is not local, ask before, unless --yes is given.`,
+		Example: `  capstan dev
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan dev --context=kind-hello --webhook-port=0`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			return usageExit(checkDevArguments(opts, cmd, args))
 		},
@@ -62,7 +67,7 @@ func newDevCommand(opts *devOptions, run func()) *cobra.Command {
 	fs.IntVar(&opts.metricsPort, "metrics-port", opts.metricsPort, "port of the metrics server, 0 turns it off")
 	fs.IntVar(&opts.healthPort, "health-port", opts.healthPort, "port of the health probes, 0 turns them off")
 	fs.IntVar(&opts.webhookPort, "webhook-port", opts.webhookPort, "port of the webhook server, 0 turns it off")
-	fs.IntVar(&opts.debugPort, "debug-port", opts.debugPort, "port of the explain endpoints, default a free port")
+	fs.IntVar(&opts.debugPort, "debug-port", opts.debugPort, "port of the explain endpoints, defaults to a free port")
 	fs.StringVar(&opts.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
 	fs.StringVar(&opts.context, "context", "", "context of the kubeconfig")
 	fs.BoolVar(&opts.yes, "yes", false, "apply the CRDs to a cluster that is not local without asking")

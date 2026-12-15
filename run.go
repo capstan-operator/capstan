@@ -15,9 +15,7 @@ type run struct{ opts Options }
 
 func (run) Name() string { return "run" }
 
-func (run) Description() string {
-	return "Run the controllers until the process is stopped, with --local no port is served until a port flag is given"
-}
+func (run) Description() string { return "Run the controllers" }
 
 func (r run) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, r) }
 
@@ -35,7 +33,11 @@ func (r run) command(ctx context.Context, _ *console.Console) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: r.Description(),
-		Args:  noArgs,
+		Long: `Run the controllers until the process is stopped.
+With --local, the operator runs on this machine against the current cluster and serves no port until a port flag is given.`,
+		Example: `  capstan run
+  capstan run --local --metrics-port=8080`,
+		Args: noArgs,
 	}
 	f.define(cmd.Flags())
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

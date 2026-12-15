@@ -58,7 +58,7 @@ func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, 
 	defer flushTracing(ctx)
 	commands := commandsOf(opts)
 	ctx, end := startCommandSpan(ctx, commands, args)
-	root := newRoot(ctx, opts, c, commands)
+	root := newRoot(ctx, c, commands)
 	root.SetArgs(args)
 	err = root.ExecuteContext(ctx)
 	end(err)
@@ -90,9 +90,9 @@ func exitCode(stderr io.Writer, err error) int {
 func listCommands(c *console.Console, commands []Command) {
 	rows := make([][]string, len(commands))
 	for i, cmd := range commands {
-		rows[i] = []string{cmd.Name(), cmd.Description()}
+		rows[i] = []string{"Project", cmd.Name(), cmd.Description()}
 	}
-	ui.Table(c, []string{"Command", "Description"}, rows)
+	ui.Table(c, []string{"Group", "Command", "Description"}, rows)
 }
 
 func find(commands []Command, name string) (Command, bool) {

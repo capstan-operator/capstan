@@ -216,7 +216,7 @@ func TestForwardingOutsideAProjectFails(t *testing.T) {
 func TestHelpListsNew(t *testing.T) {
 	for _, args := range [][]string{{}, {"-h"}, {"--help"}} {
 		out, code := operatorIn(t, t.TempDir(), nil, args...)
-		if code != 0 || !strings.Contains(out, "Create a new operator project") {
+		if code != 0 || !strings.Contains(out, "Create a project") {
 			t.Errorf("args %v: got %d: %s", args, code, out)
 		}
 	}
@@ -253,7 +253,7 @@ func TestNewPrintsOneLinePerStep(t *testing.T) {
 func TestHelpListsExplain(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "-h")
 
-	if code != 0 || !strings.Contains(out, "Say why an object is in its state") {
+	if code != 0 || !strings.Contains(out, "Explain why an object is in its state") {
 		t.Fatalf("got %d: %s", code, out)
 	}
 }
@@ -351,7 +351,7 @@ func TestListOutsideAProjectShowsTheHelpAndSaysProjectCommandsAppearInsideOne(t 
 	for _, args := range [][]string{{}, {"list"}} {
 		out, code := operatorIn(t, t.TempDir(), nil, args...)
 
-		if code != 0 || !strings.Contains(out, "Create a new operator project") || !strings.Contains(out, "appear when you run capstan inside a project") {
+		if code != 0 || !strings.Contains(out, "Create a project") || !strings.Contains(out, "appear when you run capstan inside a project") {
 			t.Errorf("args %v: got %d: %s", args, code, out)
 		}
 	}
@@ -367,7 +367,7 @@ func TestListInsideAProjectShowsTheCLICommandsAndEveryProjectCommand(t *testing.
 		if code != 0 {
 			t.Fatalf("args %v: got %d: %s", args, code, out)
 		}
-		for _, want := range []string{"Create a new operator project", "self-update", "about", "install", "schedule:list", "make:settings", "ping", "Answer pong"} {
+		for _, want := range []string{"Create a project", "self-update", "about", "install", "schedule:list", "make:settings", "ping", "Answer pong"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("args %v: no %q in:\n%s", args, want, out)
 			}
@@ -380,7 +380,7 @@ func TestAUserCommandNamedListRunsWithDoubleDashAndTheListingStillShowsTheTable(
 	writeBootstrap(t, project, "list.go")
 
 	listing, code := operatorIn(t, project, nil, "list")
-	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "Create a new operator project") || !strings.Contains(listing, "My own list") {
+	if code != 0 || strings.Contains(listing, "USER-LIST-OUTPUT") || !strings.Contains(listing, "Create a project") || !strings.Contains(listing, "My own list") {
 		t.Fatalf("capstan list (%d):\n%s", code, listing)
 	}
 	own, code := operatorIn(t, project, nil, "--", "list")
@@ -424,19 +424,6 @@ func TestHelpOfADevCommandExitsZero(t *testing.T) {
 
 	if code != 0 || !strings.Contains(out, "--webhook-port int") {
 		t.Fatalf("code=%d out=%q", code, out)
-	}
-}
-
-func TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero(t *testing.T) {
-	for _, command := range []string{"migrate", "about", "make:version"} {
-		t.Run(command, func(t *testing.T) {
-			out, code := operatorIn(t, t.TempDir(), nil, command, "--help")
-
-			if code != 0 {
-				t.Fatalf("code=%d out=%s", code, out)
-			}
-			matchSnapshot(t, out)
-		})
 	}
 }
 

@@ -18,9 +18,7 @@ type makeResource struct{}
 
 func (makeResource) Name() string { return "make:resource" }
 
-func (makeResource) Description() string {
-	return "Create a resource: API types, controller, factory and tests"
-}
+func (makeResource) Description() string { return "Create a resource" }
 
 func (m makeResource) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
@@ -33,13 +31,16 @@ func (m makeResource) command(ctx context.Context, c *console.Console) *cobra.Co
 	cmd := &cobra.Command{
 		Use:   "make:resource NAME",
 		Short: m.Description(),
-		Args:  exactArgs(1, "expected exactly one name"),
+		Long:  "Create a resource: API types, controller, factory and tests.",
+		Example: `  capstan make:resource Greeting
+  capstan make:resource Greeting --group=hello.example.com --short=greet --version=v1alpha1`,
+		Args: exactArgs(1, "expected exactly one name"),
 	}
 	fs := cmd.Flags()
-	fs.StringVar(&f.group, "group", "", "API group, default the group of api/VERSION/groupversion.go, else asked")
-	fs.StringVar(&f.version, "version", "", "API version, such as v1 or v1alpha1, default the only version of the project, else v1")
+	fs.StringVar(&f.group, "group", "", "API group, defaults to the group of api/VERSION/groupversion.go, else asked")
+	fs.StringVar(&f.version, "version", "", "API version, such as v1 or v1alpha1, defaults to the only version of the project, else v1")
 	fs.StringVar(&f.short, "short", "", "short name for kubectl")
-	fs.StringVar(&f.field, "field", "", "name of the spec field that the reconcile copies into the status, default message")
+	fs.StringVar(&f.field, "field", "", "spec field that the reconcile copies into the status, defaults to message")
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
 		return m.execute(ctx, c, args[0], f)
 	}
@@ -105,9 +106,7 @@ type makeSettings struct{}
 
 func (makeSettings) Name() string { return "make:settings" }
 
-func (makeSettings) Description() string {
-	return "Create a cluster-scoped kind that an admin edits while the operator runs"
-}
+func (makeSettings) Description() string { return "Create a settings kind" }
 
 func (m makeSettings) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
@@ -118,14 +117,17 @@ func (m makeSettings) command(_ context.Context, c *console.Console) *cobra.Comm
 	cmd := &cobra.Command{
 		Use:   "make:settings NAME",
 		Short: m.Description(),
-		Args:  exactArgs(1, "expected exactly one name"),
+		Long:  "Create a cluster-scoped kind that an admin edits while the operator runs.",
+		Example: `  capstan make:settings Limits
+  capstan make:settings Limits --group=hello.example.com --version=v1`,
+		Args: exactArgs(1, "expected exactly one name"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return m.execute(c, args[0], group, version)
 		},
 	}
 	fs := cmd.Flags()
-	fs.StringVar(&group, "group", "", "API group, default the group of api/VERSION/groupversion.go")
-	fs.StringVar(&version, "version", "", "API version, such as v1, default the only version of the project, else v1")
+	fs.StringVar(&group, "group", "", "API group, defaults to the group of api/VERSION/groupversion.go")
+	fs.StringVar(&version, "version", "", "API version, such as v1, defaults to the only version of the project, else v1")
 
 	return cmd
 }
@@ -152,9 +154,7 @@ type makeVersion struct{}
 
 func (makeVersion) Name() string { return "make:version" }
 
-func (makeVersion) Description() string {
-	return "Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test"
-}
+func (makeVersion) Description() string { return "Add a version of a kind" }
 
 func (m makeVersion) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
@@ -162,9 +162,11 @@ func (m makeVersion) Run(ctx context.Context, c *console.Console) error {
 
 func (m makeVersion) command(_ context.Context, c *console.Console) *cobra.Command {
 	return &cobra.Command{
-		Use:   "make:version VERSION KIND",
-		Short: m.Description(),
-		Args:  exactArgs(2, "expected a version and a kind"),
+		Use:     "make:version VERSION KIND",
+		Short:   m.Description(),
+		Long:    "Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test.",
+		Example: `  capstan make:version v1beta1 Greeting`,
+		Args:    exactArgs(2, "expected a version and a kind"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return m.execute(c, args[0], args[1])
 		},

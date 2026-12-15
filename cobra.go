@@ -1,7 +1,6 @@
 package operator
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -17,9 +16,9 @@ type builtin interface {
 	command(ctx context.Context, c *console.Console) *cobra.Command
 }
 
-func newRoot(ctx context.Context, opts Options, c *console.Console, commands []Command) *cobra.Command {
+func newRoot(ctx context.Context, c *console.Console, commands []Command) *cobra.Command {
 	root := &cobra.Command{
-		Use:           cmp.Or(opts.Name, "app"),
+		Use:           "capstan",
 		Short:         "Operator commands",
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -57,6 +56,12 @@ func newRoot(ctx context.Context, opts Options, c *console.Console, commands []C
 	for _, cmd := range commands {
 		root.AddCommand(cobraOf(ctx, c, cmd))
 	}
+	root.InitDefaultHelpCmd()
+	for _, cmd := range root.Commands() {
+		if cmd.Name() == "help" {
+			cmd.Short = "Show the help of a command"
+		}
+	}
 
 	return root
 }
@@ -80,7 +85,7 @@ func cobraOf(ctx context.Context, c *console.Console, cmd Command) *cobra.Comman
 }
 
 func runBuiltin(ctx context.Context, c *console.Console, b builtin) error {
-	root := newRoot(ctx, Options{}, c, nil)
+	root := newRoot(ctx, c, nil)
 	root.AddCommand(b.command(ctx, c))
 	root.SetArgs(append([]string{b.Name()}, c.Args...))
 

@@ -39,67 +39,34 @@ Usage:
   capstan [command]
 
 CLI commands:
-  dev           Run the operator against a cluster from your kubeconfig and rebuild on change
-  fmt           Fix and format the project with go fix and golangci-lint
-  list          List the commands of the CLI and of the project
-  new           Create a new operator project
+  dev           Run the operator against a cluster
+  fmt           Fix and format the project
+  list          List the commands
+  new           Create a project
   self-update   Update capstan to the latest release
-  test          Run the tests of the project with the envtest binaries ready and a readable summary
-  version       Print the CLI version
+  test          Run the tests
+  version       Print the version
 
 Project commands:
   about         Show the operator name, group and kinds
-  build         Write the CRDs, RBAC, settings and Deployment of the operator, and check the API for breaking changes
-  explain       Say why an object is in its state
+  build         Write the CRDs, RBAC and Deployment
+  explain       Explain why an object is in its state
   install       Apply the CRDs to the current cluster
-  make:resource Create a resource: API types, controller, factory and tests
-  make:settings Create a cluster-scoped kind that an admin edits while the operator runs
-  make:version  Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test
-  migrate       Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
-  run           Run the controllers until the process is stopped, with --local no port is served until a port flag is given
-  schedule:list List the scheduled tasks and their next run time
+  make:resource Create a resource
+  make:settings Create a settings kind
+  make:version  Add a version of a kind
+  migrate       Rewrite stored objects in the stored version
+  run           Run the controllers
+  schedule:list List the scheduled tasks
 
 Additional Commands:
-  completion    Generate the autocompletion script for the specified shell
-  help          Help about any command
+  completion    Generate the shell completion script
+  help          Show the help of a command
 
 Flags:
   -h, --help   help for capstan
 
 Use "capstan [command] --help" for more information about a command.
-
----
-
-[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/migrate - 1]
-Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status
-
-Usage:
-  capstan migrate [flags]
-
-Flags:
-  -h, --help   help for migrate
-
----
-
-[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/about - 1]
-Show the operator name, group and kinds
-
-Usage:
-  capstan about [flags]
-
-Flags:
-  -h, --help   help for about
-
----
-
-[TestHelpOfAProjectCommandOutsideAProjectIsTheHelpOfThatCommandAndExitsZero/make:version - 1]
-Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test
-
-Usage:
-  capstan make:version VERSION KIND [flags]
-
-Flags:
-  -h, --help   help for make:version
 
 ---
 
@@ -382,5 +349,330 @@ error: not in a capstan project
 error: unknown command "slef-update"
    = help: did you mean `capstan self-update`?
    = help: run `capstan list` to see every command
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/about - 1]
+Show the operator name, group and kinds
+
+Usage:
+  capstan about [flags]
+
+Flags:
+  -h, --help   help for about
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/build - 1]
+Write the CRDs, RBAC, settings and Deployment of the operator to a folder.
+Check the API for breaking changes against the files already there.
+
+Usage:
+  capstan build [flags]
+
+Examples:
+  capstan build
+  capstan build --out=manifests --image=registry.example.com/team-operator:v1
+  capstan build --check
+
+Flags:
+      --check                    write nothing, fail when the folder differs from what the code gives
+  -h, --help                     help for build
+      --image string             image of the operator Deployment, defaults to <name>:dev
+      --namespace string         namespace of the operator, defaults to the operator name
+      --out string               folder to write the files to (default "deploy")
+      --service string           Service the webhooks call, defaults to the operator name
+      --watch-namespace string   the only namespace the operator watches, defaults to all
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/dev - 1]
+Run the operator against a cluster from your kubeconfig, and rebuild it when you save a Go file.
+Apply the CRDs to the cluster first. On a cluster that is not local, ask before, unless --yes is given.
+
+Usage:
+  capstan dev [flags]
+
+Examples:
+  capstan dev
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan dev --context=kind-hello --webhook-port=0
+
+Flags:
+      --context string      context of the kubeconfig
+      --debug-port int      port of the explain endpoints, defaults to a free port
+      --health-port int     port of the health probes, 0 turns them off
+  -h, --help                help for dev
+      --kubeconfig string   kubeconfig file to read the cluster from
+      --metrics-port int    port of the metrics server, 0 turns it off (default 8080)
+      --webhook-port int    port of the webhook server, 0 turns it off (default 9443)
+      --yes                 apply the CRDs to a cluster that is not local without asking
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/explain - 1]
+Ask the operator why an object is in its state.
+Without a kind or a name, ask for them on a terminal.
+
+Usage:
+  capstan explain [<kind>[/<name>]] [flags]
+
+Examples:
+  capstan explain
+  capstan explain greeting/jing
+  capstan explain greeting/jing --namespace=team-a --output=json
+
+Flags:
+      --context string              context of the kubeconfig
+      --debug-port int              port of the explain endpoints of the operator (default 8082)
+  -h, --help                        help for explain
+      --kubeconfig string           kubeconfig file to read the cluster from
+  -n, --namespace string            namespace of the object, defaults to the one of the kubeconfig
+      --operator-namespace string   namespace of the operator pods
+  -o, --output string               output format, text or json (default "text")
+      --pod string                  operator pod to ask, defaults to the leader
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/fmt - 1]
+Fix and format the project with go fix and golangci-lint.
+
+Usage:
+  capstan fmt [flags]
+
+Examples:
+  capstan fmt
+  capstan fmt --check
+
+Flags:
+      --check   write nothing, print what would change and exit non-zero if anything would
+  -h, --help    help for fmt
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/install - 1]
+Apply the CRDs of the operator to the current cluster, or write them to stdout with --print.
+
+Usage:
+  capstan install [flags]
+
+Flags:
+      --has-webhooks              print true or false for whether the operator has webhooks
+  -h, --help                      help for install
+      --print                     write the manifests to stdout instead of applying them
+      --remove-webhooks           delete the webhook configurations and point the CRDs back at the Service
+      --webhook-cert-dir string   folder of the certificate that the process behind --webhook-url serves
+      --webhook-url string        reach the webhooks at this URL instead of the Service, for a process outside the cluster
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/list - 1]
+List the commands
+
+Usage:
+  capstan list [flags]
+
+Flags:
+  -h, --help   help for list
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/make:resource - 1]
+Create a resource: API types, controller, factory and tests.
+
+Usage:
+  capstan make:resource NAME [flags]
+
+Examples:
+  capstan make:resource Greeting
+  capstan make:resource Greeting --group=hello.example.com --short=greet --version=v1alpha1
+
+Flags:
+      --field string     spec field that the reconcile copies into the status, defaults to message
+      --group string     API group, defaults to the group of api/VERSION/groupversion.go, else asked
+  -h, --help             help for make:resource
+      --short string     short name for kubectl
+      --version string   API version, such as v1 or v1alpha1, defaults to the only version of the project, else v1
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/make:settings - 1]
+Create a cluster-scoped kind that an admin edits while the operator runs.
+
+Usage:
+  capstan make:settings NAME [flags]
+
+Examples:
+  capstan make:settings Limits
+  capstan make:settings Limits --group=hello.example.com --version=v1
+
+Flags:
+      --group string     API group, defaults to the group of api/VERSION/groupversion.go
+  -h, --help             help for make:settings
+      --version string   API version, such as v1, defaults to the only version of the project, else v1
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/make:version - 1]
+Add a version of a kind: a copy of the newest one, conversion functions and a round-trip test.
+
+Usage:
+  capstan make:version VERSION KIND [flags]
+
+Examples:
+  capstan make:version v1beta1 Greeting
+
+Flags:
+  -h, --help   help for make:version
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/migrate - 1]
+Rewrite every stored object in the stored version of its CRD, then drop the old versions from the CRD status.
+
+Usage:
+  capstan migrate [flags]
+
+Examples:
+  capstan migrate
+
+Flags:
+  -h, --help   help for migrate
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/new - 1]
+Create a project from the starter, resolve its modules and build it.
+
+Usage:
+  capstan new <name> [flags]
+
+Examples:
+  capstan new hello-world
+
+Flags:
+  -h, --help   help for new
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/run - 1]
+Run the controllers until the process is stopped.
+With --local, the operator runs on this machine against the current cluster and serves no port until a port flag is given.
+
+Usage:
+  capstan run [flags]
+
+Examples:
+  capstan run
+  capstan run --local --metrics-port=8080
+
+Flags:
+      --debug-port int            port of the explain endpoints on 127.0.0.1, 0 turns them off (default 8082)
+      --health-port int           port of the health probes, 0 turns them off (default 8081)
+  -h, --help                      help for run
+      --local                     run against the current cluster from this machine, serving no port unless a port flag is given
+      --metrics-port int          port of the metrics server, 0 turns it off (default 8080)
+      --webhook-cert-dir string   folder of the certificate the webhook server serves, needs --local
+      --webhook-port int          port of the webhook server, 0 turns it off (default 9443)
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/schedule:list - 1]
+List the scheduled tasks
+
+Usage:
+  capstan schedule:list [flags]
+
+Flags:
+  -h, --help   help for schedule:list
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/self-update - 1]
+Update capstan to the latest release
+
+Usage:
+  capstan self-update [flags]
+
+Flags:
+  -h, --help   help for self-update
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/test - 1]
+Run the tests of the project with the envtest binaries ready, and print a readable summary.
+Pass arguments to go test after --.
+
+Usage:
+  capstan test [packages] [-- go test arguments] [flags]
+
+Examples:
+  capstan test
+  capstan test ./controllers --filter=Greeting
+  capstan test --coverage -- -race
+
+Flags:
+      --coverage        measure the coverage of each package
+      --filter string   run only the tests that match this regular expression, as go test -run
+  -h, --help            help for test
+      --parallel int    number of packages to test at the same time, as go test -p, defaults to the number of CPUs
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/version - 1]
+Print the version
+
+Usage:
+  capstan version [flags]
+
+Flags:
+  -h, --help   help for version
+
+---
+
+[TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppearInsideOne - 1]
+┌───────┬─────────────┬──────────────────────────────────────┐
+│ Group │ Command     │ Description                          │
+├───────┼─────────────┼──────────────────────────────────────┤
+│ CLI   │ dev         │ Run the operator against a cluster   │
+│ CLI   │ fmt         │ Fix and format the project           │
+│ CLI   │ list        │ List the commands                    │
+│ CLI   │ new         │ Create a project                     │
+│ CLI   │ self-update │ Update capstan to the latest release │
+│ CLI   │ test        │ Run the tests                        │
+│ CLI   │ version     │ Print the version                    │
+└───────┴─────────────┴──────────────────────────────────────┘
+
+The commands of your project, including your own, appear when you run capstan inside a project.
+
+---
+
+[TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommands - 1]
+┌───────┬─────────────┬──────────────────────────────────────┐
+│ Group │ Command     │ Description                          │
+├───────┼─────────────┼──────────────────────────────────────┤
+│ CLI   │ dev         │ Run the operator against a cluster   │
+│ CLI   │ fmt         │ Fix and format the project           │
+│ CLI   │ list        │ List the commands                    │
+│ CLI   │ new         │ Create a project                     │
+│ CLI   │ self-update │ Update capstan to the latest release │
+│ CLI   │ test        │ Run the tests                        │
+│ CLI   │ version     │ Print the version                    │
+└───────┴─────────────┴──────────────────────────────────────┘
+
+┌─────────┬───────────────┬──────────────────────────────────────────────┐
+│ Group   │ Command       │ Description                                  │
+├─────────┼───────────────┼──────────────────────────────────────────────┤
+│ Project │ about         │ Show the operator name, group and kinds      │
+│ Project │ build         │ Write the CRDs, RBAC and Deployment          │
+│ Project │ explain       │ Explain why an object is in its state        │
+│ Project │ install       │ Apply the CRDs to the current cluster        │
+│ Project │ make:resource │ Create a resource                            │
+│ Project │ make:settings │ Create a settings kind                       │
+│ Project │ make:version  │ Add a version of a kind                      │
+│ Project │ migrate       │ Rewrite stored objects in the stored version │
+│ Project │ run           │ Run the controllers                          │
+│ Project │ schedule:list │ List the scheduled tasks                     │
+└─────────┴───────────────┴──────────────────────────────────────────────┘
 
 ---

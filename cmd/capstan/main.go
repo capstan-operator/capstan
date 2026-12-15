@@ -10,6 +10,7 @@ import (
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 func main() {
@@ -73,7 +74,7 @@ const (
 func newRoot(code *int, raw []string) *cobra.Command {
 	root := &cobra.Command{
 		Use:                        "capstan",
-		Short:                      "Capstan CLI",
+		Short:                      "Build Kubernetes operators in Go",
 		Long:                       projectHelp,
 		SilenceErrors:              true,
 		SilenceUsage:               true,
@@ -99,7 +100,9 @@ func newRoot(code *int, raw []string) *cobra.Command {
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "new <name>",
-			Short:   "Create a new operator project",
+			Short:   "Create a project",
+			Long:    "Create a project from the starter, resolve its modules and build it.",
+			Example: "  capstan new hello-world",
 			Args:    cobra.ArbitraryArgs,
 			Run:     func(_ *cobra.Command, args []string) { *code = newProject(args) },
 		},
@@ -116,20 +119,34 @@ func newRoot(code *int, raw []string) *cobra.Command {
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "version",
-			Short:   "Print the CLI version",
+			Short:   "Print the version",
 			Args:    cobra.ArbitraryArgs,
 			Run:     func(*cobra.Command, []string) { *code = printVersion() },
 		},
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "list",
-			Short:   "List the commands of the CLI and of the project",
+			Short:   "List the commands",
 			Args:    cobra.ArbitraryArgs,
 			Run:     func(cmd *cobra.Command, _ []string) { *code = list(cmd.Root()) },
 		},
 	)
+	describeDefaults(root)
 
 	return root
+}
+
+func describeDefaults(root *cobra.Command) {
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	for _, cmd := range root.Commands() {
+		switch cmd.Name() {
+		case "help":
+			cmd.Short = "Show the help of a command"
+		case "completion":
+			cmd.Short = "Generate the shell completion script"
+		}
+	}
 }
 
 func devCommand(code *int) *cobra.Command {
@@ -198,16 +215,26 @@ func usageOf(cmd *cobra.Command) string {
 }
 
 func list(root *cobra.Command) int {
+	c := stdio()
+	ui.Table(c, listHeaders, cliRows(root))
 	if _, err := findRoot(); err != nil {
-		_ = root.Help()
-		stdio().Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
+		c.Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
 		return 0
 	}
-	long := root.Long
-	root.Long = ""
-	_ = root.Help()
-	root.Long = long
-	stdio().NewLine()
+	c.NewLine()
 
 	return forward(nil)
+}
+
+var listHeaders = []string{"Group", "Command", "Description"}
+
+func cliRows(root *cobra.Command) [][]string {
+	var rows [][]string
+	for _, cmd := range root.Commands() {
+		if cmd.GroupID == cliGroup {
+			rows = append(rows, []string{"CLI", cmd.Name(), cmd.Short})
+		}
+	}
+
+	return rows
 }
