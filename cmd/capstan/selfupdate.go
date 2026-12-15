@@ -46,6 +46,8 @@ func selfUpdate(args []string) int {
 	return 0
 }
 
+var updateNow = func() int { return selfUpdate(nil) }
+
 func runSelfUpdate(out *console.Console, runner *process.Runner) error {
 	exe, err := os.Executable()
 	if err != nil {

@@ -33,15 +33,22 @@ type updateCache struct {
 	CheckedAt time.Time `json:"checkedAt"`
 }
 
-func checkForUpdate(stderr *os.File) {
+func offerUpdate(c *console.Console, interactive bool, update func() int) bool {
 	current := installedVersion()
-	if !semver.IsValid(current) || os.Getenv(skipUpdateCheckEnv) != "" || os.Getenv("CI") != "" {
-		return
+	if !semver.IsValid(current) || os.Getenv(skipUpdateCheckEnv) != "" || automated(os.Getenv) {
+		return false
 	}
 	latest, ok := knownLatest()
-	if ok && semver.Compare(latest, current) > 0 {
-		printNotice(stderr, current, latest)
+	if !ok || semver.Compare(latest, current) <= 0 {
+		return false
 	}
+	c.Warnf("Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
+	if !interactive {
+		return false
+	}
+	yes, err := c.Confirm(context.Background(), "Update now?", false)
+
+	return err == nil && yes && update() == 0
 }
 
 func knownLatest() (string, bool) {
@@ -80,10 +87,6 @@ func knownLatest() (string, bool) {
 
 		return "", false
 	}
-}
-
-func printNotice(w *os.File, current, latest string) {
-	console.New(os.Stdin, os.Stdout, w).Warnf("Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
 }
 
 func latestTag(ctx context.Context, base string) (string, error) {

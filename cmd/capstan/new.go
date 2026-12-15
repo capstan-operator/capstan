@@ -54,6 +54,10 @@ func newProject(args []string, flags newFlags, c *console.Console, interactive b
 		return 1
 	}
 	printBanner(c.Stdout())
+	if offerUpdate(c, interactive, updateNow) {
+		c.Linef("Run \"capstan new %s\" again to use the updated capstan.", name)
+		return 0
+	}
 	source := ""
 	if os.Getenv(sourceEnv) != "" {
 		var err error

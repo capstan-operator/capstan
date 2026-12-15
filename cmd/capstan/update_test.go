@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,16 +11,8 @@ import (
 
 func runCheck(t *testing.T) string {
 	t.Helper()
-	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = stderr.Close() }()
 
-	checkForUpdate(stderr)
-
-	out, _ := os.ReadFile(stderr.Name())
-	return string(out)
+	return offered(t, false, "", 0).stderr
 }
 
 func TestTheNoticeNamesTheNewReleaseAndTheSecondRunMakesNoRequest(t *testing.T) {

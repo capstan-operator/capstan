@@ -14,11 +14,7 @@ import (
 )
 
 func main() {
-	args := os.Args[1:]
-	if len(args) == 0 || args[0] != "self-update" {
-		checkForUpdate(os.Stderr)
-	}
-	os.Exit(run(args))
+	os.Exit(run(os.Args[1:]))
 }
 
 type exitStatus struct {
@@ -209,6 +205,7 @@ func usageOf(cmd *cobra.Command) string {
 func list(root *cobra.Command) int {
 	c := stdio()
 	printBanner(c.Stdout())
+	offerUpdate(c, interactiveTerminal(), updateNow)
 	ui.Table(c, listHeaders, cliRows(root))
 	if _, err := findRoot(); err != nil {
 		c.Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")

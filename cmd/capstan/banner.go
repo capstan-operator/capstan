@@ -22,7 +22,7 @@ var wordmark = []string{
 func showBanner(getenv func(string) string, tty bool, width int) bool {
 	switch {
 	case !tty,
-		getenv("CI") != "",
+		automated(getenv),
 		getenv("TERM") == "dumb",
 		getenv("NO_COLOR") != "",
 		getenv(skipBannerEnv) != "":
@@ -31,6 +31,8 @@ func showBanner(getenv func(string) string, tty bool, width int) bool {
 
 	return width >= bannerWidth()
 }
+
+func automated(getenv func(string) string) bool { return getenv("CI") != "" }
 
 func bannerWidth() int {
 	return lipgloss.Width(wordmark[0])

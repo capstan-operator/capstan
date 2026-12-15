@@ -66,11 +66,22 @@ Run `capstan version` to check the install.
 <a name="updating-the-cli"></a>
 ### Updating the CLI
 
-Once a day, `capstan` checks for a newer release. When there is one, it prints a line on stderr, in yellow when stderr is a terminal:
+`capstan new`, `capstan list` and `capstan` alone check for a newer release, after the banner and before they start their work. No other command checks. When there is a newer release, `capstan` prints a line on stderr, in yellow when stderr is a terminal:
 
 ```text
 Update available: v0.1.1 -> v0.1.2. Run "capstan self-update".
 ```
+
+In a terminal, `capstan` then asks whether to update. The default is no:
+
+```text
+Update available: v0.1.1 -> v0.1.2. Run "capstan self-update".
+Update now? [y/N]
+```
+
+Answer `y` to run the same update as `capstan self-update`. After the update, `capstan list` carries on. `capstan new` stops and asks you to run `capstan new <name>` again, because the running binary is the old one. Any other answer carries on without an update.
+
+Without a terminal, `capstan` only prints the line.
 
 The check never slows a command. It reads a cache in your user cache folder, and it asks GitHub at most once every 24 hours, for no longer than one second. A failed check prints nothing.
 
@@ -96,8 +107,8 @@ Two environment variables switch the notice off:
 
 | Variable | Effect |
 | --- | --- |
-| `CAPSTAN_NO_UPDATE_CHECK` | When set, `capstan` never checks for a release. |
-| `CI` | When set, `capstan` never checks for a release. |
+| `CAPSTAN_NO_UPDATE_CHECK` | When set to any value, `capstan` makes no request, prints nothing and asks nothing. |
+| `CI` | When set, `capstan` prints nothing and asks nothing. |
 
 Set `NO_COLOR` to print the notice without colour.
 
