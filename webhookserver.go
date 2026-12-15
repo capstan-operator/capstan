@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"log/slog"
+	"net"
 
 	"github.com/open-policy-agent/cert-controller/pkg/rotator"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -16,11 +17,12 @@ import (
 	"github.com/capstan-operator/capstan/crd"
 )
 
-// WebhookListener is where the operator serves webhooks. Without a CertDir it makes its own CA.
+// WebhookListener is where the operator serves webhooks. Without a CertDir it makes its own CA. A Listener that is already open is served as it is, so no other process can take its port first.
 type WebhookListener struct {
-	Host    string
-	Port    int
-	CertDir string
+	Host     string
+	Port     int
+	CertDir  string
+	Listener net.Listener
 }
 
 type listenerKey struct{}
@@ -88,6 +90,9 @@ func webhookServerFor(ctx context.Context, store *certStore) webhook.Server {
 	l, ok := listenerFrom(ctx)
 	if !ok {
 		return webhook.NewServer(webhook.Options{Port: -1})
+	}
+	if l.Listener != nil {
+		return newListenerServer(l.Listener, store)
 	}
 	if l.CertDir != "" {
 		return webhook.NewServer(webhook.Options{Host: l.Host, Port: l.Port, CertDir: l.CertDir})

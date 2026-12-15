@@ -18,15 +18,15 @@ import (
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
 )
 
-func freePort(t *testing.T) int {
+func loopbackListener(t *testing.T) net.Listener {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	t.Cleanup(func() { _ = l.Close() })
 
-	return l.Addr().(*net.TCPAddr).Port
+	return l
 }
 
 func waitFor(t *testing.T, what string, check func() (bool, string)) {
@@ -45,7 +45,8 @@ func waitFor(t *testing.T, what string, check func() (bool, string)) {
 }
 
 func TestAnOperatorWithWebhooksMakesItsOwnCAAndInjectsItIntoTheWebhookConfiguration(t *testing.T) {
-	port := freePort(t)
+	listener := loopbackListener(t)
+	port := listener.Addr().(*net.TCPAddr).Port
 	opts := webhooksOf(func(c *operator.Router) {
 		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
 	})
@@ -69,7 +70,7 @@ func TestAnOperatorWithWebhooksMakesItsOwnCAAndInjectsItIntoTheWebhookConfigurat
 		}
 	})
 	go func() {
-		served <- operator.Serve(operator.WithWebhookListener(operator.Local(t.Context()), operator.WebhookListener{Host: "127.0.0.1", Port: port}), opts, cluster.RESTConfig())
+		served <- operator.Serve(operator.WithWebhookListener(operator.Local(t.Context()), operator.WebhookListener{Listener: listener}), opts, cluster.RESTConfig())
 	}()
 
 	var ca []byte
