@@ -216,6 +216,7 @@ func usageOf(cmd *cobra.Command) string {
 
 func list(root *cobra.Command) int {
 	c := stdio()
+	printBanner(c.Stdout())
 	ui.Table(c, listHeaders, cliRows(root))
 	if _, err := findRoot(); err != nil {
 		c.Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
