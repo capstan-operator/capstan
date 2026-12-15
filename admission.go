@@ -24,9 +24,11 @@ type admissionHandler struct {
 	reader   *reconciler
 	declared *Binding
 	budget   time.Duration
+
+	namespace string
 }
 
-func newAdmissionHandler(g *webhookGroup, mgr manager.Manager, declared *Binding) *admission.Webhook {
+func newAdmissionHandler(g *webhookGroup, mgr manager.Manager, declared *Binding, namespace string) *admission.Webhook {
 	reader := &reconciler{
 		binding: declared,
 		client:  mgr.GetClient(),
@@ -34,11 +36,9 @@ func newAdmissionHandler(g *webhookGroup, mgr manager.Manager, declared *Binding
 		api:     mgr.GetAPIReader(),
 		mapper:  mgr.GetRESTMapper(),
 		webhook: true,
-
-		recorder: mgr.GetEventRecorder("webhook"),
 	}
 
-	return &admission.Webhook{Handler: &admissionHandler{group: g, reader: reader, declared: declared, budget: admissionBudget}}
+	return &admission.Webhook{Handler: &admissionHandler{group: g, reader: reader, declared: declared, budget: admissionBudget, namespace: namespace}}
 }
 
 func declaredBinding(router *Router) *Binding {
@@ -127,13 +127,6 @@ func (h *admissionHandler) request(ctx context.Context, obj client.Object) *Requ
 	request.listKind = h.reader.kindLister(nil)
 
 	return request
-}
-
-func (h *admissionHandler) recordEvents(ctx context.Context, request *Request, obj client.Object) {
-	if request.dryRun {
-		return
-	}
-	h.reader.recordEvents(ctx, request.redactor, obj, request.Events())
 }
 
 func (h *admissionHandler) mutate(request *Request, req admission.Request, obj client.Object) admission.Response {

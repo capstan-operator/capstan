@@ -221,7 +221,9 @@ func RefuseWhileInUse(r *operator.Request, bucket, old *v1.Bucket) error {
 c.Validate(storage.RefuseWhileInUse).OnDelete()
 ```
 
-A finalizer cleans up after a delete. A delete webhook decides whether the delete may start. If the operator is down, the API server refuses the delete of your own kinds, because the webhook fails closed. Deletes of a namespace and the cascade of the garbage collector call the webhook as well, with the user that started them.
+A finalizer cleans up after a delete. A delete webhook decides whether the delete may start. The deployed operator registers its webhook with `failurePolicy: Fail`. If the operator is down, the API server refuses the delete of your own kinds. [`capstan dev`](development.md#webhooks-in-a-local-run) removes its webhook configurations when it stops, so deletes pass while it is stopped.
+
+A delete of a namespace and the cascade of the garbage collector call the webhook as well. The user is then the service account of the controller that sends the delete, for example `system:serviceaccount:kube-system:namespace-controller` or `system:serviceaccount:kube-system:generic-garbage-collector`. The human who deleted the namespace is only in the cluster audit log.
 
 <a name="recording-who-asked"></a>
 ### Recording who asked
@@ -246,6 +248,14 @@ c.Validate(storage.RecordDeleteRequest).OnDelete()
 ```
 
 The framework records the events when the handlers return, also when a handler refuses the delete. `kubectl describe bucket archive` lists the event while the object exists. Events expire after an hour by default, and they go with the object. The cluster audit log of the API server is the other source of truth: it records every delete with its user, whatever the operator does. Keep the audit log for the long term, and use the events for what the operator knows.
+
+The framework also writes one log line for each event, at info level, before it creates the event. The log line is always written, so the record stays when the event cannot be created:
+
+```
+level=INFO msg="event recorded by a webhook" reason=DeleteRequested message="..." kind=Bucket namespace=team2 name=archive user=system:serviceaccount:kube-system:namespace-controller groups="[system:serviceaccounts ...]" operation=DELETE dry_run=false
+```
+
+An event cannot be created in a namespace that is being deleted. When a namespace delete calls the webhook, the framework creates the event in the namespace of the operator instead. The event keeps the reference to the object, so `kubectl get events -n <operator-namespace>` lists it. A `--watch-namespace` deploy gets a Role in the operator namespace for this. The framework drops the event, and the log line, on a dry run.
 
 <a name="dry-runs"></a>
 ### Dry runs

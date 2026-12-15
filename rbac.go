@@ -83,6 +83,14 @@ func RulesByScope(opts Options) (ScopedRules, error) {
 	return ScopedRules{Namespaced: scoped.namespaced.rules(), Cluster: scoped.cluster.rules(), Leader: scoped.leader.rules()}, nil
 }
 
+func eventRules() []rbacv1.PolicyRule {
+	a := access{}
+	a.allow("", "events", eventVerbs...)
+	a.allow("events.k8s.io", "events", eventVerbs...)
+
+	return a.rules()
+}
+
 type scopedAccess struct{ namespaced, cluster, leader access }
 
 func (s scopedAccess) of(obj client.Object) access {

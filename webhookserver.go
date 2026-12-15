@@ -109,7 +109,7 @@ func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Op
 	server := mgr.GetWebhookServer()
 	declared := declaredBinding(router)
 	for _, g := range need.groups {
-		server.Register(g.path(), tracedWebhook(g.path(), newAdmissionHandler(g, mgr, declared)))
+		server.Register(g.path(), tracedWebhook(g.path(), newAdmissionHandler(g, mgr, declared, identityOf(opts).namespace)))
 	}
 	for _, w := range *router.webhooks {
 		for _, k := range w.reads {

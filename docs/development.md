@@ -129,7 +129,7 @@ webhooks: https://host.docker.internal:9443 (reached from work-control-plane)
 
 The operator serves the webhooks on `--webhook-port` with that certificate. A file save installs them again with the new build. If neither host name works, the command stops and names what it tried. Pass `--webhook-port=0` to run without webhooks.
 
-When you stop the command, it deletes the webhook configurations and points the CRDs back at the Service. A later [deploy](deployment.md) starts clean. If the command is killed, run it again and stop it to clean up.
+When you stop the command, it deletes the webhook configurations and points the CRDs back at the Service. With the command stopped, no webhook runs, so a validating webhook refuses nothing: deletes and other requests pass, unlike on a deployed operator, where the webhook fails closed. A later [deploy](deployment.md) starts clean. If the command is killed, run it again and stop it to clean up.
 
 The command runs webhooks only on a kind cluster. On another cluster, the command prints `webhooks: off, <context> is not a kind cluster` and the operator serves no webhooks. The command finds the node with the Docker CLI, so Podman is not supported.
 
