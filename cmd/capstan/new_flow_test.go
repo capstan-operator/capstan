@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -370,5 +371,63 @@ func TestModuleAndGroupAnswersAreChecked(t *testing.T) {
 				t.Errorf("check(%q) = %v, want valid = %v", tc.value, err, tc.valid)
 			}
 		})
+	}
+}
+
+func projectFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		if rel == "go.sum" || rel == "go.mod" || strings.HasPrefix(rel, "bin"+string(filepath.Separator)) {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		files[rel] = string(data)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return files
+}
+
+func TestTheFirstResourceOfNewIsExactlyWhatMakeResourceWritesInAFreshProject(t *testing.T) {
+	made, out, code := newDemo(t, nil, "demo", "--module=app", "--resource=Widget")
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	fresh, _ := createdProject(t)
+	if out, code := operatorIn(t, fresh, nil, "make:resource", "Widget", "--group=demo.example.com"); code != 0 {
+		t.Fatalf("make:resource failed (%d): %s", code, out)
+	}
+
+	got, want := projectFiles(t, made), projectFiles(t, fresh)
+
+	for rel, content := range want {
+		if gotContent, ok := got[rel]; !ok || gotContent != content {
+			t.Errorf("%s differs or is missing after new --resource", rel)
+		}
+	}
+	for rel := range got {
+		if _, ok := want[rel]; !ok {
+			t.Errorf("%s only exists after new --resource", rel)
+		}
+	}
+	if !strings.Contains(got["controllers/controllers.go"], "widget.Reconcile") {
+		t.Errorf("controllers.go does not register the resource:\n%s", got["controllers/controllers.go"])
+	}
+	for _, args := range [][]string{{"build", "./..."}, {"test", "./..."}} {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = made
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("go %s failed: %s", strings.Join(args, " "), out)
+		}
 	}
 }
