@@ -97,8 +97,25 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+
+      - id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-
 
       - uses: anchore/sbom-action/download-syft@v0
 
@@ -120,8 +137,25 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+
+      - id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-
 
       - uses: sigstore/cosign-installer@v4.1.4
 
