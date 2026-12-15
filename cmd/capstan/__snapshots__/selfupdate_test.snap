@@ -1,0 +1,49 @@
+
+[TestSelfUpdatePrintsEachStepWhenTheDownloadSizeIsKnown - 1]
+Checking the latest release...
+Latest release: v0.2.0
+Downloading capstan v0.2.0
+Verifying the checksum... ok
+Updated capstan from v0.1.0 to v0.2.0.
+
+---
+
+[TestSelfUpdateStopsAfterTheLookupWhenAlreadyUpToDate - 1]
+Checking the latest release...
+Latest release: v0.2.0
+capstan v0.2.0 is already up to date.
+
+---
+
+[TestSelfUpdateDoesNotReportASuccessfulVerificationWhenTheChecksumDiffers - 1]
+Checking the latest release...
+Latest release: v0.2.0
+Downloading capstan v0.2.0
+
+---
+
+[TestSelfUpdateAnnouncesGoInstallAndReportsTheNewVersion - 1]
+Running go install github.com/capstan-operator/capstan/cmd/capstan@latest
+Updated capstan to v0.3.0
+go install github.com/capstan-operator/capstan/cmd/capstan@latest
+/bin/capstan version
+
+---
+
+[TestSelfUpdateSaysDoneAfterGoInstallWhenTheNewVersionCannotBeRead - 1]
+Running go install github.com/capstan-operator/capstan/cmd/capstan@latest
+Done.
+
+---
+
+[TestSelfUpdateAnnouncesBrewAndPassesItsOutputThrough - 1]
+Running brew upgrade --cask capstan-operator/tap/capstan
+==> Upgrading capstan
+
+---
+
+[TestSelfUpdateSaysAlreadyUpToDateWhenBrewPrintsNothing - 1]
+Running brew upgrade --cask capstan-operator/tap/capstan
+capstan is already up to date.
+
+---

@@ -80,6 +80,16 @@ Run `capstan self-update` to install the latest release:
 capstan self-update
 ```
 
+The command prints each step:
+
+```text
+Checking the latest release...
+Latest release: v0.1.2
+Downloading capstan v0.1.2
+Verifying the checksum... ok
+Updated capstan from v0.1.1 to v0.1.2.
+```
+
 A binary installed with `go install` updates with `go install`. A binary installed with Homebrew updates with `brew upgrade --cask capstan-operator/tap/capstan`. Any other binary downloads the archive for your system from the latest release, checks its sha256 sum and replaces itself. The folder of the binary must be writable. The command says so when the binary is already up to date.
 
 Two environment variables switch the notice off:

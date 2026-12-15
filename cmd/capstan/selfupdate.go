@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,7 +20,9 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/process"
 )
 
 const maxBinarySize = 256 << 20
@@ -30,12 +31,14 @@ const homebrewCask = "capstan-operator/tap/capstan"
 
 var downloadTimeout = 2 * time.Minute
 
+const commandTimeout = 10 * time.Minute
+
 func selfUpdate(args []string) int {
 	if len(args) != 0 {
 		fail(diag.Usage("self-update takes no argument", "capstan self-update"))
 		return 1
 	}
-	if err := runSelfUpdate(os.Stdout, os.Stderr); err != nil {
+	if err := runSelfUpdate(stdio(), process.New(process.Options{}).Timeout(commandTimeout)); err != nil {
 		fail(err)
 		return 1
 	}
@@ -43,10 +46,7 @@ func selfUpdate(args []string) int {
 	return 0
 }
 
-func runSelfUpdate(stdout, stderr io.Writer) error {
-	if version == "dev" && buildInfoVersion() != "" {
-		return goInstallLatest(stdout, stderr)
-	}
+func runSelfUpdate(out *console.Console, runner *process.Runner) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -54,20 +54,17 @@ func runSelfUpdate(stdout, stderr io.Writer) error {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
+	if version == "dev" && buildInfoVersion() != "" {
+		return goInstallLatest(context.Background(), out, runner, exe)
+	}
 	if command := packageManagerUpgrade(exe); command != nil {
-		cmd := exec.Command(command[0], command[1:]...)
-		cmd.Stdout, cmd.Stderr = stdout, stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s failed: %w", strings.Join(command, " "), err)
-		}
-
-		return nil
+		return runPackageManager(context.Background(), out, runner, command)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 	defer cancel()
 
-	return replaceBinary(ctx, stdout, exe, releasesURL, installedVersion(), runtime.GOOS, runtime.GOARCH)
+	return replaceBinary(ctx, out, exe, releasesURL, installedVersion(), runtime.GOOS, runtime.GOARCH)
 }
 
 func packageManagerUpgrade(exe string) []string {
@@ -78,29 +75,69 @@ func packageManagerUpgrade(exe string) []string {
 	return nil
 }
 
-func goInstallLatest(stdout, stderr io.Writer) error {
-	cmd := exec.Command("go", "install", frameworkModule+"/cmd/capstan@latest")
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go install failed: %w", err)
+func streaming(out *console.Console, runner *process.Runner) *process.Runner {
+	return runner.Stdout(out.Stdout()).Stderr(out.Stderr())
+}
+
+func runPackageManager(ctx context.Context, out *console.Console, runner *process.Runner, command []string) error {
+	out.Linef("Running %s", strings.Join(command, " "))
+	res, err := streaming(out, runner).Run(ctx, command[0], command[1:]...)
+	if err == nil {
+		err = res.EnsureSuccessful()
+	}
+	if err != nil {
+		return fmt.Errorf("%s failed: %w", strings.Join(command, " "), err)
+	}
+	if strings.TrimSpace(res.Output) == "" {
+		out.Line("capstan is already up to date.")
 	}
 
 	return nil
 }
 
-func replaceBinary(ctx context.Context, stdout io.Writer, exe, base, current, goos, goarch string) error {
+func goInstallLatest(ctx context.Context, out *console.Console, runner *process.Runner, exe string) error {
+	target := frameworkModule + "/cmd/capstan@latest"
+	out.Linef("Running go install %s", target)
+	res, err := streaming(out, runner).Run(ctx, "go", "install", target)
+	if err == nil {
+		err = res.EnsureSuccessful()
+	}
+	if err != nil {
+		return fmt.Errorf("go install failed: %w", err)
+	}
+	if installed := installedVersionOf(ctx, runner, exe); installed != "" {
+		out.Linef("Updated capstan to %s", installed)
+	} else {
+		out.Line("Done.")
+	}
+
+	return nil
+}
+
+func installedVersionOf(ctx context.Context, runner *process.Runner, exe string) string {
+	res, err := runner.Run(ctx, exe, "version")
+	if err != nil || res.Failed() {
+		return ""
+	}
+
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(res.Output), "capstan "))
+}
+
+func replaceBinary(ctx context.Context, out *console.Console, exe, base, current, goos, goarch string) error {
+	out.Line("Checking the latest release...")
 	tag, err := latestTag(ctx, base)
 	if err != nil {
 		return fmt.Errorf("cannot find the latest release: %w", err)
 	}
+	out.Line("Latest release: " + tag)
 	if semver.IsValid(current) && semver.Compare(current, tag) >= 0 {
-		_, _ = fmt.Fprintf(stdout, "capstan %s is already up to date.\n", current)
+		out.Linef("capstan %s is already up to date.", current)
 		return nil
 	}
 
 	archive := fmt.Sprintf("capstan_%s_%s_%s.tar.gz", tag, goos, goarch)
 	download := base + "/download/" + tag + "/"
-	sums, err := fetch(ctx, download+"checksums.txt")
+	sums, err := fetch(ctx, download+"checksums.txt", nil)
 	if err != nil {
 		return err
 	}
@@ -108,13 +145,22 @@ func replaceBinary(ctx context.Context, stdout io.Writer, exe, base, current, go
 	if err != nil {
 		return err
 	}
-	data, err := fetch(ctx, download+archive)
+	label := "Downloading capstan " + tag
+	var progress *meter
+	data, err := fetch(ctx, download+archive, func(total int64) io.Writer {
+		progress = newMeter(out, label, total)
+		return progress
+	})
+	if progress != nil {
+		progress.end(err)
+	}
 	if err != nil {
 		return err
 	}
 	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != want {
 		return fmt.Errorf("checksum mismatch for %s: the download is corrupt and the binary was not replaced", archive)
 	}
+	out.Line("Verifying the checksum... ok")
 	binary, err := extractBinary(data)
 	if err != nil {
 		return err
@@ -125,12 +171,46 @@ func replaceBinary(ctx context.Context, stdout io.Writer, exe, base, current, go
 	if current == "" {
 		current = "dev"
 	}
-	_, _ = fmt.Fprintf(stdout, "Updated capstan from %s to %s.\n", current, tag)
+	out.Linef("Updated capstan from %s to %s.", current, tag)
 
 	return nil
 }
 
-func fetch(ctx context.Context, url string) ([]byte, error) {
+type meter struct {
+	bar   *console.Progress
+	label string
+	known bool
+	read  int
+}
+
+func newMeter(out *console.Console, label string, total int64) *meter {
+	if total > 0 {
+		return &meter{bar: out.Progress(int(total), label), label: label, known: true}
+	}
+
+	return &meter{bar: out.Spinner(label), label: label}
+}
+
+func (m *meter) Write(p []byte) (int, error) {
+	if m.known {
+		m.bar.Advance(len(p))
+		return len(p), nil
+	}
+	m.read += len(p)
+	m.bar.Message(fmt.Sprintf("%s (%.1f MB)", m.label, float64(m.read)/(1<<20)))
+
+	return len(p), nil
+}
+
+func (m *meter) end(err error) {
+	if err != nil {
+		m.bar.Fail(m.label)
+		return
+	}
+	m.bar.Finish(m.label)
+}
+
+func fetch(ctx context.Context, url string, watch func(total int64) io.Writer) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -143,8 +223,12 @@ func fetch(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download %s failed: %s", url, resp.Status)
 	}
+	var body io.Reader = resp.Body
+	if watch != nil {
+		body = io.TeeReader(body, watch(resp.ContentLength))
+	}
 
-	return io.ReadAll(io.LimitReader(resp.Body, maxBinarySize))
+	return io.ReadAll(io.LimitReader(body, maxBinarySize))
 }
 
 func checksumFor(sums, archive string) (string, error) {
