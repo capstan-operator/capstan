@@ -44,10 +44,11 @@ func TestMakeVersionCopiesTheKindIntoTheNewVersionAndWritesTheConversionFiles(t 
 		t.Fatal(err)
 	}
 
-	written, err := evolution.Generate(root)
+	changes, err := evolution.Generate(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	for _, want := range []string{"api/v2/database.go", "api/v2/groupversion.go", "api/v1/conversion.go", "api/v1/conversion_test.go", "api/v1/database.go"} {
 		if !strings.Contains(strings.Join(written, " "), want) {

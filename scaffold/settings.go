@@ -87,8 +87,8 @@ func GroupOf(root, apiVersion string) (string, error) {
 	return string(m[1]), nil
 }
 
-// GenerateSettings writes the API file of the settings kind under root and returns the paths it wrote, relative to root.
-func (r Resource) GenerateSettings(root string) ([]string, error) {
+// GenerateSettings writes the API file of the settings kind under root and returns the files it wrote, relative to root.
+func (r Resource) GenerateSettings(root string) ([]Change, error) {
 	files, err := r.renderStubs(settingsFiles)
 	if err != nil {
 		return nil, err
@@ -104,5 +104,5 @@ func (r Resource) GenerateSettings(root string) ([]string, error) {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return written, nil
+	return created(written), nil
 }

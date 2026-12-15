@@ -15,7 +15,7 @@
 3. `golangci-lint fmt` formats the code as your `.golangci.yml` says.
 4. `golangci-lint run` lists the findings that no tool could fix.
 
-The command prints one line for each step. It lists the remaining findings by file. It exits with status 1 when any remain, and with 0 when the project is clean.
+The command prints one line for each step, with the time it took. On a terminal, a spinner shows when a step takes more than a second. It lists the remaining findings by file. It exits with status 1 when any remain, and with 0 when the project is clean.
 
 `capstan fmt` uses the `golangci-lint` on your `PATH`. Your `.golangci.yml` must use the v2 format. With an older `golangci-lint`, the command says so and stops.
 
@@ -27,10 +27,10 @@ capstan fmt
 ```
 
 ```text
-go fix: done
-golangci-lint run --fix: done
-golangci-lint fmt: done
-golangci-lint run: 1 finding no tool could fix
+go fix  0.31s
+golangci-lint run --fix  4.20s
+golangci-lint fmt  0.52s
+golangci-lint run: 1 finding left for you to fix  1.10s
 
 controllers/team/reconcile.go
   14:2 Error return value of `os.Remove` is not checked (errcheck)

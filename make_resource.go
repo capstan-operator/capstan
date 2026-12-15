@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
@@ -75,9 +76,7 @@ func (makeResource) execute(ctx context.Context, c *console.Console, kind string
 	if err != nil {
 		return err
 	}
-	for _, path := range written {
-		c.Successf("wrote %s", path)
-	}
+	reportChanges(c, written, "run capstan build")
 
 	return nil
 }
@@ -139,9 +138,7 @@ func (makeSettings) execute(c *console.Console, kind, group, version string) err
 	if err != nil {
 		return err
 	}
-	for _, path := range written {
-		c.Successf("wrote %s", path)
-	}
+	reportChanges(c, written, "run capstan build")
 
 	return nil
 }
@@ -178,10 +175,22 @@ func (makeVersion) execute(c *console.Console, from, kind string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := version.Generate(root); err != nil {
+	written, err := version.Generate(root)
+	if err != nil {
 		return err
 	}
-	c.Linef("Version %s created. Move controllers/%s to %s when you need its new fields.", version.To, strings.ToLower(version.Kind), version.To)
+	reportChanges(c, written, fmt.Sprintf("move controllers/%s to %s when you need its new fields", strings.ToLower(version.Kind), version.To))
 
 	return nil
+}
+
+func reportChanges(c *console.Console, changes []scaffold.Change, next string) {
+	for _, change := range changes {
+		verb := "created"
+		if change.Updated {
+			verb = "updated"
+		}
+		c.Successf("%s %s", verb, change.Path)
+	}
+	c.Infof("Next: %s", next)
 }

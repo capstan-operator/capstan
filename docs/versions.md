@@ -90,7 +90,12 @@ capstan make:version v1 Team
 ```
 
 ```text
-Version v1 created. Move controllers/team to v1 when you need its new fields.
+created api/v1/team.go
+created api/v1/groupversion.go
+created api/v1alpha1/conversion.go
+created api/v1alpha1/conversion_test.go
+updated api/v1alpha1/team.go
+Next: move controllers/team to v1 when you need its new fields
 ```
 
 The command writes its files once, and it never changes the controller:

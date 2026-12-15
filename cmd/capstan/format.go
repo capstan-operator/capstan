@@ -19,6 +19,7 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 	"github.com/capstan-operator/capstan/process"
 )
 
@@ -176,17 +177,19 @@ func (f formatter) withoutLint(ctx context.Context) int {
 	}
 	if f.check {
 		changed := f.diffStep(ctx, "go fix -diff", "go", "fix", "-diff", "./...")
+		task := ui.Begin(f.out, "gofmt -l")
 		listed, err := f.run1(ctx, "gofmt", append([]string{"-l"}, files...)...)
 		if err != nil {
-			f.out.Errorf("gofmt: %s", firstLine(err.Error()))
+			task.Fail()
+			f.out.Errorf("%s", firstLine(err.Error()))
 			return 1
 		}
 		unformatted := strings.Fields(listed)
 		if len(unformatted) > 0 {
-			f.out.Warnf("gofmt: %d %s would change", len(unformatted), plural(len(unformatted), "file"))
+			task.Warn(fmt.Sprintf("gofmt: %d %s would change", len(unformatted), plural(len(unformatted), "file")))
 			f.out.Line(strings.Join(unformatted, "\n"))
 		} else {
-			f.out.Stepf("gofmt: nothing would change")
+			task.DoneAs("gofmt: nothing would change")
 		}
 		if changed || len(unformatted) > 0 {
 			return 1
@@ -218,65 +221,103 @@ func (f formatter) run1(ctx context.Context, program string, args ...string) (st
 }
 
 func (f formatter) step(ctx context.Context, label, program string, args ...string) bool {
+	task := ui.Begin(f.out, label)
 	res, err := f.runner.Run(ctx, program, args...)
 	if err != nil || res.Failed() {
-		f.out.Errorf("%s: failed\n%s", label, output(res, err))
+		task.Fail()
+		f.out.Errorf("%s", output(res, err))
 		return true
 	}
-	f.out.Stepf("%s: done", label)
+	task.Done()
 
 	return false
 }
 
 func (f formatter) fixStep(ctx context.Context) bool {
+	const label = "golangci-lint run --fix"
+	task := ui.Begin(f.out, label)
 	res, err := f.runner.Run(ctx, golangciLint, "run", "--fix", "--output.text.path=", "--show-stats=false")
 	if err != nil || res.ExitCode > 1 {
-		f.out.Errorf("golangci-lint run --fix: failed\n%s", output(res, err))
+		task.Fail()
+		f.out.Errorf("%s", output(res, err))
 		return true
 	}
-	f.out.Stepf("golangci-lint run --fix: done")
+	task.Done()
 
 	return false
 }
 
 func (f formatter) diffStep(ctx context.Context, label, program string, args ...string) bool {
+	task := ui.Begin(f.out, label)
 	res, err := f.runner.Run(ctx, program, args...)
 	if err != nil {
-		f.out.Errorf("%s: failed\n%s", label, err)
+		task.Fail()
+		f.out.Errorf("%s", err)
 		return true
 	}
 	diff := strings.TrimSpace(res.Output)
 	if diff == "" && res.Failed() {
-		f.out.Errorf("%s: failed\n%s", label, output(res, nil))
+		task.Fail()
+		f.out.Errorf("%s", output(res, nil))
 		return true
 	}
 	if diff == "" {
-		f.out.Stepf("%s: nothing would change", label)
+		task.DoneAs(label + ": nothing would change")
 		return false
 	}
 	n := strings.Count(res.Output, "\n--- ") + btoi(strings.HasPrefix(res.Output, "--- "))
-	f.out.Warnf("%s: %d %s would change", label, n, plural(n, "file"))
-	f.out.Line(diff)
+	task.Warn(fmt.Sprintf("%s: %d %s would change", label, n, plural(n, "file")))
+	f.out.Line(f.pathHeaders(diff))
 
 	return true
 }
 
+func (f formatter) pathHeaders(diff string) string {
+	lines := strings.Split(diff, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "diff "):
+			continue
+		case strings.HasPrefix(line, "--- "):
+			line = "--- a/" + f.relative(strings.TrimSuffix(strings.TrimSuffix(line[4:], " (old)"), ".orig"))
+		case strings.HasPrefix(line, "+++ "):
+			line = "+++ b/" + f.relative(strings.TrimSuffix(line[4:], " (new)"))
+		}
+		kept = append(kept, line)
+	}
+
+	return strings.Join(kept, "\n")
+}
+
+func (f formatter) relative(file string) string {
+	if rel, err := filepath.Rel(f.root, file); err == nil && filepath.IsAbs(file) && !strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(rel)
+	}
+
+	return strings.TrimPrefix(file, "/")
+}
+
 func (f formatter) report(ctx context.Context) int {
+	const label = "golangci-lint run"
+	task := ui.Begin(f.out, label)
 	res, err := f.runner.Run(ctx, golangciLint, "run", "--output.json.path=stdout", "--output.text.path=", "--show-stats=false")
 	if err != nil {
-		f.out.Errorf("golangci-lint run: failed\n%s", err)
+		task.Fail()
+		f.out.Errorf("%s", err)
 		return 1
 	}
 	var doc struct{ Issues []lintIssue }
 	if err := json.Unmarshal([]byte(res.Output), &doc); err != nil {
-		f.out.Errorf("golangci-lint run: failed\n%s", output(res, nil))
+		task.Fail()
+		f.out.Errorf("%s", output(res, nil))
 		return 1
 	}
 	if len(doc.Issues) == 0 {
-		f.out.Success("golangci-lint run: no findings")
+		task.DoneAs(label + ": no findings")
 		return 0
 	}
-	f.out.Warnf("golangci-lint run: %d %s no tool could fix", len(doc.Issues), plural(len(doc.Issues), "finding"))
+	task.Warn(fmt.Sprintf("%s: %d %s left for you to fix", label, len(doc.Issues), plural(len(doc.Issues), "finding")))
 	f.printFindings(doc.Issues)
 
 	return 1

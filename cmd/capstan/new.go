@@ -25,6 +25,7 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 const sourceEnv = "OPERATOR_CLI_SOURCE"
@@ -79,8 +80,7 @@ func newProject(args []string) int {
 		{"Building", []string{"build", "./..."}},
 	}
 	for _, step := range steps {
-		stdio().Line(step.label)
-		if err := goQuiet(name, step.args...); err != nil {
+		if err := goStep(step.label, name, step.args...); err != nil {
 			return 1
 		}
 	}
@@ -136,9 +136,6 @@ func checkOutsideProject() error {
 
 func nameOperator(dir string) (bool, error) {
 	name := filepath.Base(dir)
-	if !dnsLabel.MatchString(name) {
-		return false, nil
-	}
 	path := filepath.Join(dir, "bootstrap", "app.go")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -204,22 +201,28 @@ func isOptionsType(expr ast.Expr) bool {
 
 func fillProject(name, source string) error {
 	if source != "" {
-		stdio().Line("Copying starter")
-		if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
-			return fmt.Errorf("copy failed: %w", err)
-		}
-		if err := addReplace(filepath.Join(name, "go.mod"), filepath.Join(source, "framework")); err != nil {
-			return fmt.Errorf("go.mod update failed: %w", err)
+		return ui.Step(stdio(), "Copying starter", func() error {
+			if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
+				return fmt.Errorf("copy failed: %w", err)
+			}
+			if err := addReplace(filepath.Join(name, "go.mod"), filepath.Join(source, "framework")); err != nil {
+				return fmt.Errorf("go.mod update failed: %w", err)
+			}
+
+			return nil
+		})
+	}
+	err := ui.Step(stdio(), "Downloading starter", func() error {
+		if err := downloadStarter(starterURL, name); err != nil {
+			return fmt.Errorf("download failed: %w", err)
 		}
 
 		return nil
+	})
+	if err != nil {
+		return err
 	}
-	stdio().Line("Downloading starter")
-	if err := downloadStarter(starterURL, name); err != nil {
-		return fmt.Errorf("download failed: %w", err)
-	}
-	stdio().Line("Requiring capstan " + frameworkVersion)
-	if err := goQuiet(name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
+	if err := goStep("Requiring capstan "+frameworkVersion, name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
 		return errors.New("cannot require the framework")
 	}
 
@@ -359,14 +362,20 @@ func addReplace(gomod, framework string) error {
 	return err
 }
 
-func goQuiet(dir string, args ...string) error {
-	cmd := exec.Command("go", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
-	out, err := cmd.CombinedOutput()
+func goStep(label, dir string, args ...string) error {
+	var out []byte
+	err := ui.Step(stdio(), label, func() (err error) {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		out, err = cmd.CombinedOutput()
+
+		return err
+	})
 	if err != nil {
 		stdio().Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
 	}
+
 	return err
 }
 
@@ -375,7 +384,6 @@ func printNextSteps(c *console.Console, name string, named bool) {
 	if named {
 		todo = "Set Group in bootstrap/app.go"
 	}
-	c.NewLine()
 	c.Linef("Created %s.", name)
 	c.NewLine()
 	c.Line("Next steps:")

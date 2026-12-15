@@ -115,8 +115,8 @@ func (v Evolution) renderStub(name, path string) (file, error) {
 	return file{path: path, content: formatted}, nil
 }
 
-// Generate writes the new version under root and wires the old version to it. It returns the paths it wrote or changed, relative to root.
-func (v Evolution) Generate(root string) ([]string, error) {
+// Generate writes the new version under root and wires the old version to it. It returns the files it wrote or edited, relative to root.
+func (v Evolution) Generate(root string) ([]Change, error) {
 	lower := strings.ToLower(v.Kind)
 	kindPath := fmt.Sprintf("api/%s/%s.go", v.From, lower)
 	original, err := os.ReadFile(filepath.Join(root, kindPath))
@@ -156,7 +156,7 @@ func (v Evolution) Generate(root string) ([]string, error) {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return append(written, kindPath), nil
+	return append(created(written), Change{Path: kindPath, Updated: true}), nil
 }
 
 func (v Evolution) keepExistingGroupVersion(root string, files []file) ([]file, error) {
