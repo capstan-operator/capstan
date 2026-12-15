@@ -55,8 +55,7 @@ func (m *HistogramMetric) Since(start time.Time, values ...string) {
 
 func register[C prometheus.Collector](c C) C {
 	if err := metrics.Registry.Register(c); err != nil {
-		var exists prometheus.AlreadyRegisteredError
-		if errors.As(err, &exists) {
+		if exists, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
 			if same, ok := exists.ExistingCollector.(C); ok {
 				return same
 			}
