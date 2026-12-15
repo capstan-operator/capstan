@@ -37,7 +37,7 @@ func TestTheLintExclusionsListEveryUpstreamPathAndNothingElse(t *testing.T) {
 	}
 	readYAML(t, "UPSTREAM", &upstream)
 	var want []string
-	for _, path := range strings.Fields(upstream.Paths) {
+	for path := range strings.FieldsSeq(upstream.Paths) {
 		want = append(want, "^"+path+"/")
 	}
 	slices.Sort(want)

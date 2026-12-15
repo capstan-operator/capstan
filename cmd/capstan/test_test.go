@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -206,13 +207,7 @@ func TestOperatortestIsFoundOnlyInTestFilesOutsideTestdata(t *testing.T) {
 }
 
 func hasEnv(env []string, entry string) bool {
-	for _, e := range env {
-		if e == entry {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(env, entry)
 }
 
 func copyModule(t *testing.T, name string) string {
