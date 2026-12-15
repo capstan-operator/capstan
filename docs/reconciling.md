@@ -5,6 +5,7 @@
 - [Building the objects](#building-the-objects)
     - [Names, namespaces and labels](#names-namespaces-and-labels)
     - [Leaving fields to someone else](#leaving-fields-to-someone-else)
+- [Steps that can fail](#steps-that-can-fail)
 - [Applying objects](#applying-objects)
     - [Owner references](#owner-references)
     - [Pruning](#pruning)
@@ -152,6 +153,85 @@ func resourceQuota(team *v1alpha1.Team) *corev1.ResourceQuota {
 ```
 
 Here the spec has a `Quota.Pods` field. When it is above zero, the operator sets the pod limit. When it is zero, the admin owns the field.
+
+<a name="steps-that-can-fail"></a>
+## Steps that can fail
+
+A reconcile never loops over writes. It loops to build the objects, and it returns them in the result. The framework applies them and reports each failure, as [Results and Status](results.md) explains. A step that can fail is a different case: parsing a value of the spec, a call to an outside API, or [an exec in a pod](exec.md). It returns an error, and the reconcile must handle it.
+
+To stop at the first error, return from the loop with `operator.Fail`. The framework retries with backoff, and it applies nothing from this run.
+
+```go
+// controllers/team/reconcile.go
+objects := []client.Object{namespace(team)}
+for _, member := range team.Spec.Members {
+	binding, err := memberBinding(team, member)
+	if err != nil {
+		return operator.Fail(err)
+	}
+	objects = append(objects, binding)
+}
+
+return operator.Apply(objects...)
+```
+
+To report every failure, run every item first. Gather the errors, then fail once with `errors.Join`. It drops the nil errors, so the user sees one error for each member that failed.
+
+```go
+// controllers/team/reconcile.go
+var errs []error
+objects := []client.Object{namespace(team)}
+for _, member := range team.Spec.Members {
+	binding, err := memberBinding(team, member)
+	if err != nil {
+		errs = append(errs, err)
+		continue
+	}
+	objects = append(objects, binding)
+}
+if len(errs) > 0 {
+	return operator.Fail(errors.Join(errs...))
+}
+
+return operator.Apply(objects...)
+```
+
+A remote source with pages is a third case. Write it as an `iter.Seq2[T, error]`, and read it with `range`. Each page is fetched when the loop asks for it. A `return` or a `break` stops the fetching.
+
+```go
+// controllers/team/repositories.go
+func repositories(r *operator.Request, team *v1alpha1.Team) iter.Seq2[Repository, error] {
+	return func(yield func(Repository, error) bool) {
+		for page := 1; ; page++ {
+			batch, more, err := listRepositories(r, team.Name, page)
+			if err != nil {
+				yield(Repository{}, err)
+				return
+			}
+			for _, repository := range batch {
+				if !yield(repository, nil) {
+					return
+				}
+			}
+			if !more {
+				return
+			}
+		}
+	}
+}
+```
+
+```go
+// controllers/team/reconcile.go
+for repository, err := range repositories(r, team) {
+	if err != nil {
+		return operator.Fail(err)
+	}
+	objects = append(objects, repositoryWebhook(team, repository))
+}
+```
+
+For a filter or a split over steps that cannot fail, the standard `slices` and `maps` packages cover most loops. [`github.com/mpyw/collect`](https://github.com/mpyw/collect) is an option.
 
 <a name="applying-objects"></a>
 ## Applying objects
