@@ -287,7 +287,11 @@ func writeAtomically(target string, content []byte) error {
 	dir := filepath.Dir(target)
 	tmp, err := os.CreateTemp(dir, ".capstan-update-*")
 	if err != nil {
-		return fmt.Errorf("cannot write to %s: %w. Run self-update with a user that can write there, or reinstall capstan", dir, err)
+		return &diag.Diagnostic{
+			Message: "cannot write to " + dir,
+			Cause:   err,
+			Helps:   []string{"run capstan self-update with a user that can write there", "or reinstall capstan"},
+		}
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(content); err != nil {

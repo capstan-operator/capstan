@@ -1,0 +1,52 @@
+
+[TestAMisspelledCommandNamesTheCommandItLooksLike - 1]
+error: unknown command "migrat"
+   = help: did you mean `capstan migrate`?
+   = help: run `capstan list` to see every command
+
+---
+
+[TestACommandThatLooksLikeNothingPointsToTheList - 1]
+error: unknown command "zzzzzz"
+   = help: run `capstan list` to see every command
+
+---
+
+[TestMakeResourceWithABadNameSaysWhatANameLooksLike - 1]
+error: kind "bad-name" must be an exported Go identifier made of letters and digits
+   = help: name the kind with letters and digits, starting with a capital letter, such as Widget
+
+---
+
+[TestMakeResourceTwiceSaysTheFileExists - 1]
+error: api/v1/widget.go already exists, nothing was written
+   = help: pick another name, or delete the file to generate it again
+
+---
+
+[TestMakeResourceOutsideAProjectSaysToCreateOne - 1]
+error: not in a capstan project
+   = cause: open <root>/go.mod: no such file or directory
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestMakeSettingsWithAKindThatIsNotSettingsSaysWhatToName - 1]
+error: kind "Tuning" must end in Settings and name what it configures, such as PostgresSettings
+   = help: run `capstan make:settings <What>Settings`, such as PostgresSettings
+
+---
+
+[TestMakeVersionOfAnUnknownKindSaysToCreateIt - 1]
+error: no api/<version>/nope.go: Nope is not a kind of this operator
+   = help: check the name of the kind, or run `capstan make:resource Nope` to create it
+
+---
+
+[TestMakeVersionWithAVersionThatIsNotNewerSaysToPickANewerOne - 1]
+error: version v1 must be newer than v1, the newest version of Widget
+   = help: pass a version newer than v1
+
+---

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/version"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const settingsSuffix = "Settings"
@@ -21,7 +23,10 @@ var settingsFiles = []stub{
 // NewSettings validates the names of a settings kind. An empty group is read from the groupversion.go under root.
 func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
 	if !strings.HasSuffix(kind, settingsSuffix) || kind == settingsSuffix {
-		return Resource{}, fmt.Errorf("kind %q must end in %s and name what it configures, such as Postgres%s", kind, settingsSuffix, settingsSuffix)
+		return Resource{}, refuse(
+			fmt.Sprintf("kind %q must end in %s and name what it configures, such as Postgres%s", kind, settingsSuffix, settingsSuffix),
+			fmt.Sprintf("run `capstan make:settings <What>%s`, such as Postgres%s", settingsSuffix, settingsSuffix),
+		)
 	}
 	apiVersion, err := ResolveVersion(root, apiVersion)
 	if err != nil {
@@ -51,7 +56,10 @@ func ResolveVersion(root, requested string) (string, error) {
 		return found[0], nil
 	}
 
-	return "", fmt.Errorf("the project has several API versions (%s): pass --version", strings.Join(found, ", "))
+	return "", refuse(
+		fmt.Sprintf("the project has several API versions (%s): pass --version", strings.Join(found, ", ")),
+		"pass one of them, such as --version="+found[len(found)-1],
+	)
 }
 
 func existingVersions(root string) []string {
@@ -67,21 +75,25 @@ func existingVersions(root string) []string {
 	return found
 }
 
-var ErrNoGroupVersion = errors.New("groupversion.go does not exist")
+var ErrNoGroupVersion = errors.New("no group is declared yet")
 
 // GroupOf reads the group declared in the groupversion.go of apiVersion under root. A missing file gives ErrNoGroupVersion.
 func GroupOf(root, apiVersion string) (string, error) {
 	path := Resource{Version: apiVersion}.apiDir() + "/groupversion.go"
 	src, err := os.ReadFile(filepath.Join(root, path))
 	if errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("%s does not exist: pass --group, or create a resource first with make:resource: %w", path, ErrNoGroupVersion)
+		return "", &diag.Diagnostic{
+			Message: "cannot tell the API group",
+			Cause:   fmt.Errorf("%s does not exist: %w", path, ErrNoGroupVersion),
+			Helps:   []string{"pass a group such as --group=db.acme.io", "or run `capstan make:resource <Name>` first, which creates " + path},
+		}
 	}
 	if err != nil {
 		return "", err
 	}
 	m := groupDeclaration.FindSubmatch(src)
 	if m == nil {
-		return "", fmt.Errorf("%s declares no group, pass --group", path)
+		return "", refuse(fmt.Sprintf("%s declares no group, pass --group", path), "pass a group such as --group=db.acme.io")
 	}
 
 	return string(m[1]), nil

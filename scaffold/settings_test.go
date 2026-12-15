@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -58,8 +59,8 @@ func TestSettingsWritesTheGroupVersionWhenGivenAGroupAndNoneExists(t *testing.T)
 func TestSettingsWithoutAGroupAndWithoutAGroupVersionAsksForTheGroup(t *testing.T) {
 	_, err := NewSettings(t.TempDir(), "CacheSettings", "", "v1")
 
-	if err == nil || !strings.Contains(err.Error(), "--group") {
-		t.Errorf("NewSettings() error = %v, want it to contain %q", err, "--group")
+	if !errors.Is(err, ErrNoGroupVersion) {
+		t.Errorf("NewSettings() error = %v, want ErrNoGroupVersion", err)
 	}
 }
 

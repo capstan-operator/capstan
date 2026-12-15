@@ -23,9 +23,9 @@ func newRoot(ctx context.Context, opts Options, c *console.Console, commands []C
 		Short:         "Operator commands",
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		Args: func(_ *cobra.Command, args []string) error {
+		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
-				return fmt.Errorf("unknown command %q", args[0])
+				return diag.UnknownCommand(args[0], cmd.SuggestionsFor(args[0]))
 			}
 
 			return nil

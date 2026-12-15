@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"strings"
+
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 func NotInProject(cause error) *Diagnostic {
@@ -24,6 +26,49 @@ func NoPackage(pattern string, cause error) *Diagnostic {
 		Cause:   cause,
 		Helps:   []string{"run `go list ./...` to see the packages of the module"},
 	}
+}
+
+func NoGoModule(cause error) *Diagnostic {
+	return &Diagnostic{
+		Message: "no Go module found",
+		Cause:   cause,
+		Notes:   []string{"capstan test runs from a folder with a go.mod, or from a folder below one"},
+		Helps:   []string{"run capstan test from your project folder"},
+	}
+}
+
+func NoKubeconfig(cause error, flags bool) *Diagnostic {
+	d := &Diagnostic{
+		Message: "no kubeconfig found",
+		Cause:   cause,
+		Notes:   []string{"capstan reads the kubeconfig from KUBECONFIG, or from ~/.kube/config when KUBECONFIG is not set"},
+	}
+	if flags {
+		d.Helps = []string{"pass --kubeconfig with the path of a kubeconfig file", "or set KUBECONFIG to the path of one"}
+	} else {
+		d.Helps = []string{"set KUBECONFIG to the path of a kubeconfig file"}
+	}
+	d.Helps = append(d.Helps, "or create a local cluster with `kind create cluster`, which writes ~/.kube/config")
+
+	return d
+}
+
+func Cluster(cause error, flags bool) *Diagnostic {
+	if clientcmd.IsEmptyConfig(cause) {
+		return NoKubeconfig(nil, flags)
+	}
+
+	return NoCluster(cause, flags)
+}
+
+func UnknownCommand(name string, suggestions []string) *Diagnostic {
+	d := &Diagnostic{Message: fmt.Sprintf("unknown command %q", name)}
+	if len(suggestions) > 0 {
+		d.Helps = append(d.Helps, "did you mean `capstan "+suggestions[0]+"`?")
+	}
+	d.Helps = append(d.Helps, "run `capstan list` to see every command")
+
+	return d
 }
 
 func NoCluster(cause error, flags bool) *Diagnostic {

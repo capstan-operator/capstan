@@ -2,7 +2,6 @@ package scaffold
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -12,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 const (
@@ -31,7 +32,7 @@ func AddController(src []byte, r Resource) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, controllersFile, src, parser.ParseComments)
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse %s: %w", controllersFile, err)
+		return nil, &diag.Diagnostic{Message: "cannot parse " + controllersFile, Cause: err, Helps: []string{"fix the syntax of " + controllersFile + " and run the command again"}}
 	}
 
 	fn, err := controllersFunc(file)
@@ -42,7 +43,7 @@ func AddController(src []byte, r Resource) ([]byte, error) {
 	pkgPath := r.Module + "/controllers/" + r.Lower()
 	imports := existingImports(file)
 	if slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == pkgPath }) {
-		return nil, fmt.Errorf("%s already imports %s", controllersFile, pkgPath)
+		return nil, refuse(fmt.Sprintf("%s already imports %s", controllersFile, pkgPath), "the controller is already there: pick another name for the kind")
 	}
 	for _, want := range []importSpec{{"", frameworkImport}, {"", pkgPath}} {
 		if !slices.Contains(imports, want) && !slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == want.path }) {
@@ -69,7 +70,7 @@ func controllersFunc(file *ast.File) (*ast.FuncDecl, error) {
 		}
 	}
 
-	return nil, errors.New(controllersFile + " has no Controllers function: declare func Controllers(c *operator.Router, cfg *operator.Config)")
+	return nil, refuse(controllersFile+" has no Controllers function", "declare func Controllers(c *operator.Router, cfg *operator.Config) in "+controllersFile)
 }
 
 func existingImports(file *ast.File) []importSpec {

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/manifest"
 )
 
@@ -57,7 +57,7 @@ func (b build) command(ctx context.Context, c *console.Console) *cobra.Command {
 
 func (b build) execute(_ context.Context, c *console.Console, flags buildFlags) error {
 	if strings.TrimSpace(flags.out) == "" {
-		return errors.New("--out is empty")
+		return &diag.Diagnostic{Message: "--out is empty", Helps: []string{"pass the folder to write to, such as --out=deploy"}}
 	}
 
 	spec, err := manifestSpec(b.opts, flags.deployment)
@@ -106,7 +106,11 @@ func checkFiles(out string, want map[string][]byte) error {
 		return err
 	}
 	if diff := manifest.Differences(want, have); len(diff) > 0 {
-		return fmt.Errorf("%s is out of date, run build:\n%s", out, strings.Join(diff, "\n"))
+		return &diag.Diagnostic{
+			Message: out + " is out of date",
+			Notes:   []string{strings.Join(diff, "\n")},
+			Helps:   []string{"run `capstan build` to write the files again, then commit them"},
+		}
 	}
 
 	return nil

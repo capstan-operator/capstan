@@ -175,9 +175,7 @@ func TestARemoteClusterWithoutATerminalAndWithoutYesIsRefusedNamingYes(t *testin
 
 	err := confirmCluster(remote, false, strings.NewReader("y\n"), io.Discard, false)
 
-	if err == nil || !strings.Contains(err.Error(), "--yes") {
-		t.Fatalf("err = %v", err)
-	}
+	matchSnapshot(t, renderedText(err))
 }
 
 func TestYesSkipsTheQuestion(t *testing.T) {

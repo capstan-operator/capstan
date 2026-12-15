@@ -17,6 +17,8 @@ import (
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
 	"k8s.io/streaming/pkg/httpstream"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 type clusterTarget struct {
@@ -65,7 +67,11 @@ func (s *clusterSource) connect(ctx context.Context, pod string) error {
 	s.Close()
 	fwd, err := s.forward(ctx, pod)
 	if err != nil {
-		return fmt.Errorf("cannot reach pod %s/%s: %w", s.target.namespace, pod, err)
+		return &diag.Diagnostic{
+			Message: fmt.Sprintf("cannot reach pod %s/%s", s.target.namespace, pod),
+			Cause:   err,
+			Helps:   []string{"check that the pod runs with `kubectl get pod -n " + s.target.namespace + " " + pod + "`", "or pass --pod to ask another pod"},
+		}
 	}
 	s.current, s.pod = fwd, pod
 	s.client = newExplainClient("http://127.0.0.1:" + strconv.Itoa(fwd.port))
@@ -175,11 +181,19 @@ func leaderPod(ctx context.Context, kube kubernetes.Interface, target clusterTar
 	case err == nil && lease.Spec.HolderIdentity != nil && podOfHolder(*lease.Spec.HolderIdentity) != "":
 		return podOfHolder(*lease.Spec.HolderIdentity), nil
 	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
-		return "", fmt.Errorf("read the leader lease %s/%s: %w", target.namespace, target.lease, err)
+		return "", &diag.Diagnostic{
+			Message: fmt.Sprintf("cannot read the leader lease %s/%s", target.namespace, target.lease),
+			Cause:   err,
+			Helps:   []string{"pass --pod with the name of the operator pod to skip the lease", "or pass --operator-namespace if the operator runs in another namespace"},
+		}
 	}
 	pods, err := kube.CoreV1().Pods(target.namespace).List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/name=" + target.app})
 	if err != nil {
-		return "", fmt.Errorf("list the pods of %s in %s: %w", target.app, target.namespace, err)
+		return "", &diag.Diagnostic{
+			Message: fmt.Sprintf("cannot list the pods of %s in %s", target.app, target.namespace),
+			Cause:   err,
+			Helps:   []string{"pass --pod with the name of the operator pod", "or pass --operator-namespace if the operator runs in another namespace"},
+		}
 	}
 
 	return choosePod(pods.Items, target)
@@ -188,7 +202,10 @@ func leaderPod(ctx context.Context, kube kubernetes.Interface, target clusterTar
 func choosePod(pods []corev1.Pod, target clusterTarget) (string, error) {
 	ready := slices.DeleteFunc(slices.Clone(pods), func(p corev1.Pod) bool { return !podReady(p) })
 	if len(ready) == 0 {
-		return "", fmt.Errorf("no ready pod labeled app.kubernetes.io/name=%s in %s, and no leader lease %s: pass --pod", target.app, target.namespace, target.lease)
+		return "", &diag.Diagnostic{
+			Message: fmt.Sprintf("no ready pod labeled app.kubernetes.io/name=%s in %s, and no leader lease %s", target.app, target.namespace, target.lease),
+			Helps:   []string{"pass --pod with the name of the operator pod", "or pass --operator-namespace if the operator runs in another namespace"},
+		}
 	}
 	slices.SortFunc(ready, func(a, b corev1.Pod) int { return compareStrings(a.Name, b.Name) })
 

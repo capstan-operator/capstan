@@ -1,0 +1,133 @@
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_field_that_is_a_Go_keyword - 1]
+error: field "type" is a Go keyword
+   = help: pass another name with --field
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_file_that_already_exists - 1]
+error: api/v1/database.go already exists, nothing was written
+   = help: pick another name, or delete the file to generate it again
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_controllers_file_without_a_Controllers_function - 1]
+error: controllers/controllers.go has no Controllers function
+   = help: declare func Controllers(c *operator.Router, cfg *operator.Config) in controllers/controllers.go
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_controllers_file_that_does_not_parse - 1]
+error: cannot parse controllers/controllers.go
+   = cause: controllers/controllers.go:2:6: expected 'IDENT', found '{'
+   = help: fix the syntax of controllers/controllers.go and run the command again
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_kind_with_a_dash - 1]
+error: kind "bad-name" must be an exported Go identifier made of letters and digits
+   = help: name the kind with letters and digits, starting with a capital letter, such as Widget
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_bad_version - 1]
+error: version "one" must be a Kubernetes API version, such as v1, v1alpha1 or v1beta1
+   = help: pass a version such as --version=v1
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_kind_that_is_a_Go_keyword - 1]
+error: kind "Func" gives the Go keyword "func" as package name
+   = help: pick another name for the kind
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_short_name_equal_to_the_kind - 1]
+error: short name "widget" equals the lowercase kind, so it adds nothing
+   = help: pass another --short, or leave it out
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_field_with_a_capital_first_letter - 1]
+error: field "Greet" must start with a lowercase letter and hold only letters and digits, such as greet
+   = help: pass a field such as --field=greet
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_groupversion_file_with_another_group - 1]
+error: api/v1/groupversion.go declares group db.acme.io, but this resource uses group other.acme.io
+   = help: pass --group=db.acme.io, or leave --group out to use it
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_bad_kind_and_a_bad_group_together - 1]
+error: the names are not valid
+   = cause: kind "bad-name" must be an exported Go identifier made of letters and digits
+            group "acme" must be a lowercase domain with at least one dot, such as db.acme.io
+   = help: name the kind with letters and digits, starting with a capital letter, such as Widget
+   = help: pass a group such as --group=db.acme.io
+
+---
+
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_bad_short_name - 1]
+error: short name "W_D" must be lowercase letters, digits and dashes
+   = help: pass a short name such as --short=wd
+
+---
+
+[TestMakeSettingsRefusesBadInputWithAHelpLine/a_project_without_a_group_to_read - 1]
+error: cannot tell the API group
+   = cause: api/v1/groupversion.go does not exist: no group is declared yet
+   = help: pass a group such as --group=db.acme.io
+   = help: or run `capstan make:resource <Name>` first, which creates api/v1/groupversion.go
+
+---
+
+[TestMakeSettingsRefusesBadInputWithAHelpLine/a_kind_that_does_not_end_in_Settings - 1]
+error: kind "Postgres" must end in Settings and name what it configures, such as PostgresSettings
+   = help: run `capstan make:settings <What>Settings`, such as PostgresSettings
+
+---
+
+[TestMakeSettingsRefusesBadInputWithAHelpLine/a_project_with_several_API_versions - 1]
+error: the project has several API versions (v1, v2): pass --version
+   = help: pass one of them, such as --version=v2
+
+---
+
+[TestMakeVersionRefusesBadInputWithAHelpLine/a_bad_version_and_a_bad_kind_together - 1]
+error: the names are not valid
+   = cause: version "two" must be a Kubernetes API version, such as v2, v1beta1 or v2alpha1
+            kind "bad-name" must be an exported Go identifier made of letters and digits
+   = help: pass a version such as v2
+   = help: name the kind with letters and digits, starting with a capital letter, such as Widget
+
+---
+
+[TestMakeVersionRefusesBadInputWithAHelpLine/a_folder_without_an_api_folder - 1]
+error: no api folder here
+   = cause: open <root>/api: no such file or directory
+   = help: run the command from the root of your operator, the folder with api/ and controllers/
+
+---
+
+[TestMakeVersionRefusesBadInputWithAHelpLine/a_folder_without_a_go.mod - 1]
+error: not in a capstan project
+   = cause: open <root>/go.mod: no such file or directory
+   = note: a project is a folder whose go.mod requires github.com/capstan-operator/capstan
+   = help: run `capstan new <name>` to create a project
+   = help: or go to the folder of your project and run the command again
+
+---
+
+[TestMakeVersionRefusesBadInputWithAHelpLine/a_kind_that_the_operator_does_not_have - 1]
+error: no api/<version>/nope.go: Nope is not a kind of this operator
+   = help: check the name of the kind, or run `capstan make:resource Nope` to create it
+
+---
+
+[TestMakeVersionRefusesBadInputWithAHelpLine/a_version_that_is_not_newer - 1]
+error: version v1 must be newer than v1, the newest version of Database
+   = help: pass a version newer than v1
+
+---

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"text/template"
 
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/stubs"
 )
 
@@ -97,10 +98,10 @@ func (r Resource) keepGroupVersion(root string, files []file) ([]file, error) {
 
 	m := groupDeclaration.FindSubmatch(src)
 	if m == nil {
-		return nil, fmt.Errorf("%s declares no group, cannot tell whether it matches %s", path, r.Group)
+		return nil, refuse(fmt.Sprintf("%s declares no group, cannot tell whether it matches %s", path, r.Group), "declare the group in "+path+", or pass --group")
 	}
 	if string(m[1]) != r.Group {
-		return nil, fmt.Errorf("%s declares group %s, but this resource uses group %s", path, m[1], r.Group)
+		return nil, refuse(fmt.Sprintf("%s declares group %s, but this resource uses group %s", path, m[1], r.Group), "pass --group="+string(m[1])+", or leave --group out to use it")
 	}
 
 	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil
@@ -109,7 +110,7 @@ func (r Resource) keepGroupVersion(root string, files []file) ([]file, error) {
 func (r Resource) register(root string) ([]byte, error) {
 	src, err := os.ReadFile(filepath.Join(root, controllersFile))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read %s: %w", controllersFile, err)
+		return nil, &diag.Diagnostic{Message: "cannot read " + controllersFile, Cause: err, Helps: []string{"run the command from the root of your operator"}}
 	}
 
 	return AddController(src, r)
@@ -164,7 +165,7 @@ func refuseExisting(root string, files []file) error {
 	for _, f := range files {
 		p := f.path
 		if _, err := os.Lstat(filepath.Join(root, p)); err == nil {
-			return fmt.Errorf("%s already exists, nothing was written", p)
+			return refuse(fmt.Sprintf("%s already exists, nothing was written", p), "pick another name, or delete the file to generate it again")
 		}
 	}
 

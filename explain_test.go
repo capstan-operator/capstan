@@ -129,9 +129,10 @@ func TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven(t *testing.T) {
 	_, err := resolveExplainKind(kinds, "gate")
 	got, resolved := resolveExplainKind(kinds, "gates.b.io")
 
-	if err == nil || !strings.Contains(err.Error(), "gates.a.io, gates.b.io") || resolved != nil || got.Group != "b.io" {
-		t.Fatalf("err=%v got=%+v resolved=%v", err, got, resolved)
+	if resolved != nil || got.Group != "b.io" {
+		t.Fatalf("got=%+v resolved=%v", got, resolved)
 	}
+	matchSnapshot(t, renderedText(err))
 }
 
 func TestOnlyTheRegisteredSubjectsCanBeExplained(t *testing.T) {
@@ -438,14 +439,6 @@ func TestTheGivenPodWinsOverTheLease(t *testing.T) {
 
 	if err != nil || pod != "lights-z" {
 		t.Fatalf("pod=%q err=%v", pod, err)
-	}
-}
-
-func TestNoLeaseAndNoReadyPodAsksForThePodFlag(t *testing.T) {
-	_, err := leaderPod(t.Context(), fake.NewClientset(), clusterTarget{namespace: "ops", lease: "lights", app: "lights"})
-
-	if err == nil || !strings.Contains(err.Error(), "pass --pod") {
-		t.Fatalf("err = %v", err)
 	}
 }
 

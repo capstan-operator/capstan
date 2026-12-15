@@ -85,11 +85,12 @@ func TestWhenNothingIsReachableTheErrorNamesTheNodePortAndEveryNameTried(t *test
 
 	_, err := webhookHost(docker.run, "orders-control-plane", 9443)
 
-	for _, want := range []string{"orders-control-plane", "9443", "host.docker.internal", "172.18.0.1", "--webhook-port=0"} {
+	for _, want := range []string{"orders-control-plane", "9443", "host.docker.internal", "172.18.0.1"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
 	}
+	matchSnapshot(t, renderedText(err))
 }
 
 func TestANetworkWithoutAnIPv4GatewayIsReported(t *testing.T) {

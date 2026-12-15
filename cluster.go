@@ -15,7 +15,7 @@ import (
 func clusterConfig() (*rest.Config, error) {
 	cfg, err := ctrl.GetConfig()
 	if err != nil {
-		return nil, diag.NoCluster(err, false)
+		return nil, diag.Cluster(err, false)
 	}
 
 	return cfg, nil
@@ -34,7 +34,7 @@ func unreachable(err error) bool {
 
 func clusterFailure(err error) error {
 	if unreachable(err) {
-		return diag.NoCluster(err, false)
+		return diag.Cluster(err, false)
 	}
 
 	return err

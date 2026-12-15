@@ -113,7 +113,7 @@ func runTestCommand(opts testOptions) int {
 		return 1
 	}
 	if !inGoModule(dir) {
-		fail(diag.NotInProject(nil))
+		fail(diag.NoGoModule(nil))
 		return 1
 	}
 	deps := testDeps{assets: envtest.Assets, goTest: execGoTest, out: stdio(), env: os.Environ()}

@@ -19,7 +19,7 @@ func ModulePath(root string) (string, error) {
 
 	path := modfile.ModulePath(data)
 	if path == "" {
-		return "", fmt.Errorf("go.mod in %s has no module path", root)
+		return "", refuse(fmt.Sprintf("go.mod in %s has no module path", root), "add a `module` line to go.mod")
 	}
 
 	return path, nil
