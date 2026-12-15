@@ -42,6 +42,14 @@ func newProject(args []string) int {
 		return 1
 	}
 	name := args[0]
+	if err := checkName(name); err != nil {
+		fail(err)
+		return 1
+	}
+	if err := checkOutsideProject(); err != nil {
+		fail(err)
+		return 1
+	}
 	source := ""
 	if os.Getenv(sourceEnv) != "" {
 		var err error
@@ -86,6 +94,45 @@ var (
 
 	errNoNameField = errors.New(`no operator.Options literal with Name: "app"`)
 )
+
+var invalidNameChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+func suggestName(name string) string {
+	fixed := strings.Trim(invalidNameChars.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if len(fixed) > 63 {
+		fixed = strings.TrimRight(fixed[:63], "-")
+	}
+
+	return fixed
+}
+
+func checkName(name string) error {
+	if dnsLabel.MatchString(name) {
+		return nil
+	}
+	d := &diag.Diagnostic{
+		Message: fmt.Sprintf("%q is not a valid project name", name),
+		Notes:   []string{"the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most"},
+	}
+	if fixed := suggestName(name); fixed != "" {
+		d.Helps = []string{"try capstan new " + fixed}
+	}
+
+	return d
+}
+
+func checkOutsideProject() error {
+	root, err := findRoot()
+	if err != nil {
+		return nil
+	}
+
+	return &diag.Diagnostic{
+		Message: "cannot create a project inside another capstan project",
+		Notes:   []string{"found the project at " + root},
+		Helps:   []string{"run `capstan new` from a folder outside the project"},
+	}
+}
 
 func nameOperator(dir string) (bool, error) {
 	name := filepath.Base(dir)
