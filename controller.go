@@ -253,7 +253,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 		result = &Result{}
 	}
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
-	defer func() { r.recordEvents(ctx, request.redactor, obj, result.events) }()
+	defer func() { r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events)) }()
 	if err := r.validateResult(request, obj, result); err != nil {
 		return reconcile.Result{}, err
 	}
@@ -453,7 +453,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 		result = &Result{}
 	}
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched)...)
-	r.recordEvents(ctx, request.redactor, obj, result.events)
+	r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events))
 	if result.err == nil {
 		result.err = request.firstErr()
 	}

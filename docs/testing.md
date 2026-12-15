@@ -254,7 +254,7 @@ cluster.AssertUpdateRejected[v1alpha1.Team]("alpha", "cannot go down", func(team
 })
 ```
 
-The same two assertions work for a rule and for a webhook, because both run in the API server. See [testing rules](rules.md#testing-rules) and [testing webhooks](webhooks.md#testing-webhooks).
+`AssertDeleteRejected` does the same for a delete that a `Validate` handler refuses with `OnDelete`. The same assertions work for a rule and for a webhook, because both run in the API server. See [testing rules](rules.md#testing-rules) and [testing webhooks](webhooks.md#testing-webhooks).
 
 `operatortest.New` compiles every `schema.CEL` rule with the API server compiler during `go test`. It adds nothing to the operator binary. An invalid rule fails `go test` before the server starts. The error names the kind, path, rule and column.
 
@@ -374,6 +374,8 @@ Keep snapshots for deterministic outputs such as rendered manifests and console 
 | `cluster.Operator().AssertMetric(name, value)` | The metric reaches the value |
 | `cluster.AssertCreateRejected(obj, text)` | The API server refuses to create the object with a message that contains the text |
 | `cluster.AssertUpdateRejected[T](name, text, change)` | The API server refuses the change |
+| `cluster.AssertDeleteRejected[T](name, text, opts...)` | The API server refuses the delete, as the user of `operatortest.By` if you pass it |
+| `cluster.AssertEventMessage(name, type, reason, text)` | An event of that type and reason with a message that contains the text exists for the object |
 | `output.AssertSuccess()` | The command exited with status 0 |
 | `output.AssertRow(key, value)` | A table row holds the key and the value |
 | `output.AssertSnapshot()` | The command stdout matches the saved snapshot |

@@ -106,6 +106,8 @@ func Reconcile(r *operator.Request, gw *v1.Gateway) *operator.Result {
 
 `r.Owned` reads the Deployment from the cache, as it was before this run applies. `r.HasSpecChanged()` is another guard: it is true when the spec changed since the last run.
 
+A `Validate` handler records an event with `r.Event(type, reason, format, args...)`. See [recording who asked](webhooks.md#recording-who-asked). The framework drops it on a dry run.
+
 <a name="available-event-types"></a>
 ## Available event types
 

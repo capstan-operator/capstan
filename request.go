@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	admissionv1 "k8s.io/api/admission/v1"
+	authenticationv1 "k8s.io/api/authentication/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -36,11 +38,16 @@ type Request struct {
 	execDenied bool
 	logsDenied bool
 	webhook    bool
+	user       authenticationv1.UserInfo
+	dryRun     bool
+	operation  admissionv1.Operation
 	trace      *traceRun
 
 	redactor *redactor
 
 	errMu         sync.Mutex
+	eventMu       sync.Mutex
+	events        []Event
 	memberMu      sync.Mutex
 	memberReaders map[string]*MemberReader
 }
@@ -127,6 +134,32 @@ func (r *Request) Err() error { return r.ctx.Err() }
 
 // Value implements context.Context.
 func (r *Request) Value(key any) any { return r.ctx.Value(key) }
+
+// User returns who sent the request that the webhook is admitting, as the API server authenticated them.
+// It is the zero value outside a webhook.
+func (r *Request) User() authenticationv1.UserInfo { return r.user }
+
+// Operation returns whether the webhook is admitting a create, an update or a delete. It is empty outside a webhook.
+func (r *Request) Operation() admissionv1.Operation { return r.operation }
+
+// DryRun tells whether the webhook is admitting a dry run, which the API server does not store.
+// It is false outside a webhook.
+func (r *Request) DryRun() bool { return r.dryRun }
+
+// Event records a Kubernetes Event for the subject. A webhook records it when its handlers return, and drops it on a dry run.
+func (r *Request) Event(kind EventType, reason, format string, args ...any) {
+	r.eventMu.Lock()
+	defer r.eventMu.Unlock()
+	r.events = append(r.events, Event{Type: kind, Reason: reason, Message: sprintf(format, args...)})
+}
+
+// Events returns the events that the handler recorded with Event.
+func (r *Request) Events() []Event {
+	r.eventMu.Lock()
+	defer r.eventMu.Unlock()
+
+	return slices.Clone(r.events)
+}
 
 // Owned returns the first object of kind U that the subject controls, or nil when there is none.
 func (r *Request) Owned[U any]() *U {
