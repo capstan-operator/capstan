@@ -1,0 +1,6 @@
+{"Time": "2026-12-15T10:00:00Z", "Action": "start", "Package": "example.com/slow"}
+{"Time": "2026-12-15T10:00:00Z", "Action": "run", "Package": "example.com/slow", "Test": "TestFast"}
+{"Time": "2026-12-15T10:00:00Z", "Action": "pass", "Package": "example.com/slow", "Test": "TestFast", "Elapsed": 0.34}
+{"Time": "2026-12-15T10:00:00Z", "Action": "run", "Package": "example.com/slow", "Test": "TestSlow"}
+{"Time": "2026-12-15T10:00:00Z", "Action": "pass", "Package": "example.com/slow", "Test": "TestSlow", "Elapsed": 4.34}
+{"Time": "2026-12-15T10:00:05Z", "Action": "pass", "Package": "example.com/slow", "Elapsed": 4.7}

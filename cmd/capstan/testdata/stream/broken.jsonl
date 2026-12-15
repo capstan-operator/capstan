@@ -1,0 +1,6 @@
+{"ImportPath":"example.com/broken [example.com/broken.test]","Action":"build-output","Output":"# example.com/broken [example.com/broken.test]\n"}
+{"ImportPath":"example.com/broken [example.com/broken.test]","Action":"build-output","Output":"./broken_test.go:6:14: cannot use \"text\" (untyped string constant) as int value in variable declaration\n"}
+{"ImportPath":"example.com/broken [example.com/broken.test]","Action":"build-fail"}
+{"Time":"2026-12-15T11:43:21.328032+04:00","Action":"start","Package":"example.com/broken"}
+{"Time":"2026-12-15T11:43:21.328149+04:00","Action":"output","Package":"example.com/broken","Output":"FAIL\texample.com/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:43:21.328196+04:00","Action":"fail","Package":"example.com/broken","Elapsed":0,"FailedBuild":"example.com/broken [example.com/broken.test]"}
