@@ -22,17 +22,13 @@ The commands of your project, including your own, appear when you run capstan in
 ---
 
 [TestTTYANarrowTerminalHidesTheBanner - 1]
-┌───────┬─────────────┬──────────────────────────────────────┐
-│ Group │ Command     │ Description                          │
-├───────┼─────────────┼──────────────────────────────────────┤
-│ CLI   │ dev         │ Run the operator against a cluster   │
-│ CLI   │ fmt         │ Fix and format the project           │
-│ CLI   │ list        │ List the commands                    │
-│ CLI   │ new         │ Create a project                     │
-│ CLI   │ self-update │ Update capstan to the latest release │
-│ CLI   │ test        │ Run the tests                        │
-│ CLI   │ version     │ Print the version                    │
-└───────┴─────────────┴──────────────────────────────────────┘
+dev          Run the operator against a cluster
+fmt          Fix and format the project
+list         List the commands
+new          Create a project
+self-update  Update capstan to the latest release
+test         Run the tests
+version      Print the version
 
 The commands of your project, including your own, appear when you run capstan inside a project.
 
@@ -121,5 +117,48 @@ Created demo.
 │ KUBECONFIG=bin/kubeconfig capstan dev                │
 │ capstan test                                         │
 ╰──────────────────────────────────────────────────────╯
+
+---
+
+[TestTTYListAtFiftyColumnsWrapsTheDescriptionInsideTheTable - 1]
+┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  ├─┤├─┘└─┐ │ ├─┤│││
+└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+<version>
+
+┌───────┬─────────────┬──────────────────────────┐
+│ Group │ Command     │ Description              │
+├───────┼─────────────┼──────────────────────────┤
+│ CLI   │ dev         │ Run the operator against │
+│       │             │ a cluster                │
+│ CLI   │ fmt         │ Fix and format the       │
+│       │             │ project                  │
+│ CLI   │ list        │ List the commands        │
+│ CLI   │ new         │ Create a project         │
+│ CLI   │ self-update │ Update capstan to the    │
+│       │             │ latest release           │
+│ CLI   │ test        │ Run the tests            │
+│ CLI   │ version     │ Print the version        │
+└───────┴─────────────┴──────────────────────────┘
+
+The commands of your project, including your own, appear when you run capstan inside a project.
+
+---
+
+[TestTTYListAtThirtyColumnsPrintsPlainLines - 1]
+┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  ├─┤├─┘└─┐ │ ├─┤│││
+└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+<version>
+
+dev          Run the operator against a cluster
+fmt          Fix and format the project
+list         List the commands
+new          Create a project
+self-update  Update capstan to the latest release
+test         Run the tests
+version      Print the version
+
+The commands of your project, including your own, appear when you run capstan inside a project.
 
 ---

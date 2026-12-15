@@ -92,7 +92,7 @@ func listCommands(c *console.Console, commands []Command) {
 	for i, cmd := range commands {
 		rows[i] = []string{"Project", cmd.Name(), cmd.Description()}
 	}
-	ui.Table(c, []string{"Group", "Command", "Description"}, rows)
+	ui.Commands(c, rows)
 }
 
 func find(commands []Command, name string) (Command, bool) {

@@ -256,6 +256,18 @@ func TestTTYANarrowTerminalHidesTheBanner(t *testing.T) {
 	matchScreen(t, screen)
 }
 
+func TestTTYListAtFiftyColumnsWrapsTheDescriptionInsideTheTable(t *testing.T) {
+	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 50, env: ttyEnv()}, "list")
+
+	matchScreen(t, screen)
+}
+
+func TestTTYListAtThirtyColumnsPrintsPlainLines(t *testing.T) {
+	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 30, env: ttyEnv()}, "list")
+
+	matchScreen(t, screen)
+}
+
 func TestTTYNewShowsTheBannerTheTimedStepsAndTheBoxedNextSteps(t *testing.T) {
 	t.Parallel()
 	run := ttyRun{cols: 80, env: ttyEnv("OPERATOR_CLI_SOURCE=" + fakeSource(t))}
