@@ -263,23 +263,8 @@ func (t *Task) run(ctx context.Context) (outcome taskOutcome) {
 		}
 	}()
 
-	for _, pred := range t.when {
-		ok, err := pred(ctx)
-		if err != nil {
-			return taskOutcome{err: fmt.Errorf("task %q when: %w", t.name, err)}
-		}
-		if !ok {
-			return taskOutcome{}
-		}
-	}
-	for _, pred := range t.skip {
-		shouldSkip, err := pred(ctx)
-		if err != nil {
-			return taskOutcome{err: fmt.Errorf("task %q skip: %w", t.name, err)}
-		}
-		if shouldSkip {
-			return taskOutcome{}
-		}
+	if proceed, err := t.admits(ctx); !proceed {
+		return taskOutcome{err: err}
 	}
 	ctx, end := otel.Start(ctx, "schedule "+t.name, attribute.String("task", t.name))
 	defer func() { end(outcome.err) }()
@@ -301,17 +286,43 @@ func (t *Task) run(ctx context.Context) (outcome taskOutcome) {
 	if taskErr != nil {
 		errs = append(errs, fmt.Errorf("task %q: %w", t.name, taskErr))
 	}
-	if res.Succeeded() {
-		for _, hook := range t.onSuccess {
-			if err := callHookSafely(ctx, t.name, "onSuccess", hook, res); err != nil {
-				errs = append(errs, err)
-			}
+	errs = append(errs, t.runHooks(ctx, res)...)
+
+	return taskOutcome{ran: true, err: errors.Join(errs...)}
+}
+
+func (t *Task) admits(ctx context.Context) (bool, error) {
+	for _, pred := range t.when {
+		ok, err := pred(ctx)
+		if err != nil {
+			return false, fmt.Errorf("task %q when: %w", t.name, err)
 		}
-	} else {
-		for _, hook := range t.onFailure {
-			if err := callHookSafely(ctx, t.name, "onFailure", hook, res); err != nil {
-				errs = append(errs, err)
-			}
+		if !ok {
+			return false, nil
+		}
+	}
+	for _, pred := range t.skip {
+		shouldSkip, err := pred(ctx)
+		if err != nil {
+			return false, fmt.Errorf("task %q skip: %w", t.name, err)
+		}
+		if shouldSkip {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
+func (t *Task) runHooks(ctx context.Context, res Result) []error {
+	var errs []error
+	outcomeHooks, outcomeName := t.onFailure, "onFailure"
+	if res.Succeeded() {
+		outcomeHooks, outcomeName = t.onSuccess, "onSuccess"
+	}
+	for _, hook := range outcomeHooks {
+		if err := callHookSafely(ctx, t.name, outcomeName, hook, res); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	for _, hook := range t.after {
@@ -320,7 +331,7 @@ func (t *Task) run(ctx context.Context) (outcome taskOutcome) {
 		}
 	}
 
-	return taskOutcome{ran: true, err: errors.Join(errs...)}
+	return errs
 }
 
 func callSafely(ctx context.Context, name string, fn func(context.Context) error) (err error) {
