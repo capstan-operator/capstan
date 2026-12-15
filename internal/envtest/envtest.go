@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -72,7 +74,9 @@ func fetch(ctx context.Context, opts Options, version versions.Spec) (dir string
 		if opts.OnDownload != nil {
 			opts.OnDownload(env.Version.String())
 		}
-		env.Fetch(ctx)
+		if err := download(ctx, env, storeDir); err != nil {
+			return "", err
+		}
 	}
 	env.PrintInfo(setup.PrintPath)
 
@@ -82,6 +86,33 @@ func fetch(ctx context.Context, opts Options, version versions.Spec) (dir string
 	}
 
 	return dir, nil
+}
+
+func download(ctx context.Context, env *setup.Env, storeDir string) (err error) {
+	staging, err := os.MkdirTemp(storeDir, ".staging-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(staging)) }()
+
+	final := env.Store
+	env.Store = store.NewAt(staging)
+	env.Fetch(ctx)
+	env.Store = final
+
+	built, err := filepath.Glob(filepath.Join(staging, "k8s", "*"))
+	if err != nil || len(built) != 1 {
+		return fmt.Errorf("setup-envtest stored %d version folders, want 1: %w", len(built), err)
+	}
+	target := filepath.Join(storeDir, "k8s", filepath.Base(built[0]))
+	if err := os.Rename(built[0], target); err != nil {
+		if exists, statErr := os.Stat(target); statErr == nil && exists.IsDir() {
+			return nil
+		}
+		return err
+	}
+
+	return nil
 }
 
 func kubernetesVersion() versions.Spec {
