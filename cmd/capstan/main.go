@@ -206,7 +206,7 @@ func list(root *cobra.Command) int {
 	c := stdio()
 	printBanner(c.Stdout())
 	offerUpdate(c, interactiveTerminal(), updateNow)
-	ui.Table(c, listHeaders, cliRows(root))
+	ui.Commands(c, cliRows(root))
 	if _, err := findRoot(); err != nil {
 		c.Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
 		return 0
@@ -215,8 +215,6 @@ func list(root *cobra.Command) int {
 
 	return forward(nil)
 }
-
-var listHeaders = []string{"Group", "Command", "Description"}
 
 func cliRows(root *cobra.Command) [][]string {
 	var rows [][]string
