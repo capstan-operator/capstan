@@ -103,6 +103,7 @@ func newRoot(code *int, raw []string) *cobra.Command {
 			Run:     func(_ *cobra.Command, args []string) { *code = newProject(args) },
 		},
 		devCommand(code),
+		fmtCommand(code),
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "self-update",

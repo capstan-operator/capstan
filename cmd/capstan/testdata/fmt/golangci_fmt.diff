@@ -1,0 +1,12 @@
+diff main.go.orig main.go
+--- main.go.orig
++++ main.go
+@@ -7,6 +7,6 @@
+ 	for i := 0; i < n; i++ {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }

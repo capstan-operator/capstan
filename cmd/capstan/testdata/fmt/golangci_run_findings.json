@@ -1,0 +1,52 @@
+{
+ "Issues": [
+  {
+   "FromLinter": "errcheck",
+   "Text": "Error return value of `os.Remove` is not checked",
+   "Severity": "",
+   "SourceLines": [
+    "\tos.Remove(\"x\")"
+   ],
+   "Pos": {
+    "Filename": "other.go",
+    "Offset": 52,
+    "Line": 6,
+    "Column": 11
+   },
+   "ExpectNoLint": false,
+   "ExpectedNoLintLinter": ""
+  },
+  {
+   "FromLinter": "errcheck",
+   "Text": "Error return value of `os.Remove` is not checked",
+   "Severity": "",
+   "SourceLines": [
+    "\tos.Remove(\"y\")"
+   ],
+   "Pos": {
+    "Filename": "other.go",
+    "Offset": 68,
+    "Line": 7,
+    "Column": 11
+   },
+   "ExpectNoLint": false,
+   "ExpectedNoLintLinter": ""
+  },
+  {
+   "FromLinter": "unused",
+   "Text": "func clean is unused",
+   "Severity": "",
+   "SourceLines": [
+    "func clean() {"
+   ],
+   "Pos": {
+    "Filename": "other.go",
+    "Offset": 32,
+    "Line": 5,
+    "Column": 6
+   },
+   "ExpectNoLint": false,
+   "ExpectedNoLintLinter": ""
+  }
+ ]
+}
