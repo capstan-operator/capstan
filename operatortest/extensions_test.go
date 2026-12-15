@@ -20,12 +20,12 @@ import (
 
 func TestFinalizerAddsHoldsWithStatusAndEventThenReleasesOnDelete(t *testing.T) {
 	var release atomic.Bool
-	reconcile := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	reconcile := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = "active"
 
 		return operator.Apply().Ready("Active", "running")
 	}
-	finalize := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	finalize := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		if !release.Load() {
 			cache.Status.Seen = "draining"
 
@@ -59,7 +59,7 @@ func TestFinalizerAddsHoldsWithStatusAndEventThenReleasesOnDelete(t *testing.T) 
 }
 
 func TestUnknownReadinessDisablesPruningInCluster(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = fmt.Sprint(cache.Spec.Replicas)
 
 		return operator.Apply().Unknown("Unreachable", "backend unavailable")
@@ -78,7 +78,7 @@ func TestUnknownReadinessDisablesPruningInCluster(t *testing.T) {
 }
 
 func TestResultEventIsRecordedInCluster(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		return operator.Apply().
 			Ready("Synced", "all good").
 			Event(operator.Normal, "Synced", "reconciled %s", cache.Name)
@@ -93,7 +93,7 @@ func TestResultEventIsRecordedInCluster(t *testing.T) {
 
 func TestApplyRefusesToHijackExistingUnownedObject(t *testing.T) {
 	var attempts atomic.Int32
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		attempts.Add(1)
 
 		return operator.Apply(notesIn(cache, "existing", map[string]string{"owner": "hijacked"}))
@@ -150,7 +150,7 @@ func TestRequestGetReadsScopedObjectAndReturnsNilWhenMissing(t *testing.T) {
 }
 
 func TestRequestGetOfUndeclaredKindReturnsError(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		if _, err := r.Get[corev1.Secret]("creds"); err != nil {
 			return operator.Apply().NotReady("GetFailed", "%v", err)
 		}
@@ -178,7 +178,7 @@ func (e *clusterFailError) Event() operator.Event       { return e.event }
 func TestFailConditionErrorWritesConditionEventAndRequeuesInCluster(t *testing.T) {
 	var attempts atomic.Int32
 	var recovered atomic.Bool
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		attempts.Add(1)
 		if !recovered.Load() {
 			return operator.Fail(&clusterFailError{
@@ -223,7 +223,7 @@ func TestFailPlainErrorRequeuesWithBackoffWithoutPruningInCluster(t *testing.T) 
 	var reconcileAttempts atomic.Int32
 	var finalizerAttempts atomic.Int32
 
-	reconcile := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	reconcile := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		if failReconcile.Load() {
 			reconcileAttempts.Add(1)
 
@@ -232,7 +232,7 @@ func TestFailPlainErrorRequeuesWithBackoffWithoutPruningInCluster(t *testing.T) 
 
 		return operator.Apply(notesIn(cache, "kept", map[string]string{"v": "1"})).Ready("Synced", "ok")
 	}
-	finalize := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	finalize := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		if finalizerAttempts.Add(1) < 2 {
 			return operator.Fail(errors.New("transient finalize failure"))
 		}
@@ -295,7 +295,7 @@ func TestAppScopedHTTPClientWorksWithHTTPClientTestInCluster(t *testing.T) {
 func TestBuiltInConditionErrorWritesConditionEventAndRequeuesInCluster(t *testing.T) {
 	var attempts atomic.Int32
 	var recovered atomic.Bool
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		attempts.Add(1)
 		if !recovered.Load() {
 			return operator.Fail(
@@ -328,7 +328,7 @@ func TestBuiltInConditionErrorWritesConditionEventAndRequeuesInCluster(t *testin
 }
 
 func TestWriteStatusAutoSyncsObservedGenerationInCluster(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		return operator.Apply().Ready("Synced", "ok")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })

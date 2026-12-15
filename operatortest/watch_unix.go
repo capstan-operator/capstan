@@ -25,6 +25,6 @@ func stopWithTheTestBinary(dirs ...string) {
 	watcher.Env = append(os.Environ(), "OWNER="+owner, "PIDS="+strings.Join(strings.Fields(string(out)), " "), "DIRS="+strings.Join(dirs, "\n"))
 	watcher.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if watcher.Start() == nil {
-		go watcher.Wait()
+		go func() { _ = watcher.Wait() }()
 	}
 }

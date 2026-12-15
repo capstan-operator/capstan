@@ -59,6 +59,14 @@ type reconciler struct {
 	gvk             schema.GroupVersionKind
 }
 
+func watchOrWarm(mgr manager.Manager, c *builder.Builder, tracker *readTracker, obj client.Object, watch bool) (*builder.Builder, error) {
+	if watch {
+		return c.Watches(obj, handler.EnqueueRequestsFromMapFunc(readersOf(tracker))), nil
+	}
+
+	return c, mgr.Add(warmInformer(mgr, obj))
+}
+
 func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManager string, members *memberRegistry) error {
 	subject := b.newSubject()
 	gvk, err := apiutil.GVKForObject(subject, mgr.GetScheme())
@@ -81,23 +89,14 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 		c = c.Owns(k.new())
 	}
 	for _, k := range b.reads {
-		if k.watch {
-			c = c.Watches(k.new(), handler.EnqueueRequestsFromMapFunc(readersOf(tracker)))
-			continue
-		}
-		if err := mgr.Add(warmInformer(mgr, k.new())); err != nil {
+		if c, err = watchOrWarm(mgr, c, tracker, k.new(), k.watch); err != nil {
 			return err
 		}
 	}
-
 	for _, k := range b.kindReads {
 		u := &unstructured.Unstructured{}
 		u.SetGroupVersionKind(k.gvk)
-		if k.watch {
-			c = c.Watches(u, handler.EnqueueRequestsFromMapFunc(readersOf(tracker)))
-			continue
-		}
-		if err := mgr.Add(warmInformer(mgr, u)); err != nil {
+		if c, err = watchOrWarm(mgr, c, tracker, u, k.watch); err != nil {
 			return err
 		}
 	}
@@ -606,28 +605,18 @@ func (r *reconciler) indexReader(reads *readRun) listByFunc {
 
 func (r *reconciler) getter(reads *readRun) getFunc {
 	return func(ctx context.Context, sample client.Object, name, namespace string) (client.Object, error) {
-		if !r.binding.declares(sample) {
-			if r.webhook {
-				return nil, fmt.Errorf("%T is not declared on the webhook, add Reads", sample)
-			}
-
-			return nil, fmt.Errorf("%T is not declared on the controller, add Reads, Watches or Owns", sample)
+		if err := r.checkDeclared(sample); err != nil {
+			return nil, err
 		}
-		key := client.ObjectKey{Name: name}
-		if namespace != "" {
-			namespaced, err := r.client.IsObjectNamespaced(sample)
-			if err != nil {
-				return nil, fmt.Errorf("scope of %T: %w", sample, err)
-			}
-			if namespaced {
-				key.Namespace = namespace
-			}
+		key, err := r.keyOf(sample, name, namespace)
+		if err != nil {
+			return nil, err
 		}
 		if r.binding.watches(sample) {
 			reads.get(sample, key.Namespace, name)
 		}
 		ctx, end := startKindSpan(ctx, "get", kindName(sample), key.Namespace, name)
-		err := r.client.Get(ctx, key, sample)
+		err = r.client.Get(ctx, key, sample)
 		if r.webhook && r.api != nil && apierrors.IsNotFound(err) {
 			err = r.api.Get(ctx, key, sample)
 		}
@@ -642,6 +631,33 @@ func (r *reconciler) getter(reads *readRun) getFunc {
 
 		return sample, nil
 	}
+}
+
+func (r *reconciler) checkDeclared(sample client.Object) error {
+	if r.binding.declares(sample) {
+		return nil
+	}
+	if r.webhook {
+		return fmt.Errorf("%T is not declared on the webhook, add Reads", sample)
+	}
+
+	return fmt.Errorf("%T is not declared on the controller, add Reads, Watches or Owns", sample)
+}
+
+func (r *reconciler) keyOf(sample client.Object, name, namespace string) (client.ObjectKey, error) {
+	key := client.ObjectKey{Name: name}
+	if namespace == "" {
+		return key, nil
+	}
+	namespaced, err := r.client.IsObjectNamespaced(sample)
+	if err != nil {
+		return key, fmt.Errorf("scope of %T: %w", sample, err)
+	}
+	if namespaced {
+		key.Namespace = namespace
+	}
+
+	return key, nil
 }
 
 func (b *Binding) patches(obj client.Object) bool {
@@ -762,7 +778,7 @@ func (r *reconciler) applyOne(ctx context.Context, subject, obj client.Object, g
 			return err
 		}
 	}
-	if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
 		tr.applyFailed(obj, "", err)
 
 		return fmt.Errorf("apply %s %s: %w", gvk.Kind, obj.GetName(), err)
@@ -810,7 +826,7 @@ func (r *reconciler) patchOne(ctx context.Context, obj client.Object, gvk schema
 	}
 	obj.GetObjectKind().SetGroupVersionKind(gvk)
 	obj.SetManagedFields(nil)
-	if err := r.client.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
 		tr.applyFailed(obj, "", err)
 
 		return false, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)

@@ -147,7 +147,7 @@ func runSync(root, source, branch string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	if branch != "" {
 		if u.Commit, u.Version, u.Date, err = fetchLatest(source, branch, tmp); err != nil {
 			return err

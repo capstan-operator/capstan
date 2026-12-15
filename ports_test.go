@@ -69,7 +69,7 @@ func TestAPortInUseShowsTheCommandAsTypedAndTheSameCommandWithAFreePort(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	port := l.Addr().(*net.TCPAddr).Port
 
 	typed := []string{"run", "--local", "--health-port=" + strconv.Itoa(port)}

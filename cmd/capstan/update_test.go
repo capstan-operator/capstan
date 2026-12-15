@@ -16,7 +16,7 @@ func runCheck(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stderr.Close()
+	defer func() { _ = stderr.Close() }()
 
 	checkForUpdate(stderr)
 
@@ -118,7 +118,7 @@ func TestAFailingServerPrintsNothingAndIsNotAskedAgainToday(t *testing.T) {
 }
 
 func TestASlowServerDoesNotHoldTheCommandBack(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 		select {
 		case <-req.Context().Done():
 		case <-time.After(5 * time.Second):

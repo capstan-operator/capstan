@@ -96,7 +96,7 @@ func latestTag(ctx context.Context, base string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	location, err := resp.Location()
 	if err != nil {
 		return "", fmt.Errorf("no release found: %w", err)
@@ -121,7 +121,7 @@ func cacheFile() (string, error) {
 func readCache(file string) updateCache {
 	var cached updateCache
 	if data, err := os.ReadFile(file); err == nil {
-		json.Unmarshal(data, &cached)
+		_ = json.Unmarshal(data, &cached)
 	}
 
 	return cached
@@ -132,5 +132,5 @@ func writeCache(file string, cached updateCache) {
 	if err != nil || os.MkdirAll(filepath.Dir(file), 0o755) != nil {
 		return
 	}
-	os.WriteFile(file, data, 0o644)
+	_ = os.WriteFile(file, data, 0o644)
 }

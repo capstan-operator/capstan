@@ -35,7 +35,7 @@ func checksumTree(dir string) (string, error) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].rel < entries[j].rel })
 	h := sha256.New()
 	for _, e := range entries {
-		fmt.Fprintf(h, "%s\x00%s\n", e.rel, e.sum)
+		_, _ = fmt.Fprintf(h, "%s\x00%s\n", e.rel, e.sum)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }

@@ -38,7 +38,7 @@ func serveReleases(t *testing.T, tag string, files map[string][]byte) *releases 
 			http.NotFound(w, req)
 			return
 		}
-		w.Write(data)
+		_, _ = w.Write(data)
 	})
 	r.server = httptest.NewServer(mux)
 	t.Cleanup(r.server.Close)
@@ -70,10 +70,10 @@ func releaseFiles(tag, goos, goarch string, binary []byte) map[string][]byte {
 	var archive bytes.Buffer
 	gz := gzip.NewWriter(&archive)
 	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: "capstan", Mode: 0o755, Size: int64(len(binary)), Typeflag: tar.TypeReg})
-	tw.Write(binary)
-	tw.Close()
-	gz.Close()
+	_ = tw.WriteHeader(&tar.Header{Name: "capstan", Mode: 0o755, Size: int64(len(binary)), Typeflag: tar.TypeReg})
+	_, _ = tw.Write(binary)
+	_ = tw.Close()
+	_ = gz.Close()
 
 	name := fmt.Sprintf("capstan_%s_%s_%s.tar.gz", tag, goos, goarch)
 	sum := sha256.Sum256(archive.Bytes())

@@ -65,7 +65,7 @@ func TestReconcilePassesTheSubjectAndTheOwnedObjects(t *testing.T) {
 func TestOwnedIsNilWhenTheKindIsNotThere(t *testing.T) {
 	var got *appsv1.StatefulSet
 
-	operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+	operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 		got = r.Owned[appsv1.StatefulSet]()
 
 		return operator.Apply()
@@ -77,7 +77,7 @@ func TestOwnedIsNilWhenTheKindIsNotThere(t *testing.T) {
 }
 
 func TestAppliedFindsAnObjectByKindAndName(t *testing.T) {
-	outcome := operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+	outcome := operatortest.Reconcile(t, func(_ *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 		return operator.Apply(
 			&corev1.Service{Name: "sessions"},
 			&appsv1.StatefulSet{Name: "sessions"},
@@ -145,7 +145,7 @@ type registry struct{ Host string }
 func TestReconcileGivesTheHandlerTheServicesInItsContext(t *testing.T) {
 	var host string
 
-	operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+	operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 		host = operator.ServicesOf[*registry](r.Context()).Host
 
 		return operator.Apply()
@@ -236,7 +236,7 @@ func TestRequestGetReadsOwnedAndReadingObjectsInMemory(t *testing.T) {
 	shared := &corev1.Secret{Name: "shared", Namespace: "team-a"}
 	otherNS := &corev1.Secret{Name: "foreign", Namespace: "team-b"}
 
-	operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+	operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 		gotOwned, err := r.Get[corev1.Secret]("creds")
 		if err != nil || gotOwned != owned {
 			t.Fatalf("Get(creds) = %v, %v", gotOwned, err)
@@ -263,7 +263,7 @@ func TestRequestImplementsContextForClockAndServices(t *testing.T) {
 	var now time.Time
 	var ctxErr error
 
-	operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+	operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 		host = operator.ServicesOf[*registry](r).Host
 		now = date.Now(r)
 		ctxErr = r.Err()
@@ -461,7 +461,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 		var cond, missing *metav1.Condition
 		var pendingDur, otherDur time.Duration
 
-		operatortest.Reconcile(t, func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+		operatortest.Reconcile(t, func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 			cond = r.Condition("Ready")
 			missing = r.Condition("Other")
 			pendingDur = r.ReadyDuration("Pending")
@@ -509,7 +509,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				s := &fixture.Cache{Name: "sessions", Status: st}
 				var got time.Duration
-				operatortest.Reconcile(t, func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+				operatortest.Reconcile(t, func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 					got = r.ReadyDuration("Pending")
 
 					return operator.Apply()
@@ -520,7 +520,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 			})
 		}
 
-		operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+		operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 			if r.Condition("Ready") != nil || r.ReadyDuration("Pending") != 0 {
 				t.Fatal("expected nil condition and zero duration for ConfigMap")
 			}
@@ -536,7 +536,7 @@ func TestReconcileInterceptsPackageLevelHTTPClient(t *testing.T) {
 		fake.Respond("api.example.test/ping", httpclienttest.Text("pong"))
 		var body string
 
-		operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+		operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 			res, err := httpclient.Get(r, "https://api.example.test/ping")
 			if err != nil {
 				t.Fatalf("Get: %v", err)
@@ -559,7 +559,7 @@ func TestReconcileInterceptsPackageLevelHTTPClient(t *testing.T) {
 			Respond("api.example.test/ping", httpclienttest.Text("from-cluster"))
 		var body string
 
-		operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
+		operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
 			res, err := httpclient.Get(r, "https://api.example.test/ping")
 			if err != nil {
 				t.Fatalf("Get: %v", err)

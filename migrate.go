@@ -63,8 +63,8 @@ func (m migrateStorage) execute(ctx context.Context, c *console.Console) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", def.Name, err)
 		}
-		switch {
-		case done == noMigration:
+		switch done {
+		case noMigration:
 			c.Infof("%s is already stored in %s only", def.Name, crd.StoredVersion(def))
 		default:
 			c.Successf("%s: rewrote %d objects in %s, stored versions now [%s]", def.Name, done, crd.StoredVersion(def), crd.StoredVersion(def))

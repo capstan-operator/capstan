@@ -92,8 +92,8 @@ func writeKubeconfig(t *testing.T, dir, current string, contexts map[string]stri
 
 func TestTheFlagWinsOverTheEnvironmentWhichWinsOverTheHomeDefault(t *testing.T) {
 	home, envDir, flagDir := t.TempDir(), t.TempDir(), t.TempDir()
-	os.MkdirAll(filepath.Join(home, ".kube"), 0o755)
-	os.Rename(writeKubeconfig(t, home, "home", map[string]string{"home": "https://home:6443"}), filepath.Join(home, ".kube", "config"))
+	_ = os.MkdirAll(filepath.Join(home, ".kube"), 0o755)
+	_ = os.Rename(writeKubeconfig(t, home, "home", map[string]string{"home": "https://home:6443"}), filepath.Join(home, ".kube", "config"))
 	envFile := writeKubeconfig(t, envDir, "env", map[string]string{"env": "https://env:6443"})
 	flagFile := writeKubeconfig(t, flagDir, "flag", map[string]string{"flag": "https://flag:6443"})
 
@@ -273,7 +273,7 @@ func TestTheFreePortCanBeListenedOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the port is taken: %v", err)
 	}
-	l.Close()
+	_ = l.Close()
 }
 
 func TestAirShutdownLinesAreHiddenOnlyAfterShutdownStarts(t *testing.T) {
@@ -282,9 +282,9 @@ func TestAirShutdownLinesAreHiddenOnlyAfterShutdownStarts(t *testing.T) {
 	lines := "deleting a.txt\nsee you again~\nreconciled\n"
 	shutdown := "\x1b[33m[12:00:01] cleaning...\x1b[0m\ndeleting /tmp/x/bin/air\nsee you again~\ndeleting the stale pod\nreconciled\n"
 
-	filter.Write([]byte(lines))
+	_, _ = filter.Write([]byte(lines))
 	filter.hideShutdown()
-	filter.Write([]byte(shutdown))
+	_, _ = filter.Write([]byte(shutdown))
 
 	want := lines + "deleting the stale pod\nreconciled\n"
 	if out.String() != want {
@@ -328,7 +328,7 @@ func TestDevExitsWithThePortInUseDiagnosticBeforeTouchingAnythingWhenAPortIsTake
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
 	root := fakeProject(t, "orders")
 

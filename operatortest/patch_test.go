@@ -42,7 +42,7 @@ func notesIn(cache *fixture.Cache, name string, data map[string]string) *corev1.
 	return cm
 }
 
-func patching(r *operator.Request, cache *fixture.Cache) *operator.Result {
+func patching(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 	return operator.Apply().Patch(notesIn(cache, "notes", map[string]string{"a": "patched"}), notesIn(cache, "missing", map[string]string{"a": "patched"}))
 }
 
@@ -80,7 +80,7 @@ func TestPatchAddsNoOwnerReference(t *testing.T) {
 }
 
 func TestPruneDoesNotDeleteAPatchedObjectThatTheSubjectOwns(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = fmt.Sprint(cache.Spec.Replicas)
 
 		return operator.Apply().Patch(notesIn(cache, "kept", map[string]string{"a": "patched"}))
@@ -98,7 +98,7 @@ func TestPruneDoesNotDeleteAPatchedObjectThatTheSubjectOwns(t *testing.T) {
 }
 
 func TestReadyIgnoresAPatchedObjectThatIsNotCurrent(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		return operator.Apply().Patch(&corev1.PersistentVolumeClaim{Name: "pending", Namespace: cache.Namespace, Labels: map[string]string{"patched": "yes"}})
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Patches[corev1.PersistentVolumeClaim]() })
@@ -117,7 +117,7 @@ func TestReadyIgnoresAPatchedObjectThatIsNotCurrent(t *testing.T) {
 }
 
 func TestAPrunedResultWithANotReadyOverrideDeletesNothing(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = fmt.Sprint(cache.Spec.Replicas)
 
 		return operator.Apply().NotReady("OnHold", "waiting")

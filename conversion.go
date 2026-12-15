@@ -334,21 +334,26 @@ func transfer(fields map[string]json.RawMessage, out reflect.Value, prefix strin
 			continue
 		}
 		if !isLeaf(field.Type()) {
-			var nested map[string]json.RawMessage
-			if json.Unmarshal(raw, &nested) == nil && nested != nil {
-				target := field
-				if target.Kind() == reflect.Pointer {
-					if target.IsNil() {
-						target.Set(reflect.New(target.Type().Elem()))
-					}
-					target = target.Elem()
-				}
-				transfer(nested, target, path+".", lost)
-			}
+			transferNested(raw, field, path, lost)
 			continue
 		}
 		copyLeaf(raw, field)
 	}
+}
+
+func transferNested(raw json.RawMessage, field reflect.Value, path string, lost map[string]json.RawMessage) {
+	var nested map[string]json.RawMessage
+	if json.Unmarshal(raw, &nested) != nil || nested == nil {
+		return
+	}
+	target := field
+	if target.Kind() == reflect.Pointer {
+		if target.IsNil() {
+			target.Set(reflect.New(target.Type().Elem()))
+		}
+		target = target.Elem()
+	}
+	transfer(nested, target, path+".", lost)
 }
 
 func copyLeaf(raw json.RawMessage, field reflect.Value) {

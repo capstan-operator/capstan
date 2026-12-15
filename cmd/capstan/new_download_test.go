@@ -31,13 +31,13 @@ func starterArchive(t *testing.T) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: "pax_global_header", Typeflag: tar.TypeXGlobalHeader})
+	_ = tw.WriteHeader(&tar.Header{Name: "pax_global_header", Typeflag: tar.TypeXGlobalHeader})
 	for name, body := range files {
-		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
-		tw.Write([]byte(body))
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(body))
 	}
-	tw.Close()
-	gz.Close()
+	_ = tw.Close()
+	_ = gz.Close()
 
 	return buf.Bytes()
 }
@@ -53,17 +53,17 @@ func frameworkProxy(t *testing.T) *httptest.Server {
 		"operator.go": "package operator\n\nfunc Hello() {}\n",
 	} {
 		w, _ := zw.Create(frameworkModule + "@v0.1.0/" + name)
-		w.Write([]byte(body))
+		_, _ = w.Write([]byte(body))
 	}
-	zw.Close()
+	_ = zw.Close()
 
 	info := `{"Version":"v0.1.0","Time":"2026-01-01T00:00:00Z"}`
 	mux := http.NewServeMux()
-	mux.HandleFunc(prefix+"v/list", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("v0.1.0\n")) })
-	mux.HandleFunc(prefix+"latest", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(info)) })
-	mux.HandleFunc(prefix+"v/v0.1.0.info", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(info)) })
-	mux.HandleFunc(prefix+"v/v0.1.0.mod", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(gomod)) })
-	mux.HandleFunc(prefix+"v/v0.1.0.zip", func(w http.ResponseWriter, _ *http.Request) { w.Write(archive.Bytes()) })
+	mux.HandleFunc(prefix+"v/list", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("v0.1.0\n")) })
+	mux.HandleFunc(prefix+"latest", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(info)) })
+	mux.HandleFunc(prefix+"v/v0.1.0.info", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(info)) })
+	mux.HandleFunc(prefix+"v/v0.1.0.mod", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(gomod)) })
+	mux.HandleFunc(prefix+"v/v0.1.0.zip", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive.Bytes()) })
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
@@ -73,7 +73,7 @@ func frameworkProxy(t *testing.T) *httptest.Server {
 func TestNewDownloadsTheStarterAndRequiresTheLatestFramework(t *testing.T) {
 	proxy := frameworkProxy(t)
 	starter := starterArchive(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(starter) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(starter) }))
 	t.Cleanup(server.Close)
 	swap(t, &starterURL, server.URL)
 	t.Setenv(sourceEnv, "")

@@ -46,12 +46,3 @@ func (r *Result) AppliedTo(member string) []client.Object {
 func (r *Result) prunesMembers() bool {
 	return (r.applies || len(r.toMembers) > 0) && !r.keep && (r.readiness == nil || r.readiness.Status == metav1.ConditionTrue)
 }
-
-func (r *Result) memberObjectCount() int {
-	n := 0
-	for _, m := range r.toMembers {
-		n += len(m.objs)
-	}
-
-	return n
-}

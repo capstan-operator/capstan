@@ -105,7 +105,7 @@ func webhookServerFor(ctx context.Context, store *certStore) webhook.Server {
 	})
 }
 
-func addWebhooks(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, gate chan struct{}, id webhookIdentity) error {
+func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, gate chan struct{}, id webhookIdentity) error {
 	server := mgr.GetWebhookServer()
 	declared := declaredBinding(router)
 	for _, g := range need.groups {

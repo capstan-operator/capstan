@@ -22,7 +22,7 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	module := "github.com/capstan-operator/capstan/scaffold/" + filepath.ToSlash(root)
 
 	write(t, root, "controllers/controllers.go", "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\n// Controllers lists the controllers.\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n")

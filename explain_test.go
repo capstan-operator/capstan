@@ -262,7 +262,7 @@ func TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devNull.Close()
+	defer func() { _ = devNull.Close() }()
 	for _, args := range [][]string{nil, {"lantern"}} {
 		c := console.New(devNull, &strings.Builder{}, &strings.Builder{})
 		c.Args = args
@@ -484,7 +484,7 @@ func freeLoopbackPort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 
 	return l.Addr().(*net.TCPAddr).Port
 }
@@ -506,8 +506,8 @@ func TestTheDebugListenerAnswersOnTheLoopbackOnly(t *testing.T) {
 	port := freeLoopbackPort(t)
 	h := &healthServer{addr: loopbackAddr(port), part: servesDebug, store: lanternStore(), elected: func() bool { return true }, now: time.Now}
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- h.Start(ctx) }()
+	done := make(chan struct{})
+	go func() { _ = h.Start(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
 	want := "127.0.0.1:" + strconv.Itoa(port)
 	var conn net.Conn
@@ -521,12 +521,12 @@ func TestTheDebugListenerAnswersOnTheLoopbackOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the loopback does not answer: %v", err)
 	}
-	conn.Close()
+	_ = conn.Close()
 
 	other, err := net.DialTimeout("tcp", net.JoinHostPort(nonLoopbackIP(t), strconv.Itoa(port)), time.Second)
 
 	if err == nil {
-		other.Close()
+		_ = other.Close()
 		t.Fatal("the debug listener answers on a non-loopback address")
 	}
 }
@@ -602,7 +602,7 @@ func TestExplainWithADebugPortNothingListensOnFallsBackToTheCluster(t *testing.T
 		t.Fatal(err)
 	}
 	port := strconv.Itoa(free.Addr().(*net.TCPAddr).Port)
-	free.Close()
+	_ = free.Close()
 	asked := false
 	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) { asked = true; return nil, errors.New("no kubeconfig") }}
 

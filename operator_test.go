@@ -173,7 +173,7 @@ func TestLogLevelComesFromTheEnvironmentAndConfigureCanChangeIt(t *testing.T) {
 			cfg.Controllers.Concurrency = 4
 			final = cfg.Log.Level
 		},
-		Controllers: func(c *operator.Router, cfg *operator.Config) {
+		Controllers: func(_ *operator.Router, cfg *operator.Config) {
 			if cfg.Controllers.Concurrency != 4 {
 				t.Errorf("Concurrency = %d, want the value Configure set", cfg.Controllers.Concurrency)
 			}

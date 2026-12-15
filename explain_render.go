@@ -107,9 +107,9 @@ func section(c *console.Console, title string, rows [][]string) {
 	var out strings.Builder
 	w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
 	for _, row := range rows {
-		fmt.Fprintln(w, "  "+strings.Join(row, "\t"))
+		_, _ = fmt.Fprintln(w, "  "+strings.Join(row, "\t"))
 	}
-	w.Flush()
+	_ = w.Flush()
 	c.Line(strings.TrimRight(out.String(), "\n"))
 }
 

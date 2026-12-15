@@ -44,8 +44,8 @@ func TestASpanStartedWithTheContextOfAnotherIsItsChildWithTheAttributesGiven(t *
 	}
 	want := map[string]string{"tenant": "acme", "limit": "10", "dry": "true", "zone": "eu"}
 	for _, kv := range spans[0].Attributes {
-		if want[string(kv.Key)] != kv.Value.Emit() {
-			t.Fatalf("attribute %s = %s, want %s", kv.Key, kv.Value.Emit(), want[string(kv.Key)])
+		if want[string(kv.Key)] != kv.Value.String() {
+			t.Fatalf("attribute %s = %s, want %s", kv.Key, kv.Value.String(), want[string(kv.Key)])
 		}
 		delete(want, string(kv.Key))
 	}

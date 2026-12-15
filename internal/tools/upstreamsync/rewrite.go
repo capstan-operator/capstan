@@ -34,37 +34,19 @@ func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule
 		if !ok || lit.Kind != token.STRING {
 			return true
 		}
-		value, err := strconv.Unquote(lit.Value)
+		updated, err := rewriteLiteral(lit, localModule, rules)
 		if err != nil {
 			failure = err
 			return false
 		}
-		updated := value
-		if value == upstreamModule || strings.HasPrefix(value, upstreamModule+"/") {
-			updated = localModule + strings.TrimPrefix(value, upstreamModule)
-		}
-		updated = applyRules(updated, rules)
-		if updated == value {
-			return true
-		}
-		if strings.HasPrefix(lit.Value, "`") && !strings.Contains(updated, "`") {
-			lit.Value = "`" + updated + "`"
-		} else {
-			lit.Value = strconv.Quote(updated)
-		}
-		changed = true
+		changed = changed || updated
 		return true
 	})
 	if failure != nil {
 		return nil, failure
 	}
-	for _, group := range file.Comments {
-		for _, c := range group.List {
-			if updated := applyRules(c.Text, rules); updated != c.Text {
-				c.Text = updated
-				changed = true
-			}
-		}
+	if rewriteComments(file, rules) {
+		changed = true
 	}
 	if !changed {
 		return src, nil
@@ -74,4 +56,38 @@ func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+func rewriteLiteral(lit *ast.BasicLit, localModule string, rules []rewriteRule) (bool, error) {
+	value, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return false, err
+	}
+	updated := value
+	if value == upstreamModule || strings.HasPrefix(value, upstreamModule+"/") {
+		updated = localModule + strings.TrimPrefix(value, upstreamModule)
+	}
+	updated = applyRules(updated, rules)
+	if updated == value {
+		return false, nil
+	}
+	if strings.HasPrefix(lit.Value, "`") && !strings.Contains(updated, "`") {
+		lit.Value = "`" + updated + "`"
+	} else {
+		lit.Value = strconv.Quote(updated)
+	}
+	return true, nil
+}
+
+func rewriteComments(file *ast.File, rules []rewriteRule) bool {
+	changed := false
+	for _, group := range file.Comments {
+		for _, c := range group.List {
+			if updated := applyRules(c.Text, rules); updated != c.Text {
+				c.Text = updated
+				changed = true
+			}
+		}
+	}
+	return changed
 }

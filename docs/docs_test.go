@@ -191,24 +191,28 @@ func TestEveryFrameworkNameInThePagesExists(t *testing.T) {
 	for _, file := range pages(t) {
 		for i, line := range readLines(t, file) {
 			for _, m := range nameRef.FindAllStringSubmatch(line, -1) {
-				pkg, name, member := m[1], m[2], m[3]
-				if pkg == "schema" && kubernetesSchemaNames[name] {
-					continue
-				}
-				names, ok := pkgs[pkg]
-				if !ok {
-					continue
-				}
-				members, found := names[name]
-				if !found {
-					t.Errorf("%s:%d: package %s has no exported %s", file, i+1, pkg, name)
-					continue
-				}
-				if member != "" && len(members) > 0 && !members[member] {
-					t.Errorf("%s:%d: %s.%s has no exported member %s", file, i+1, pkg, name, member)
-				}
+				checkNameRef(t, pkgs, file, i+1, m[1], m[2], m[3])
 			}
 		}
+	}
+}
+
+func checkNameRef(t *testing.T, pkgs map[string]pkgNames, file string, line int, pkg, name, member string) {
+	t.Helper()
+	if pkg == "schema" && kubernetesSchemaNames[name] {
+		return
+	}
+	names, ok := pkgs[pkg]
+	if !ok {
+		return
+	}
+	members, found := names[name]
+	if !found {
+		t.Errorf("%s:%d: package %s has no exported %s", file, line, pkg, name)
+		return
+	}
+	if member != "" && len(members) > 0 && !members[member] {
+		t.Errorf("%s:%d: %s.%s has no exported member %s", file, line, pkg, name, member)
 	}
 }
 
@@ -300,25 +304,29 @@ func TestEveryRelativeLinkResolves(t *testing.T) {
 				continue
 			}
 			for _, m := range linkRe.FindAllStringSubmatch(l, -1) {
-				target := m[1]
-				if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
-					continue
-				}
-				path, anchor, _ := strings.Cut(target, "#")
-				if path == "" {
-					path = file
-				}
-				if !strings.HasSuffix(path, ".md") {
-					continue
-				}
-				if _, err := os.Stat(path); err != nil {
-					t.Errorf("%s:%d: link to %s: file does not exist", file, i+1, path)
-					continue
-				}
-				if anchor != "" && !anchorsOf(t, path)[anchor] {
-					t.Errorf("%s:%d: link to %s: no anchor %q", file, i+1, path, anchor)
-				}
+				checkLink(t, file, i+1, m[1])
 			}
 		}
+	}
+}
+
+func checkLink(t *testing.T, file string, line int, target string) {
+	t.Helper()
+	if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
+		return
+	}
+	path, anchor, _ := strings.Cut(target, "#")
+	if path == "" {
+		path = file
+	}
+	if !strings.HasSuffix(path, ".md") {
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("%s:%d: link to %s: file does not exist", file, line, path)
+		return
+	}
+	if anchor != "" && !anchorsOf(t, path)[anchor] {
+		t.Errorf("%s:%d: link to %s: no anchor %q", file, line, path, anchor)
 	}
 }

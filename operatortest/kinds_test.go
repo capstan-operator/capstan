@@ -119,7 +119,7 @@ func TestAKindThatTheControllerDoesNotDeclareCannotBeRead(t *testing.T) {
 }
 
 func TestAKindThatNoResourceServesFailsNamingTheKind(t *testing.T) {
-	handler := func(r *operator.Request, s *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		_, err := r.GetKind(unknownKind, "x")
 		if err != nil {
 			return operator.NotReady("ReadFailed", "%v", err)

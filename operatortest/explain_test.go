@@ -35,7 +35,7 @@ func TestATraceRecordsTheReadsTheAppliedObjectsAndHowReadyWasComputed(t *testing
 		if _, err := r.Require[corev1.Secret]("creds"); err != nil {
 			return operator.Fail(err)
 		}
-		r.Get[corev1.ConfigMap]("theme")
+		_, _ = r.Get[corev1.ConfigMap]("theme")
 
 		return fixture.Reconcile(r, cache)
 	}
@@ -77,7 +77,7 @@ func TestATraceRecordsTheReadsTheAppliedObjectsAndHowReadyWasComputed(t *testing
 }
 
 func TestATraceListsTheObjectsAnApplyPruned(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		var objs []client.Object
 		for _, name := range []string{"a", "b"}[:cache.Spec.Replicas] {
 			objs = append(objs, &corev1.ConfigMap{Name: name})

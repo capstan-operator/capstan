@@ -140,7 +140,7 @@ func (p *podLogReader) Logs(ctx context.Context, namespace, pod string, opts Log
 	if err != nil {
 		return "", fmt.Errorf("logs of %s/%s: %w", namespace, pod, err)
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	data, err := io.ReadAll(stream)
 	if err != nil {
 		return "", fmt.Errorf("logs of %s/%s: %w", namespace, pod, err)

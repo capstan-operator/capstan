@@ -185,7 +185,7 @@ func downloadStarter(url, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: %s", url, resp.Status)
 	}
@@ -233,7 +233,7 @@ func writeStarterFile(target string, r io.Reader, mode fs.FileMode) error {
 		return err
 	}
 	if _, err := io.Copy(f, r); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 
@@ -307,7 +307,7 @@ func addReplace(gomod, framework string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, err = fmt.Fprintf(f, "\nreplace %s => %s\n", frameworkModule, framework)
 	return err
 }

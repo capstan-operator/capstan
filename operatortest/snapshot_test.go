@@ -88,7 +88,7 @@ func (s *snapshotSpy) Name() string {
 	return "TestAssertSnapshotFailsWhenOutputDiffers"
 }
 
-func (s *snapshotSpy) Error(args ...any)                 { s.failed = true }
-func (s *snapshotSpy) Errorf(format string, args ...any) { s.failed = true }
-func (s *snapshotSpy) Fatal(args ...any)                 { s.failed = true }
-func (s *snapshotSpy) Fatalf(format string, args ...any) { s.failed = true }
+func (s *snapshotSpy) Error(_ ...any)            { s.failed = true }
+func (s *snapshotSpy) Errorf(_ string, _ ...any) { s.failed = true }
+func (s *snapshotSpy) Fatal(_ ...any)            { s.failed = true }
+func (s *snapshotSpy) Fatalf(_ string, _ ...any) { s.failed = true }

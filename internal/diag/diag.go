@@ -69,7 +69,7 @@ func Render(w io.Writer, err error, color bool) {
 	p := painter(color)
 	d, ok := errors.AsType[*Diagnostic](err)
 	if !ok {
-		fmt.Fprintf(w, "%s %s\n", p.paint(boldRed, "error:"), err)
+		_, _ = fmt.Fprintf(w, "%s %s\n", p.paint(boldRed, "error:"), err)
 
 		return
 	}
@@ -96,7 +96,7 @@ func Render(w io.Writer, err error, color bool) {
 	for _, help := range d.Helps {
 		writeEntry(&b, p, pad, eq, "help", cyan, help)
 	}
-	io.WriteString(w, b.String())
+	_, _ = io.WriteString(w, b.String())
 }
 
 func gutterWidth(d *Diagnostic) int {

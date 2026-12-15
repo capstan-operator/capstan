@@ -161,7 +161,7 @@ func dispatch(root *cobra.Command, args []string) int {
 	case len(args) == 0:
 		return list(root)
 	case args[0] == "-h" || args[0] == "--help":
-		root.Help()
+		_ = root.Help()
 		return 0
 	case args[0] == "--version":
 		return printVersion()
@@ -178,13 +178,13 @@ func usageOf(cmd *cobra.Command) string {
 
 func list(root *cobra.Command) int {
 	if _, err := findRoot(); err != nil {
-		root.Help()
+		_ = root.Help()
 		stdio().Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
 		return 0
 	}
 	long := root.Long
 	root.Long = ""
-	root.Help()
+	_ = root.Help()
 	root.Long = long
 	stdio().NewLine()
 

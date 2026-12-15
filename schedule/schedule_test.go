@@ -312,52 +312,45 @@ func TestFluentFrequencyBuilders(t *testing.T) {
 	}
 }
 
+func assertRunsAt(t *testing.T, s *schedule.Schedule, want int, times ...time.Time) {
+	t.Helper()
+	for _, at := range times {
+		if ran, err := s.RunDue(t.Context(), at); err != nil || ran != want {
+			t.Errorf("RunDue(%s) = (%d, %v), want (%d, nil)", at, ran, err, want)
+		}
+	}
+}
+
 func TestBetweenAndUnlessBetweenIncludingWrapAround(t *testing.T) {
 	t.Run("normal window", func(t *testing.T) {
 		s := schedule.New()
 		s.Call("work", noop).EveryMinute().Between("08:00", "17:00")
 
-		for _, at := range []time.Time{
+		assertRunsAt(t, s, 1,
 			utc(2026, time.January, 5, 8, 0),
 			utc(2026, time.January, 5, 12, 30),
 			utc(2026, time.January, 5, 17, 0),
-		} {
-			if ran, err := s.RunDue(t.Context(), at); err != nil || ran != 1 {
-				t.Errorf("RunDue(%s) = (%d, %v), want (1, nil)", at, ran, err)
-			}
-		}
-		for _, at := range []time.Time{
+		)
+		assertRunsAt(t, s, 0,
 			utc(2026, time.January, 5, 7, 59),
 			utc(2026, time.January, 5, 17, 1),
-		} {
-			if ran, err := s.RunDue(t.Context(), at); err != nil || ran != 0 {
-				t.Errorf("RunDue(%s) = (%d, %v), want (0, nil)", at, ran, err)
-			}
-		}
+		)
 	})
 
 	t.Run("wrap-around between", func(t *testing.T) {
 		s := schedule.New()
 		s.Call("night", noop).EveryMinute().Between("22:00", "06:00")
 
-		for _, at := range []time.Time{
+		assertRunsAt(t, s, 1,
 			utc(2026, time.January, 5, 22, 0),
 			utc(2026, time.January, 5, 23, 59),
 			utc(2026, time.January, 6, 0, 0),
 			utc(2026, time.January, 6, 6, 0),
-		} {
-			if ran, err := s.RunDue(t.Context(), at); err != nil || ran != 1 {
-				t.Errorf("RunDue(%s) = (%d, %v), want (1, nil)", at, ran, err)
-			}
-		}
-		for _, at := range []time.Time{
+		)
+		assertRunsAt(t, s, 0,
 			utc(2026, time.January, 5, 21, 59),
 			utc(2026, time.January, 6, 6, 1),
-		} {
-			if ran, err := s.RunDue(t.Context(), at); err != nil || ran != 0 {
-				t.Errorf("RunDue(%s) = (%d, %v), want (0, nil)", at, ran, err)
-			}
-		}
+		)
 	})
 
 	t.Run("wrap-around unless between", func(t *testing.T) {
@@ -454,123 +447,121 @@ func TestWithoutOverlappingSkipsConcurrentExecution(t *testing.T) {
 	}
 }
 
-func TestLifecycleHooksAndPanicRecovery(t *testing.T) {
-	t.Run("success order", func(t *testing.T) {
-		var steps []string
-		var gotResult schedule.Result
-		s := schedule.New()
-		s.Call("ok", func(context.Context) error {
-			steps = append(steps, "run")
+func TestLifecycleHooksRunInOrderOnSuccess(t *testing.T) {
+	var steps []string
+	var gotResult schedule.Result
+	s := schedule.New()
+	s.Call("ok", func(context.Context) error {
+		steps = append(steps, "run")
+
+		return nil
+	}).
+		Before(func(context.Context) error {
+			steps = append(steps, "before")
 
 			return nil
 		}).
-			Before(func(context.Context) error {
-				steps = append(steps, "before")
-
-				return nil
-			}).
-			OnSuccess(func(_ context.Context, r schedule.Result) error {
-				steps = append(steps, "success")
-				gotResult = r
-
-				return nil
-			}).
-			OnFailure(func(context.Context, schedule.Result) error {
-				steps = append(steps, "failure")
-
-				return nil
-			}).
-			After(func(_ context.Context, r schedule.Result) error {
-				steps = append(steps, "after")
-				if !r.Succeeded() {
-					t.Errorf("After saw Succeeded()=false")
-				}
-
-				return nil
-			})
-
-		ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
-		if err != nil || ran != 1 {
-			t.Fatalf("RunDue = (%d, %v), want (1, nil)", ran, err)
-		}
-		if got := strings.Join(steps, ","); got != "before,run,success,after" {
-			t.Fatalf("steps = %q, want before,run,success,after", got)
-		}
-		if !gotResult.Succeeded() || gotResult.Task.Name != "ok" || gotResult.Task.Expression != "* * * * *" {
-			t.Fatalf("result = %+v", gotResult)
-		}
-	})
-
-	t.Run("failure and panic recovery invoke failure and after hooks", func(t *testing.T) {
-		boom := errors.New("boom")
-		hookErr := errors.New("after failed")
-		var failedRes, panickedRes schedule.Result
-		var afterCount atomic.Int32
-
-		s := schedule.New()
-		s.Call("fails", func(context.Context) error { return boom }).
-			OnSuccess(func(context.Context, schedule.Result) error {
-				t.Error("OnSuccess must not run on error")
-
-				return nil
-			}).
-			OnFailure(func(_ context.Context, r schedule.Result) error {
-				failedRes = r
-
-				return nil
-			}).
-			After(func(context.Context, schedule.Result) error {
-				afterCount.Add(1)
-
-				return hookErr
-			})
-
-		s.Call("panics", func(context.Context) error { panic("kaboom") }).
-			WithoutOverlapping().
-			OnFailure(func(_ context.Context, r schedule.Result) error {
-				panickedRes = r
-
-				return nil
-			}).
-			After(func(context.Context, schedule.Result) error {
-				afterCount.Add(1)
-
-				return nil
-			})
-
-		ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
-		if ran != 2 {
-			t.Fatalf("ran = %d, want 2", ran)
-		}
-		if !errors.Is(err, boom) || !errors.Is(err, hookErr) || !strings.Contains(err.Error(), "kaboom") {
-			t.Fatalf("joined err = %v", err)
-		}
-		if failedRes.Succeeded() || !errors.Is(failedRes.Err, boom) {
-			t.Fatalf("failedRes = %+v", failedRes)
-		}
-		if panickedRes.Succeeded() || panickedRes.Err == nil || !strings.Contains(panickedRes.Err.Error(), "kaboom") {
-			t.Fatalf("panickedRes = %+v", panickedRes)
-		}
-		if afterCount.Load() != 2 {
-			t.Fatalf("afterCount = %d, want 2", afterCount.Load())
-		}
-	})
-
-	t.Run("before error prevents execution", func(t *testing.T) {
-		beforeErr := errors.New("gate closed")
-		var ranBody bool
-		s := schedule.New()
-		s.Call("gated", func(context.Context) error {
-			ranBody = true
+		OnSuccess(func(_ context.Context, r schedule.Result) error {
+			steps = append(steps, "success")
+			gotResult = r
 
 			return nil
-		}).Before(func(context.Context) error { return beforeErr })
+		}).
+		OnFailure(func(context.Context, schedule.Result) error {
+			steps = append(steps, "failure")
 
-		ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
-		if ran != 0 || ranBody || !errors.Is(err, beforeErr) {
-			t.Fatalf("ran=%d ranBody=%v err=%v", ran, ranBody, err)
-		}
-	})
+			return nil
+		}).
+		After(func(_ context.Context, r schedule.Result) error {
+			steps = append(steps, "after")
+			if !r.Succeeded() {
+				t.Errorf("After saw Succeeded()=false")
+			}
+
+			return nil
+		})
+
+	ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
+	if err != nil || ran != 1 {
+		t.Fatalf("RunDue = (%d, %v), want (1, nil)", ran, err)
+	}
+	if got := strings.Join(steps, ","); got != "before,run,success,after" {
+		t.Fatalf("steps = %q, want before,run,success,after", got)
+	}
+	if !gotResult.Succeeded() || gotResult.Task.Name != "ok" || gotResult.Task.Expression != "* * * * *" {
+		t.Fatalf("result = %+v", gotResult)
+	}
+}
+
+func TestFailureAndPanicRecoveryInvokeFailureAndAfterHooks(t *testing.T) {
+	boom := errors.New("boom")
+	hookErr := errors.New("after failed")
+	var failedRes, panickedRes schedule.Result
+	var afterCount atomic.Int32
+
+	s := schedule.New()
+	s.Call("fails", func(context.Context) error { return boom }).
+		OnSuccess(func(context.Context, schedule.Result) error {
+			t.Error("OnSuccess must not run on error")
+
+			return nil
+		}).
+		OnFailure(func(_ context.Context, r schedule.Result) error {
+			failedRes = r
+
+			return nil
+		}).
+		After(func(context.Context, schedule.Result) error {
+			afterCount.Add(1)
+
+			return hookErr
+		})
+
+	s.Call("panics", func(context.Context) error { panic("kaboom") }).
+		WithoutOverlapping().
+		OnFailure(func(_ context.Context, r schedule.Result) error {
+			panickedRes = r
+
+			return nil
+		}).
+		After(func(context.Context, schedule.Result) error {
+			afterCount.Add(1)
+
+			return nil
+		})
+
+	ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
+	if ran != 2 {
+		t.Fatalf("ran = %d, want 2", ran)
+	}
+	if !errors.Is(err, boom) || !errors.Is(err, hookErr) || !strings.Contains(err.Error(), "kaboom") {
+		t.Fatalf("joined err = %v", err)
+	}
+	if failedRes.Succeeded() || !errors.Is(failedRes.Err, boom) {
+		t.Fatalf("failedRes = %+v", failedRes)
+	}
+	if panickedRes.Succeeded() || panickedRes.Err == nil || !strings.Contains(panickedRes.Err.Error(), "kaboom") {
+		t.Fatalf("panickedRes = %+v", panickedRes)
+	}
+	if afterCount.Load() != 2 {
+		t.Fatalf("afterCount = %d, want 2", afterCount.Load())
+	}
+}
+
+func TestBeforeErrorPreventsExecution(t *testing.T) {
+	beforeErr := errors.New("gate closed")
+	var ranBody bool
+	s := schedule.New()
+	s.Call("gated", func(context.Context) error {
+		ranBody = true
+
+		return nil
+	}).Before(func(context.Context) error { return beforeErr })
+
+	ran, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 10, 0))
+	if ran != 0 || ranBody || !errors.Is(err, beforeErr) {
+		t.Fatalf("ran=%d ranBody=%v err=%v", ran, ranBody, err)
+	}
 }
 
 func TestCheckValidatesNamesCallbacksAndBuilderArguments(t *testing.T) {

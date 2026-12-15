@@ -56,7 +56,7 @@ func init() {
 	operator.Register(GroupVersion, &Cache{})
 }
 
-func Reconcile(r *operator.Request, cache *Cache) *operator.Result {
+func Reconcile(_ *operator.Request, cache *Cache) *operator.Result {
 	if cache.Spec.Freeze {
 		return operator.Apply().NotReady("Frozen", "nothing is applied")
 	}
