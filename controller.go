@@ -231,32 +231,10 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	tr.observe(obj)
 	noteGeneration(ctx, obj)
 	if !obj.GetDeletionTimestamp().IsZero() {
-		if r.holdsMembers(obj) {
-			tr.phase(PhaseRelease)
-
-			return r.releaseMembers(ctx, req, obj, tr)
-		}
-		if r.binding.finalize == nil {
-			r.tracker.drop(req.NamespacedName)
-			tr.forget()
-
-			return reconcile.Result{}, nil
-		}
-		tr.phase(PhaseFinalize)
-
-		return r.runFinalizer(ctx, obj, tr)
+		return r.runDeletion(ctx, req, obj, tr)
 	}
 	if r.binding.finalize != nil && !controllerutil.ContainsFinalizer(obj, r.finalizer) {
-		before := obj.DeepCopyObject().(client.Object)
-		controllerutil.AddFinalizer(obj, r.finalizer)
-		spanCtx, end := startFinalizerSpan(ctx, obj, "add")
-		err := r.client.Patch(spanCtx, obj, client.MergeFrom(before))
-		end(err)
-		if err != nil {
-			return reconcile.Result{}, fmt.Errorf("add finalizer %s: %w", r.finalizer, err)
-		}
-
-		return reconcile.Result{}, nil
+		return reconcile.Result{}, r.addFinalizer(ctx, obj)
 	}
 
 	before := obj.DeepCopyObject().(client.Object)
@@ -266,10 +244,8 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 		return reconcile.Result{}, err
 	}
 
-	if r.binding.members {
-		if err := r.members.waitSynced(ctx); err != nil {
-			return reconcile.Result{}, err
-		}
+	if err := r.awaitMembers(ctx); err != nil {
+		return reconcile.Result{}, err
 	}
 	request, reads := r.request(ctx, obj, owned, tr)
 	defer reads.finish()
@@ -279,68 +255,134 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	}
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
 	defer func() { r.recordEvents(ctx, request.redactor, obj, result.events) }()
-	if result.err == nil {
-		result.err = request.firstErr()
-	}
-	if result.err != nil {
-		return reconcile.Result{}, request.redactor.error(result.err)
-	}
-	if err := result.Complete(obj, r.client.IsObjectNamespaced); err != nil {
+	if err := r.validateResult(request, obj, result); err != nil {
 		return reconcile.Result{}, err
 	}
 
-	if err := r.checkMembers(result); err != nil {
-		return reconcile.Result{}, err
-	}
-
-	applied, err := r.apply(ctx, obj, result.applied, true, tr)
+	applied, err := r.applyResult(ctx, obj, owned, result, tr)
 	if err != nil {
 		return reconcile.Result{}, err
-	}
-	detached, err := r.apply(ctx, obj, result.detached, false, tr)
-	if err != nil {
-		return reconcile.Result{}, err
-	}
-	patched, err := r.patch(ctx, result.patched, tr)
-	if err != nil {
-		return reconcile.Result{}, err
-	}
-	if err := r.remove(ctx, result.deleted, tr); err != nil {
-		return reconcile.Result{}, err
-	}
-	if result.Pruning() {
-		if err := r.prune(ctx, owned, slices.Concat(applied, detached, patched), tr); err != nil {
-			return reconcile.Result{}, err
-		}
 	}
 	memberState, err := r.reconcileMembers(ctx, obj, before, result, tr)
 	if err != nil {
 		return reconcile.Result{}, err
 	}
 
-	if result.changesReady() {
-		state, details, err := computeReadyDetail(slices.Concat(applied, detached))
-		if err != nil {
-			return reconcile.Result{}, err
-		}
-		tr.statuses("", details)
-		state = memberState.combine(state, len(applied)+len(detached))
-		final := state.withOverride(result.readiness)
-		tr.ready(state, final, result.readiness != nil)
-		if err := r.writeStatus(ctx, request.redactor, before, obj, final); err != nil {
-			return reconcile.Result{}, err
-		}
-	} else if err := r.patchStatus(ctx, request.redactor, before, obj); err != nil {
+	if err := r.writeOutcome(ctx, request, before, obj, result, applied, memberState, tr); err != nil {
 		return reconcile.Result{}, err
 	}
 
-	if memberState != nil {
-		if err := errors.Join(memberState.errs...); err != nil {
-			return reconcile.Result{}, err
+	return r.next(req, result, tr), nil
+}
+
+func (r *reconciler) awaitMembers(ctx context.Context) error {
+	if !r.binding.members {
+		return nil
+	}
+
+	return r.members.waitSynced(ctx)
+}
+
+func (r *reconciler) validateResult(request *Request, obj client.Object, result *Result) error {
+	if result.err == nil {
+		result.err = request.firstErr()
+	}
+	if result.err != nil {
+		return request.redactor.error(result.err)
+	}
+	if err := result.Complete(obj, r.client.IsObjectNamespaced); err != nil {
+		return err
+	}
+
+	return r.checkMembers(result)
+}
+
+func (r *reconciler) runDeletion(ctx context.Context, req reconcile.Request, obj client.Object, tr *traceRun) (reconcile.Result, error) {
+	if r.holdsMembers(obj) {
+		tr.phase(PhaseRelease)
+
+		return r.releaseMembers(ctx, req, obj, tr)
+	}
+	if r.binding.finalize == nil {
+		r.tracker.drop(req.NamespacedName)
+		tr.forget()
+
+		return reconcile.Result{}, nil
+	}
+	tr.phase(PhaseFinalize)
+
+	return r.runFinalizer(ctx, obj, tr)
+}
+
+func (r *reconciler) addFinalizer(ctx context.Context, obj client.Object) error {
+	before := obj.DeepCopyObject().(client.Object)
+	controllerutil.AddFinalizer(obj, r.finalizer)
+	spanCtx, end := startFinalizerSpan(ctx, obj, "add")
+	err := r.client.Patch(spanCtx, obj, client.MergeFrom(before))
+	end(err)
+	if err != nil {
+		return fmt.Errorf("add finalizer %s: %w", r.finalizer, err)
+	}
+
+	return nil
+}
+
+type appliedObjects struct {
+	applied  []client.Object
+	detached []client.Object
+}
+
+func (a appliedObjects) all() []client.Object {
+	return slices.Concat(a.applied, a.detached)
+}
+
+func (r *reconciler) applyResult(ctx context.Context, obj client.Object, owned []client.Object, result *Result, tr *traceRun) (appliedObjects, error) {
+	applied, err := r.apply(ctx, obj, result.applied, true, tr)
+	if err != nil {
+		return appliedObjects{}, err
+	}
+	detached, err := r.apply(ctx, obj, result.detached, false, tr)
+	if err != nil {
+		return appliedObjects{}, err
+	}
+	patched, err := r.patch(ctx, result.patched, tr)
+	if err != nil {
+		return appliedObjects{}, err
+	}
+	if err := r.remove(ctx, result.deleted, tr); err != nil {
+		return appliedObjects{}, err
+	}
+	if result.Pruning() {
+		if err := r.prune(ctx, owned, slices.Concat(applied, detached, patched), tr); err != nil {
+			return appliedObjects{}, err
 		}
 	}
 
-	return r.next(req, result, tr), nil
+	return appliedObjects{applied: applied, detached: detached}, nil
+}
+
+func (r *reconciler) writeOutcome(ctx context.Context, request *Request, before, obj client.Object, result *Result, objects appliedObjects, memberState *memberState, tr *traceRun) error {
+	if result.changesReady() {
+		state, details, err := computeReadyDetail(objects.all())
+		if err != nil {
+			return err
+		}
+		tr.statuses("", details)
+		state = memberState.combine(state, len(objects.all()))
+		final := state.withOverride(result.readiness)
+		tr.ready(state, final, result.readiness != nil)
+		if err := r.writeStatus(ctx, request.redactor, before, obj, final); err != nil {
+			return err
+		}
+	} else if err := r.patchStatus(ctx, request.redactor, before, obj); err != nil {
+		return err
+	}
+
+	if memberState != nil {
+		return errors.Join(memberState.errs...)
+	}
+
+	return nil
 }
 
 func (r *reconciler) request(ctx context.Context, subject client.Object, owned []client.Object, tr *traceRun) (*Request, *readRun) {

@@ -112,9 +112,29 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 		Singular: strings.ToLower(kind),
 	}
 	sample := reflect.New(t).Interface()
+	if err := constrainValidations(&root, sample, kind); err != nil {
+		return nil, err
+	}
+	if s, ok := sample.(shortNamer); ok {
+		names.ShortNames = s.ShortNames()
+	}
+
+	return &apiextensionsv1.CustomResourceDefinition{
+		APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition",
+		Name: plural + "." + gv.Group, Annotations: annotationsOf(sample),
+		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
+			Group:    gv.Group,
+			Names:    names,
+			Scope:    ScopeOf(sample),
+			Versions: []apiextensionsv1.CustomResourceDefinitionVersion{versionOf(gv, root, sample)},
+		},
+	}, nil
+}
+
+func constrainValidations(root *apiextensionsv1.JSONSchemaProps, sample any, kind string) error {
 	if name, ok := SingletonOf(sample); ok {
 		if ScopeOf(sample) != Cluster {
-			return nil, fmt.Errorf("%s has a Singleton name, so it must be cluster-scoped", kind)
+			return fmt.Errorf("%s has a Singleton name, so it must be cluster-scoped", kind)
 		}
 		root.XValidations = append(root.XValidations, apiextensionsv1.ValidationRule{
 			Rule:    fmt.Sprintf("self.metadata.name == %q", name),
@@ -126,16 +146,21 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 			root.XValidations[i].FieldPath = ".metadata"
 		}
 	}
-	if s, ok := sample.(shortNamer); ok {
-		names.ShortNames = s.ShortNames()
-	}
-	var annotations map[string]string
+
+	return nil
+}
+
+func annotationsOf(sample any) map[string]string {
 	if a, ok := sample.(annotator); ok {
 		if src := a.CRDAnnotations(); len(src) > 0 {
-			annotations = maps.Clone(src)
+			return maps.Clone(src)
 		}
 	}
 
+	return nil
+}
+
+func versionOf(gv schema.GroupVersion, root apiextensionsv1.JSONSchemaProps, sample any) apiextensionsv1.CustomResourceDefinitionVersion {
 	version := apiextensionsv1.CustomResourceDefinitionVersion{
 		Name:    gv.Version,
 		Served:  true,
@@ -160,16 +185,7 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 		}
 	}
 
-	return &apiextensionsv1.CustomResourceDefinition{
-		APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition",
-		Name: plural + "." + gv.Group, Annotations: annotations,
-		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
-			Group:    gv.Group,
-			Names:    names,
-			Scope:    ScopeOf(sample),
-			Versions: []apiextensionsv1.CustomResourceDefinitionVersion{version},
-		},
-	}, nil
+	return version
 }
 
 // Resource returns the plural resource name of a kind, such as "databases" for Database.

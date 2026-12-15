@@ -65,19 +65,30 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err != nil {
 		return err
 	}
-	if err := checkPorts(servedPorts(ctx), need.any() && serves(ctx)); err != nil {
-		return err
-	}
-	options := managerOptions(ctx, opts)
-	if need.any() {
-		options.WebhookServer = webhookServerFor(ctx, store)
-	}
-
-	mgr, err := manager.New(cfg, options)
+	mgr, options, err := newManager(ctx, cfg, opts, need, store)
 	if err != nil {
 		return err
 	}
 	clientCtx := WithClient(ctx, mgr.GetClient())
+	if err := wireControllers(ctx, mgr, cfg, opts, need, store, id); err != nil {
+		return err
+	}
+	if err := addSchedule(clientCtx, mgr, opts); err != nil {
+		return err
+	}
+	if err := addHealthServer(ctx, mgr, options, opts); err != nil {
+		return err
+	}
+	if err := attachCluster(ctx, mgr, cfg); err != nil {
+		return err
+	}
+
+	defer flushTracing(ctx)
+
+	return mgr.Start(clientCtx)
+}
+
+func wireControllers(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opts Options, need webhooksNeeded, store *certStore, id webhookIdentity) error {
 	router := routerOf(opts)
 	members, err := memberRegistryOf(mgr, opts, router)
 	if err != nil {
@@ -86,8 +97,32 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err := addIndexes(ctx, mgr, *router.bindings); err != nil {
 		return err
 	}
-	var controllers manager.Manager = mgr
 	gate := make(chan struct{})
+	if err := registerBindings(ctx, mgr, store, gate, opts, router, members); err != nil {
+		return err
+	}
+	if !need.any() {
+		return nil
+	}
+
+	return addWebhooks(ctx, mgr, cfg, opts, router, need, store, gate, id)
+}
+
+func newManager(ctx context.Context, cfg *rest.Config, opts Options, need webhooksNeeded, store *certStore) (manager.Manager, manager.Options, error) {
+	if err := checkPorts(servedPorts(ctx), need.any() && serves(ctx)); err != nil {
+		return nil, manager.Options{}, err
+	}
+	options := managerOptions(ctx, opts)
+	if need.any() {
+		options.WebhookServer = webhookServerFor(ctx, store)
+	}
+	mgr, err := manager.New(cfg, options)
+
+	return mgr, options, err
+}
+
+func registerBindings(ctx context.Context, mgr manager.Manager, store *certStore, gate chan struct{}, opts Options, router *Router, members *memberRegistry) error {
+	var controllers manager.Manager = mgr
 	if store != nil {
 		controllers = gatedManager{Manager: mgr, gate: gate}
 	}
@@ -96,24 +131,27 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 			return err
 		}
 	}
-	if need.any() {
-		if err := addWebhooks(ctx, mgr, cfg, opts, router, need, store, gate, id); err != nil {
-			return err
-		}
+
+	return nil
+}
+
+func addSchedule(clientCtx context.Context, mgr manager.Manager, opts Options) error {
+	if opts.Schedule == nil {
+		return nil
 	}
-	if opts.Schedule != nil {
-		sched := schedule.New()
-		opts.Schedule(clientCtx, sched)
-		if err := sched.Check(); err != nil {
-			return fmt.Errorf("schedule: %w", err)
-		}
-		if err := mgr.Add(sched.Runnable(clientCtx)); err != nil {
-			return fmt.Errorf("register schedule: %w", err)
-		}
+	sched := schedule.New()
+	opts.Schedule(clientCtx, sched)
+	if err := sched.Check(); err != nil {
+		return fmt.Errorf("schedule: %w", err)
 	}
-	if err := addHealthServer(ctx, mgr, options, opts); err != nil {
-		return err
+	if err := mgr.Add(sched.Runnable(clientCtx)); err != nil {
+		return fmt.Errorf("register schedule: %w", err)
 	}
+
+	return nil
+}
+
+func attachCluster(ctx context.Context, mgr manager.Manager, cfg *rest.Config) error {
 	executor, err := NewPodExecutor(cfg)
 	if err != nil {
 		return err
@@ -126,9 +164,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	attachLogs(ctx, logReader)
 	attachClient(ctx, mgr.GetClient())
 
-	defer flushTracing(ctx)
-
-	return mgr.Start(clientCtx)
+	return nil
 }
 
 func addHealthServer(ctx context.Context, mgr manager.Manager, options manager.Options, opts Options) error {

@@ -149,6 +149,27 @@ func (r *reconciler) recordedMembers(subject client.Object) []string {
 	return names
 }
 
+type memberReach struct {
+	ctx     context.Context
+	members *memberRegistry
+	reached map[string]reachedMember
+}
+
+type reachedMember struct {
+	member *member
+	err    error
+}
+
+func (m *memberReach) resolve(name string) (*member, error) {
+	if got, ok := m.reached[name]; ok {
+		return got.member, got.err
+	}
+	found, err := m.members.resolve(m.ctx, name)
+	m.reached[name] = reachedMember{found, err}
+
+	return found, err
+}
+
 func (r *reconciler) reconcileMembers(ctx context.Context, subject, before client.Object, result *Result, tr *traceRun) (*memberState, error) {
 	if !r.binding.members || (!result.applies && len(result.toMembers) == 0) {
 		return nil, nil
@@ -156,37 +177,48 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 	holds := controllerutil.ContainsFinalizer(subject, r.memberFinalizer)
 	recorded := r.recordedMembers(subject)
 	state := &memberState{trace: tr}
-	type reached struct {
-		member *member
-		err    error
-	}
-	reach := map[string]reached{}
-	resolve := func(name string) (*member, error) {
-		if got, ok := reach[name]; ok {
-			return got.member, got.err
-		}
-		m, err := r.members.resolve(ctx, name)
-		reach[name] = reached{m, err}
+	reach := &memberReach{ctx: ctx, members: r.members, reached: map[string]reachedMember{}}
 
-		return m, err
-	}
-
-	var targeted []string
-	for _, to := range result.toMembers {
-		if _, err := resolve(to.member); err == nil && len(to.objs) > 0 {
-			targeted = append(targeted, to.member)
-		}
-	}
+	targeted := targetedMembers(result, reach)
 	if len(targeted) > 0 {
 		if err := r.setMemberState(ctx, subject, before, true, slices.Concat(recorded, targeted)); err != nil {
 			return nil, err
 		}
 	}
 
+	failed, keep, err := r.applyToMembers(ctx, subject, result, state, reach, tr)
+	if err != nil {
+		return nil, err
+	}
+
+	if !result.prunesMembers() || !holds {
+		return state, nil
+	}
+	swept := r.sweepMembers(ctx, subject, state, reach, failed, keep, tr)
+	remaining := remainingMembers(targeted, recorded, swept, state, reach)
+	if len(remaining) == 0 && state.problems == 0 {
+		return state, r.setMemberState(ctx, subject, before, false, nil)
+	}
+
+	return state, r.setMemberState(ctx, subject, before, true, remaining)
+}
+
+func targetedMembers(result *Result, reach *memberReach) []string {
+	var targeted []string
+	for _, to := range result.toMembers {
+		if _, err := reach.resolve(to.member); err == nil && len(to.objs) > 0 {
+			targeted = append(targeted, to.member)
+		}
+	}
+
+	return targeted
+}
+
+func (r *reconciler) applyToMembers(ctx context.Context, subject client.Object, result *Result, state *memberState, reach *memberReach, tr *traceRun) (map[string]bool, map[string]map[string]bool, error) {
 	failed := map[string]bool{}
 	keep := map[string]map[string]bool{}
 	for _, to := range result.toMembers {
-		m, err := resolve(to.member)
+		m, err := reach.resolve(to.member)
 		if err != nil {
 			state.fail(to.member, memberReasonOf(err), err)
 			failed[to.member] = true
@@ -203,29 +235,38 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 		}
 		v, details, err := computeReadyDetail(applied)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		tr.statuses(to.member, details)
 		state.add(to.member, len(applied), v)
-		keep[to.member] = map[string]bool{}
-		for _, obj := range applied {
-			key, err := identity(Scheme(), obj)
-			if err != nil {
-				return nil, err
-			}
-			keep[to.member][key] = true
+		if keep[to.member], err = appliedKeys(applied); err != nil {
+			return nil, nil, err
 		}
 	}
 
-	if !result.prunesMembers() || !holds {
-		return state, nil
+	return failed, keep, nil
+}
+
+func appliedKeys(applied []client.Object) (map[string]bool, error) {
+	keys := map[string]bool{}
+	for _, obj := range applied {
+		key, err := identity(Scheme(), obj)
+		if err != nil {
+			return nil, err
+		}
+		keys[key] = true
 	}
+
+	return keys, nil
+}
+
+func (r *reconciler) sweepMembers(ctx context.Context, subject client.Object, state *memberState, reach *memberReach, failed map[string]bool, keep map[string]map[string]bool, tr *traceRun) map[string]bool {
 	swept := map[string]bool{}
 	for _, name := range r.members.names() {
 		if failed[name] {
 			continue
 		}
-		m, err := resolve(name)
+		m, err := reach.resolve(name)
 		if err != nil {
 			continue
 		}
@@ -237,21 +278,23 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 		}
 		swept[name] = true
 	}
+
+	return swept
+}
+
+func remainingMembers(targeted, recorded []string, swept map[string]bool, state *memberState, reach *memberReach) []string {
 	remaining := slices.Clone(targeted)
 	for _, name := range recorded {
 		if swept[name] {
 			continue
 		}
 		remaining = append(remaining, name)
-		if _, err := resolve(name); err != nil && !state.has(name) {
+		if _, err := reach.resolve(name); err != nil && !state.has(name) {
 			state.fail(name, memberReasonOf(err), err)
 		}
 	}
-	if len(remaining) == 0 && state.problems == 0 {
-		return state, r.setMemberState(ctx, subject, before, false, nil)
-	}
 
-	return state, r.setMemberState(ctx, subject, before, true, remaining)
+	return remaining
 }
 
 func (r *reconciler) setMemberState(ctx context.Context, subject, before client.Object, finalizer bool, names []string) error {
