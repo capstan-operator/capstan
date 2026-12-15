@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"gotest.tools/gotestsum/testjson"
 
@@ -88,7 +89,7 @@ func (r *testReport) packageLine(name string, pkg *testjson.Package) {
 	if pkg.Result() == testjson.ActionFail {
 		status, tone = "FAIL", console.Error
 	}
-	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, terminal.Elapsed(pkg.Elapsed())))
+	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, formatDuration(pkg.Elapsed())))
 	if cover, ok := r.coverage[name]; ok {
 		line += r.out.Paint(console.Muted, "  "+cover)
 	}
@@ -117,7 +118,7 @@ func (r *testReport) table(execution *testjson.Execution, coverage bool) {
 			continue
 		}
 		passed, failed, skipped = passed+len(pkg.Passed), failed+len(pkg.Failed), skipped+len(pkg.Skipped)
-		row := []string{name, fmt.Sprint(len(pkg.Passed)), r.count(console.Error, len(pkg.Failed)), r.count(console.Warning, len(pkg.Skipped)), terminal.Elapsed(pkg.Elapsed())}
+		row := []string{name, fmt.Sprint(len(pkg.Passed)), r.count(console.Error, len(pkg.Failed)), r.count(console.Warning, len(pkg.Skipped)), formatDuration(pkg.Elapsed())}
 		if coverage {
 			row = append(row, r.coverage[name])
 		}
@@ -127,7 +128,7 @@ func (r *testReport) table(execution *testjson.Execution, coverage bool) {
 		r.out.Line("No tests to run.")
 		return
 	}
-	total := []string{"Total", fmt.Sprint(passed), r.count(console.Error, failed), r.count(console.Warning, skipped), terminal.Elapsed(execution.Elapsed())}
+	total := []string{"Total", fmt.Sprint(passed), r.count(console.Error, failed), r.count(console.Warning, skipped), formatDuration(execution.Elapsed())}
 	if coverage {
 		total = append(total, "")
 	}
@@ -162,8 +163,12 @@ func (r *testReport) slowest(execution *testjson.Execution) {
 	}
 	r.out.NewLine()
 	r.out.Line("Slowest tests:")
+	width := 0
 	for _, c := range cases {
-		r.out.Linef("  %s  %s.%s", r.out.Paint(console.Muted, terminal.Elapsed(c.Elapsed)), c.Package, c.Test)
+		width = max(width, len(formatDuration(c.Elapsed)))
+	}
+	for _, c := range cases {
+		r.out.Linef("  %s  %s.%s", r.out.Paint(console.Muted, fmt.Sprintf("%*s", width, formatDuration(c.Elapsed))), c.Package, c.Test)
 	}
 }
 
@@ -189,4 +194,12 @@ func (r *testReport) failures(execution *testjson.Execution) {
 		r.out.NewLine()
 		r.out.Line(strings.Join(r.stderr, "\n"))
 	}
+}
+
+func formatDuration(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+
+	return terminal.Elapsed(d)
 }
