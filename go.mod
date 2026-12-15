@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	charm.land/lipgloss/v2 v2.1.1
+	github.com/creack/pty v1.1.24
 	github.com/gkampitakis/go-snaps v0.5.26
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
