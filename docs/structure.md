@@ -33,9 +33,21 @@ team-operator/
 │   ├── tests.go
 │   └── feature/
 │       └── about_test.go
+├── .agents/
+│   └── skills/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── AGENTS.md
+├── CLAUDE.md
 ├── Dockerfile
+├── kind.yaml
+├── .air.toml
+├── .golangci.yml
 ├── .gitignore
 ├── .env.example
+├── LICENSE.md
+├── README.md
 └── go.mod
 ```
 
@@ -80,9 +92,11 @@ func main() {
 }
 ```
 
-The `Dockerfile` builds the binary and runs `/operator run`. `.gitignore` lists `deploy/`, `.env` and `/bin/`, so the generated manifests stay out of the repository. `.env.example` lists the variables that `services.New` reads.
+The `Dockerfile` builds the binary and runs `/operator run`. `.gitignore` lists `deploy/`, `.env`, `/bin/`, `go.work` and `go.work.sum`, so the generated manifests stay out of the repository. `.env.example` lists the variables that `services.New` reads.
 
-The starter also holds `AGENTS.md` and a `.agents/skills` directory. They teach an AI coding agent how this operator works. See [Development](development.md).
+`kind.yaml` describes a local [kind](https://kind.sigs.k8s.io) cluster. `.air.toml` tells `capstan dev` which files to watch. `.golangci.yml` is the config of `capstan fmt`, and `.github/workflows/ci.yml` runs the tests and the lint.
+
+`AGENTS.md`, `CLAUDE.md` and the `.agents/skills` directory teach an AI coding agent how this operator works. See [Development](development.md).
 
 <a name="bootstrap-and-services"></a>
 ## Bootstrap and services

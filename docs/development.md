@@ -79,6 +79,8 @@ capstan dev --context work --yes
 
 The command builds your operator, applies your CRDs, and then watches your files. Saving a `.go` file, `go.mod` or `go.sum` rebuilds the operator, applies the CRDs again and restarts the operator. A new field in your `Spec` is then in the cluster before the new process starts.
 
+`capstan dev` rebuilds with `air`, and `air` reads `.air.toml` in the project root. The starter holds that file. Without it, the command stops and says to copy it from a new project.
+
 The operator runs `run --local`. With `--local`, leader election is off, so a local run takes no lock in the cluster.
 
 The framework reads its settings from the process environment. It does not load a `.env` file. Set a variable in your shell before you start the command:
@@ -92,7 +94,7 @@ See [Configuration](configuration.md#environment-configuration).
 <a name="ports"></a>
 ### Ports
 
-Three flags set the ports of the local operator:
+Four flags set the ports of the local operator:
 
 | Flag | Default | Serves |
 |---|---|---|
@@ -129,7 +131,7 @@ The operator serves the webhooks on `--webhook-port` with that certificate. A fi
 
 When you stop the command, it deletes the webhook configurations and points the CRDs back at the Service. A later [deploy](deployment.md) starts clean. If the command is killed, run it again and stop it to clean up.
 
-The command runs webhooks only on a kind cluster. On another cluster, the operator logs one warning and serves no webhooks. The command finds the node with the Docker CLI, so Podman is not supported.
+The command runs webhooks only on a kind cluster. On another cluster, the command prints `webhooks: off, <context> is not a kind cluster` and the operator serves no webhooks. The command finds the node with the Docker CLI, so Podman is not supported.
 
 <a name="asking-why-an-object-is-not-ready"></a>
 ### Asking why an object is not ready

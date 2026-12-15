@@ -58,7 +58,7 @@ You can also install it with Go:
 go install github.com/capstan-operator/capstan/cmd/capstan@latest
 ```
 
-Run `capstan version` to check the install.
+Run `capstan version` or `capstan --version` to check the install. Both print the installed release.
 
 > [!NOTE]
 > `OPERATOR_CLI_SOURCE` is only for developing the framework itself. When it names a folder that holds `framework/` and `operator/`, `capstan new` copies the starter from that folder and points `go.mod` at the local framework. The `replace` line holds a path on your machine, so `docker build` cannot read it and `go mod download` fails in the starter `Dockerfile`. Build the image only from a project made without `OPERATOR_CLI_SOURCE`. Leave it unset to use the latest starter and the latest release.
@@ -69,13 +69,13 @@ Run `capstan version` to check the install.
 `capstan new`, `capstan list` and `capstan` alone check for a newer release, after the banner and before they start their work. No other command checks. When there is a newer release, `capstan` prints a line on stderr, in yellow when stderr is a terminal:
 
 ```text
-Update available: v0.1.1 -> v0.1.2. Run "capstan self-update".
+Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
 ```
 
 In a terminal, `capstan` then asks whether to update. The default is no:
 
 ```text
-Update available: v0.1.1 -> v0.1.2. Run "capstan self-update".
+Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
 Update now? [y/N]
 ```
 
@@ -95,10 +95,10 @@ The command prints each step:
 
 ```text
 Checking the latest release...
-Latest release: v0.1.2
-Downloading capstan v0.1.2
+Latest release: v0.1.9
+Downloading capstan v0.1.9
 Verifying the checksum... ok
-Updated capstan from v0.1.1 to v0.1.2.
+Updated capstan from v0.1.8 to v0.1.9.
 ```
 
 A binary installed with `go install` updates with `go install`. A binary installed with Homebrew updates with `brew upgrade --cask capstan-operator/tap/capstan`. Any other binary downloads the archive for your system from the latest release, checks its sha256 sum and replaces itself. The folder of the binary must be writable. The command says so when the binary is already up to date.
@@ -122,7 +122,7 @@ capstan new hello-world
 cd hello-world
 ```
 
-The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path. The folder must not exist, or it must be empty. In a terminal, it then asks four questions:
+The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions:
 
 ```text
 Go module path [hello-world]
@@ -146,7 +146,16 @@ Without a terminal on standard input or output, or with `CI` set, `capstan new` 
 capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind
 ```
 
-The CLI then downloads the latest starter into the new folder and requires the latest framework release. It sets the module path, `Name` and `Group`, creates the resource, runs `go mod tidy`, builds the project and creates the cluster. It prints one line for each step.
+The CLI then downloads the latest starter into the new folder and requires the latest framework release. It sets the module path, `Name` and `Group`, creates the resource, runs `go mod tidy`, builds the project and creates the cluster. It prints one line for each step, with the time it took. This run made a resource and no cluster:
+
+```text
+Downloading starter  2.96s
+Requiring capstan latest  11.78s
+Setting the module path  4ms
+Creating resource Greeting  2ms
+Resolving modules  104ms
+Building  8.43s
+```
 
 In a terminal, `capstan new` starts with a banner and ends with the next steps in a box that is at most 80 columns wide. The next steps leave out what the CLI already did: with the defaults, it did not create a resource or a cluster, so the box shows both:
 
@@ -181,7 +190,7 @@ The starter has no resource, but its tests pass. Run them to check your setup:
 go test ./...
 ```
 
-The starter also holds `AGENTS.md` and a `.agents/skills` directory for your AI coding agent. See [Development](development.md#developing-with-ai-agents).
+The starter also holds `.air.toml` for `capstan dev`, `AGENTS.md` and a `.agents/skills` directory for your AI coding agent. See [Development](development.md#developing-with-ai-agents).
 
 <a name="adding-your-first-resource"></a>
 ### Adding your first resource
@@ -336,7 +345,7 @@ The CLI only forwards a command to your own binary. When it is not installed, ca
 go run . about
 ```
 
-Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev`, `fmt`, `test`, `version`, `self-update` and `completion` are the exception. They belong to the CLI.
+Every `capstan <command>` in these pages works as `go run . <command>`. The commands `new`, `dev`, `fmt`, `test`, `version`, `self-update`, `list`, `completion` and `help` are the exception. They belong to the CLI.
 
 <a name="compared-with-other-frameworks"></a>
 ## Compared with other frameworks

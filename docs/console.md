@@ -125,7 +125,7 @@ var All = []operator.Command{
 }
 ```
 
-The built-in commands need no entry. Seven commands belong to the `capstan` CLI and not to your binary: `capstan new`, `capstan dev`, `capstan fmt`, `capstan test`, `capstan self-update`, `capstan version` and `capstan completion`. To run a command of your project that has one of these names, write `capstan -- <command>`.
+The built-in commands need no entry. Nine commands belong to the `capstan` CLI and not to your binary: `capstan new`, `capstan dev`, `capstan fmt`, `capstan test`, `capstan self-update`, `capstan version`, `capstan list`, `capstan completion` and `capstan help`. To run a command of your project that has one of these names, write `capstan -- <command>`.
 
 `capstan completion bash`, `zsh` or `fish` prints the completion script of the CLI for that shell. It completes the commands of the CLI, not the commands of your project.
 
@@ -211,6 +211,7 @@ capstan schedule:list
 |---|---|
 | `about` | Shows the name, the group, the ports, the framework version and the kinds |
 | `build` | Writes the CRDs, the RBAC, the Deployment and the webhook configurations to `deploy/`, and checks for [breaking changes](versions.md#catching-breaking-changes) |
+| `explain` | Says [why an object](debugging.md#explaining-an-object) is in its state |
 | `install` | Applies the CRDs to the cluster in your kubeconfig |
 | `make:resource` | Writes a [resource](resources.md) with its controller, factory and test |
 | `make:settings` | Writes a [settings kind](settings.md) |
@@ -218,6 +219,29 @@ capstan schedule:list
 | `migrate` | [Rewrites stored objects](versions.md#rewriting-stored-objects) in the stored version |
 | `run` | Runs the controllers until the process stops |
 | `schedule:list` | Lists the scheduled tasks and their next run |
+
+`install` takes these flags:
+
+| Flag | Use |
+|---|---|
+| `--print` | Writes the manifests to standard output and applies nothing |
+| `--webhook-url` | Points the webhooks at this URL in place of the Service, for an operator that runs outside the cluster |
+| `--webhook-cert-dir` | The folder of the certificate that the process behind `--webhook-url` serves |
+| `--remove-webhooks` | Deletes the webhook configurations and points the CRDs back at the Service |
+| `--has-webhooks` | Prints `true` or `false` for whether the operator has webhooks |
+
+`explain` takes a kind and a name, and these flags:
+
+| Flag | Use |
+|---|---|
+| `-n`, `--namespace` | The namespace of the object |
+| `-o`, `--output` | `text` or `json` |
+| `--pod` | The operator pod to ask |
+| `--operator-namespace` | The namespace of the operator pods |
+| `--debug-port` | The debug port of the operator |
+| `--kubeconfig`, `--context` | The cluster to use |
+
+See [Debugging](debugging.md) for what each flag does.
 
 <a name="testing-commands"></a>
 ## Testing commands
