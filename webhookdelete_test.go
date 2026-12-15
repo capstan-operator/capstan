@@ -1,10 +1,12 @@
 package operator
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,8 +18,12 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/recorder"
+	eventsv1 "k8s.io/api/events/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 	"sigs.k8s.io/yaml"
 )
@@ -25,15 +31,35 @@ import (
 type recordedEvent struct{ typ, reason, note string }
 
 type eventSink struct {
-	recorder.EventRecorder
-	mu     sync.Mutex
-	events []recordedEvent
+	mu         sync.Mutex
+	events     []recordedEvent
+	namespaces []string
+	terminated map[string]bool
 }
 
-func (s *eventSink) Eventf(_, _ runtime.Object, eventtype, reason, _, note string, args ...any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.events = append(s.events, recordedEvent{eventtype, reason, fmt.Sprintf(note, args...)})
+func (s *eventSink) client() client.Client {
+	return fake.NewClientBuilder().WithScheme(Scheme()).WithInterceptorFuncs(interceptor.Funcs{
+		Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+			ev, ok := obj.(*eventsv1.Event)
+			if !ok {
+				return nil
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.terminated[ev.Namespace] {
+				return &apierrors.StatusError{ErrStatus: metav1.Status{
+					Status:  metav1.StatusFailure,
+					Code:    http.StatusForbidden,
+					Reason:  metav1.StatusReasonForbidden,
+					Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{{Type: corev1.NamespaceTerminatingCause}}},
+				}}
+			}
+			s.events = append(s.events, recordedEvent{ev.Type, ev.Reason, ev.Note})
+			s.namespaces = append(s.namespaces, ev.Namespace)
+
+			return nil
+		},
+	}).Build()
 }
 
 func (s *eventSink) recorded() []recordedEvent {
@@ -66,9 +92,11 @@ func admitConfigMap(t *testing.T, w *Webhook, req admission.Request, sink *event
 	w.subject = reflect.TypeFor[*corev1.ConfigMap]()
 	handler := &admissionHandler{
 		group:    &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}},
-		reader:   &reconciler{binding: &Binding{}, recorder: sink},
+		reader:   &reconciler{binding: &Binding{}, client: sink.client()},
 		declared: &Binding{},
 		budget:   time.Second,
+
+		namespace: "ops",
 	}
 
 	return handler.Handle(t.Context(), req)
@@ -358,5 +386,21 @@ func TestTheOperatorRefusesToStartWithAMutateHandlerThatUsesOnDelete(t *testing.
 
 	if err == nil || !strings.Contains(err.Error(), "mutate ConfigMap handler cannot use OnDelete") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAnEventForATerminatingNamespaceIsCreatedInTheOperatorNamespace(t *testing.T) {
+	sink := &eventSink{terminated: map[string]bool{"caches": true}}
+	router := &Router{webhooks: &[]*Webhook{}}
+	w := router.Validate(func(r *Request, _, _ *corev1.ConfigMap) error {
+		r.Event(Normal, "DeleteRequested", "asked")
+
+		return nil
+	}).OnDelete()
+
+	admitConfigMap(t, w, deleteRequest(authenticationv1.UserInfo{Username: "ada"}, false), sink)
+
+	if got := sink.recorded(); len(got) != 1 || !slices.Equal(sink.namespaces, []string{"ops"}) {
+		t.Fatalf("events = %+v in %v", got, sink.namespaces)
 	}
 }

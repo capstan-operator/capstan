@@ -265,6 +265,7 @@ func (c *Cluster) boot() {
 		}
 		c.namespace = ns.Name
 		c.t.Setenv("WATCH_NAMESPACE", c.namespace)
+		c.t.Setenv("POD_NAMESPACE", c.namespace)
 		c.createExtraNamespaces()
 		c.startMembers()
 

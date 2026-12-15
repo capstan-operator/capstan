@@ -393,7 +393,13 @@ func checkTarget(name string) error {
 }
 
 func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	root, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
+	src = root
+	copied := 0
+	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -419,8 +425,18 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
+		copied++
+
 		return os.WriteFile(target, data, info.Mode().Perm())
 	})
+	if err != nil {
+		return err
+	}
+	if copied == 0 {
+		return fmt.Errorf("the starter at %s has no files", src)
+	}
+
+	return nil
 }
 
 func addReplace(gomod, framework string) error {

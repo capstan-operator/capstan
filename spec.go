@@ -183,6 +183,9 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		return nil, err
 	}
 	roles := []runtime.Object{role(opts.Name, target.watchNamespace, slices.Concat(scoped.Namespaced, opts.Permissions))}
+	if validating && target.watchNamespace != target.namespace {
+		roles = append(roles, role(opts.Name+"-events", target.namespace, eventRules()))
+	}
 	if cluster := append(scoped.Cluster, certs.cluster...); len(cluster) > 0 {
 		roles = append(roles, clusterRole(cluster))
 	}

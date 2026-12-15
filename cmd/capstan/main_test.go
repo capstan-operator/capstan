@@ -194,6 +194,43 @@ func TestNewFailsWhenTheSourceIsWrong(t *testing.T) {
 	}
 }
 
+func TestNewFollowsAStarterThatIsASymlink(t *testing.T) {
+	src := t.TempDir()
+	if err := os.Symlink(repoRoot, filepath.Join(src, "framework")); err != nil {
+		t.Fatal(err)
+	}
+	starter := filepath.Join(t.TempDir(), "starter")
+	writeStarter(t, starter)
+	if err := os.Symlink(starter, filepath.Join(src, "operator")); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+
+	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo", "--module=app")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demo", "main.go")); err != nil {
+		t.Errorf("missing main.go: %v", err)
+	}
+}
+
+func TestNewFailsWithAClearErrorWhenTheStarterHasNoFiles(t *testing.T) {
+	src := t.TempDir()
+	for _, dir := range []string{"operator", "framework"} {
+		if err := os.MkdirAll(filepath.Join(src, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out, code := operatorIn(t, t.TempDir(), []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo")
+
+	if code != 1 || !strings.Contains(out, "has no files") || strings.Contains(out, "go.mod update failed") {
+		t.Fatalf("got %d: %s", code, out)
+	}
+}
+
 func TestNewRefusesANonEmptyTarget(t *testing.T) {
 	src := fakeSource(t)
 	dir := t.TempDir()

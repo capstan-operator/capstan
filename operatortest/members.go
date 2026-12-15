@@ -84,7 +84,6 @@ func (c *Cluster) startMembers() {
 	if len(c.memberNames) == 0 {
 		return
 	}
-	c.t.Setenv("POD_NAMESPACE", c.namespace)
 	c.members = map[string]*Member{}
 	for _, name := range c.memberNames {
 		m := &Member{cluster: c, name: name}
