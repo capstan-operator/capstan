@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
@@ -246,14 +245,6 @@ func TestCapstanTestExitsOneAndShowsTheCompilerMessageOnABuildError(t *testing.T
 
 func TestSlowestTestsLineUpWhenMillisecondsMeetSeconds(t *testing.T) {
 	matchSnapshot(t, replay(t, "slow", 0, testOptions{}))
-}
-
-func TestDurationsUnderASecondAreWholeMillisecondsAndLongerOnesHaveTwoDecimals(t *testing.T) {
-	for d, want := range map[time.Duration]string{0: "0ms", 656 * time.Millisecond: "656ms", time.Second: "1.00s", 5910 * time.Millisecond: "5.91s", 65 * time.Second: "1m 5s"} {
-		if got := formatDuration(d); got != want {
-			t.Errorf("formatDuration(%v) = %q, want %q", d, got, want)
-		}
-	}
 }
 
 func TestACachedPackageSaysCachedAndTheTotalCountsOnlyThePackagesThatRan(t *testing.T) {

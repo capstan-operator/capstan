@@ -1,12 +1,21 @@
 package ui
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/terminal"
 )
+
+func Duration(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+
+	return terminal.Elapsed(d)
+}
 
 const spinnerDelay = time.Second
 
@@ -74,7 +83,7 @@ func (t *Task) end(result outcome, text string) {
 	t.ended = true
 	if result != failed {
 		colors := terminal.Detect(t.c.Stderr())
-		text += "  " + terminal.Muted.Paint(terminal.Elapsed(time.Since(t.start)), colors)
+		text += "  " + terminal.Muted.Paint(Duration(time.Since(t.start)), colors)
 	}
 	switch {
 	case t.spinner != nil:

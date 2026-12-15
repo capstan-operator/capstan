@@ -6,11 +6,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/capstan-operator/capstan/console"
 )
 
-var elapsed = regexp.MustCompile(`(?m)  \d+(\.\d+)?(ms|s)$`)
+var elapsed = regexp.MustCompile(`(?m)  \d+(\.\d+)?(ms|s|m \d+s)$`)
 
 func run(work func(c *console.Console)) string {
 	var out, errs bytes.Buffer
@@ -66,5 +67,13 @@ func TestAStepEndsOnlyOnce(t *testing.T) {
 
 	if want := "Building  <time>\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestDurationsUnderASecondAreWholeMillisecondsAndLongerOnesHaveTwoDecimals(t *testing.T) {
+	for d, want := range map[time.Duration]string{0: "0ms", 656 * time.Millisecond: "656ms", time.Second: "1.00s", 5910 * time.Millisecond: "5.91s", 65 * time.Second: "1m 5s"} {
+		if got := Duration(d); got != want {
+			t.Errorf("Duration(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
-	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
 )
 
@@ -142,7 +141,7 @@ func (r *testReport) table(execution *testjson.Execution, coverage bool) {
 		r.out.Line("No tests to run.")
 		return
 	}
-	totalElapsed := formatDuration(ran)
+	totalElapsed := ui.Duration(ran)
 	if allCached {
 		totalElapsed = "all cached"
 	}
@@ -158,7 +157,7 @@ func (r *testReport) elapsed(name string, pkg *testjson.Package) string {
 		return "cached"
 	}
 
-	return formatDuration(pkg.Elapsed())
+	return ui.Duration(pkg.Elapsed())
 }
 
 func (r *testReport) count(tone console.Tone, n int) string {
@@ -191,10 +190,10 @@ func (r *testReport) slowest(execution *testjson.Execution) {
 	r.out.Line("Slowest tests:")
 	width := 0
 	for _, c := range cases {
-		width = max(width, len(formatDuration(c.Elapsed)))
+		width = max(width, len(ui.Duration(c.Elapsed)))
 	}
 	for _, c := range cases {
-		r.out.Linef("  %s  %s.%s", r.out.Paint(console.Muted, fmt.Sprintf("%*s", width, formatDuration(c.Elapsed))), c.Package, c.Test)
+		r.out.Linef("  %s  %s.%s", r.out.Paint(console.Muted, fmt.Sprintf("%*s", width, ui.Duration(c.Elapsed))), c.Package, c.Test)
 	}
 }
 
@@ -220,14 +219,6 @@ func (r *testReport) failures(execution *testjson.Execution) {
 		r.out.NewLine()
 		r.out.Line(strings.Join(r.stderr, "\n"))
 	}
-}
-
-func formatDuration(d time.Duration) string {
-	if d < time.Second {
-		return fmt.Sprintf("%dms", d.Milliseconds())
-	}
-
-	return terminal.Elapsed(d)
 }
 
 func setupFailed(pkg *testjson.Package) bool {

@@ -27,9 +27,9 @@ capstan fmt
 ```
 
 ```text
-go fix  0.31s
+go fix  310ms
 golangci-lint run --fix  4.20s
-golangci-lint fmt  0.52s
+golangci-lint fmt  520ms
 golangci-lint run: 1 finding left for you to fix  1.10s
 
 controllers/team/reconcile.go
