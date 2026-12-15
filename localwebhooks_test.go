@@ -81,7 +81,7 @@ func TestLocalCRDConversionUsesTheURLAndKeepsTheConversionPath(t *testing.T) {
 	def.Spec.Conversion = &apiextensionsv1.CustomResourceConversion{
 		Strategy: apiextensionsv1.WebhookConverter,
 		Webhook: &apiextensionsv1.WebhookConversion{ClientConfig: &apiextensionsv1.WebhookClientConfig{
-			Service: &apiextensionsv1.ServiceReference{Name: "svc", Namespace: "ns", Path: ptr.To("/convert")},
+			Service: &apiextensionsv1.ServiceReference{Name: "svc", Namespace: "ns", Path: new("/convert")},
 		}},
 	}
 	plain := &apiextensionsv1.CustomResourceDefinition{}

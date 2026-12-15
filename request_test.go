@@ -14,7 +14,7 @@ import (
 type conditionCarrier interface{ Condition() metav1.Condition }
 
 func secretIn(namespace, name string) *corev1.Secret {
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}
+	return &corev1.Secret{Namespace: namespace, Name: name}
 }
 
 func TestRequireReturnsAnErrorThatWritesKindMissingWhenTheObjectIsAbsent(t *testing.T) {

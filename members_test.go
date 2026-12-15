@@ -5,12 +5,11 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestToWithoutMembersOnTheControllerFailsAndSaysSo(t *testing.T) {
 	r := &reconciler{binding: &Binding{}}
-	result := To("eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page"}})
+	result := To("eu-1", &corev1.ConfigMap{Name: "page"})
 
 	err := r.checkMembers(result)
 
@@ -21,7 +20,7 @@ func TestToWithoutMembersOnTheControllerFailsAndSaysSo(t *testing.T) {
 
 func TestToWithAKindNotDeclaredWithOwnsInMembersFailsAndNamesTheKindAndTheMember(t *testing.T) {
 	r := &reconciler{binding: (&Binding{}).Members().OwnsInMembers[corev1.Service]()}
-	result := To("eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page"}})
+	result := To("eu-1", &corev1.ConfigMap{Name: "page"})
 
 	err := r.checkMembers(result)
 

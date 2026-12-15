@@ -21,7 +21,7 @@ type podReader interface {
 
 func webDeployment(namespace string) *appsv1.Deployment {
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "web"},
+		Namespace: namespace, Name: "web",
 		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{
 			MatchLabels: map[string]string{"app": "web"},
 			MatchExpressions: []metav1.LabelSelectorRequirement{
@@ -33,8 +33,8 @@ func webDeployment(namespace string) *appsv1.Deployment {
 
 func webPod(namespace, name, tier string) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name, Labels: map[string]string{"app": "web", "tier": tier}},
-		Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "web", Image: "web"}}},
+		Namespace: namespace, Name: name, Labels: map[string]string{"app": "web", "tier": tier},
+		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web", Image: "web"}}},
 	}
 }
 
@@ -126,9 +126,9 @@ func ownedProbeCluster(t *testing.T, declare func(*operator.Binding) *operator.B
 			seen = got.Name + "=" + got.Data["v"]
 		}
 
-		return operator.Apply(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "probe"}, Data: map[string]string{"out": seen}}).
-			To("eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page"}, Data: map[string]string{"v": "1"}}).
-			To("us-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "page-us"}, Data: map[string]string{"v": "2"}})
+		return operator.Apply(&corev1.ConfigMap{Name: "probe", Data: map[string]string{"out": seen}}).
+			To("eu-1", &corev1.ConfigMap{Name: "page", Data: map[string]string{"v": "1"}}).
+			To("us-1", &corev1.ConfigMap{Name: "page-us", Data: map[string]string{"v": "2"}})
 	}
 
 	return operatortest.New(t, operator.Options{
@@ -142,7 +142,7 @@ func ownedProbeCluster(t *testing.T, declare func(*operator.Binding) *operator.B
 
 func TestOwnedInAMemberReturnsTheObjectTheSubjectAppliedThereAndNilBeforeIt(t *testing.T) {
 	cluster := ownedProbeCluster(t, func(b *operator.Binding) *operator.Binding { return b.OwnsInMembers[corev1.ConfigMap]() })
-	inMember(t, cluster, "eu-1", &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "aaa-stranger"}, Data: map[string]string{"v": "0"}})
+	inMember(t, cluster, "eu-1", &corev1.ConfigMap{Name: "aaa-stranger", Data: map[string]string{"v": "0"}})
 
 	cluster.Create(namedCache("web"))
 

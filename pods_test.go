@@ -12,7 +12,7 @@ import (
 )
 
 func podIn(namespace, name string, lbls map[string]string) *corev1.Pod {
-	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name, Labels: lbls}}
+	return &corev1.Pod{Namespace: namespace, Name: name, Labels: lbls}
 }
 
 func podNames(pods []corev1.Pod) string {
@@ -25,7 +25,7 @@ func podNames(pods []corev1.Pod) string {
 }
 
 func requestWithPods(pods ...*corev1.Pod) *Request {
-	subject := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}}
+	subject := &corev1.ConfigMap{Namespace: "caches", Name: "web"}
 	objs := make([]client.Object, len(pods))
 	for i, p := range pods {
 		objs[i] = p
@@ -37,11 +37,11 @@ func requestWithPods(pods ...*corev1.Pod) *Request {
 func TestPodsOfEveryWorkloadKindFollowTheSelectorOfTheWorkload(t *testing.T) {
 	selector := &metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}
 	workloads := map[string]client.Object{
-		"Deployment":  &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}, Spec: appsv1.DeploymentSpec{Selector: selector}},
-		"StatefulSet": &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}, Spec: appsv1.StatefulSetSpec{Selector: selector}},
-		"DaemonSet":   &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}, Spec: appsv1.DaemonSetSpec{Selector: selector}},
-		"ReplicaSet":  &appsv1.ReplicaSet{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}, Spec: appsv1.ReplicaSetSpec{Selector: selector}},
-		"Job":         &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}, Spec: batchv1.JobSpec{Selector: selector}},
+		"Deployment":  &appsv1.Deployment{Namespace: "caches", Name: "web", Spec: appsv1.DeploymentSpec{Selector: selector}},
+		"StatefulSet": &appsv1.StatefulSet{Namespace: "caches", Name: "web", Spec: appsv1.StatefulSetSpec{Selector: selector}},
+		"DaemonSet":   &appsv1.DaemonSet{Namespace: "caches", Name: "web", Spec: appsv1.DaemonSetSpec{Selector: selector}},
+		"ReplicaSet":  &appsv1.ReplicaSet{Namespace: "caches", Name: "web", Spec: appsv1.ReplicaSetSpec{Selector: selector}},
+		"Job":         &batchv1.Job{Namespace: "caches", Name: "web", Spec: batchv1.JobSpec{Selector: selector}},
 	}
 	for kind, workload := range workloads {
 		t.Run(kind, func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestPodsOfEveryWorkloadKindFollowTheSelectorOfTheWorkload(t *testing.T) {
 
 func TestPodsOfAWorkloadWithMatchExpressionsKeepsOnlyThePodsThatSatisfyThemAll(t *testing.T) {
 	deployment := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"},
+		Namespace: "caches", Name: "web",
 		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{
 			MatchLabels: map[string]string{"app": "web"},
 			MatchExpressions: []metav1.LabelSelectorRequirement{
@@ -93,7 +93,7 @@ func TestPodsOfAKindItDoesNotKnowIsAnErrorThatNamesTheKind(t *testing.T) {
 }
 
 func TestPodsOfAWorkloadWithoutASelectorIsAnError(t *testing.T) {
-	_, err := requestWithPods().PodsOf(&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}})
+	_, err := requestWithPods().PodsOf(&appsv1.Deployment{Namespace: "caches", Name: "web"})
 
 	if err == nil || !strings.Contains(err.Error(), "no selector") {
 		t.Fatalf("err = %v", err)
@@ -102,7 +102,7 @@ func TestPodsOfAWorkloadWithoutASelectorIsAnError(t *testing.T) {
 
 func TestPodsOfAWorkloadWithAnInvalidExpressionIsAnError(t *testing.T) {
 	deployment := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"},
+		Namespace: "caches", Name: "web",
 		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{
 			MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "tier", Operator: "Nope"}},
 		}},
@@ -117,8 +117,8 @@ func TestPodsOfAWorkloadWithAnInvalidExpressionIsAnError(t *testing.T) {
 
 func TestPodsOfReadsThePodsOfTheNamespaceOfTheWorkload(t *testing.T) {
 	deployment := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "billing", Name: "web"},
-		Spec:       appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}},
+		Namespace: "billing", Name: "web",
+		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}},
 	}
 	r := requestWithPods(
 		podIn("caches", "web-caches", map[string]string{"app": "web"}),
@@ -143,8 +143,8 @@ func TestPodsOfANilWorkloadIsAnErrorAndNotAPanic(t *testing.T) {
 }
 
 func TestOwnedInAMemberOfARequestBuiltByHandReadsWhatReadingInGave(t *testing.T) {
-	r := NewRequest(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}}).
-		ReadingIn("eu-1", &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}})
+	r := NewRequest(&corev1.ConfigMap{Namespace: "caches", Name: "web"}).
+		ReadingIn("eu-1", &appsv1.Deployment{Namespace: "caches", Name: "web"})
 
 	got, err := r.Member("eu-1").Owned[appsv1.Deployment]()
 	none, noneErr := r.Member("eu-1").Owned[appsv1.StatefulSet]()
@@ -158,7 +158,7 @@ func TestOwnedInAMemberOfARequestBuiltByHandReadsWhatReadingInGave(t *testing.T)
 }
 
 func TestOwnedInAMemberWithoutAClusterFailsAndNamesTheMember(t *testing.T) {
-	r := NewRequest(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "caches", Name: "web"}})
+	r := NewRequest(&corev1.ConfigMap{Namespace: "caches", Name: "web"})
 
 	_, err := r.Member("eu-1").Owned[appsv1.Deployment]()
 

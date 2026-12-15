@@ -12,10 +12,10 @@ import (
 
 func statefulSet(replicas, ready int32) *appsv1.StatefulSet {
 	sts := &appsv1.StatefulSet{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},
-		ObjectMeta: metav1.ObjectMeta{Name: "sessions", Generation: 1},
-		Spec:       appsv1.StatefulSetSpec{Replicas: ptr.To(replicas)},
-		Status:     appsv1.StatefulSetStatus{ObservedGeneration: 1, Replicas: replicas, ReadyReplicas: ready, CurrentReplicas: replicas, UpdatedReplicas: replicas},
+		APIVersion: "apps/v1", Kind: "StatefulSet",
+		Name: "sessions", Generation: 1,
+		Spec:   appsv1.StatefulSetSpec{Replicas: new(replicas)},
+		Status: appsv1.StatefulSetStatus{ObservedGeneration: 1, Replicas: replicas, ReadyReplicas: ready, CurrentReplicas: replicas, UpdatedReplicas: replicas},
 	}
 
 	return sts
@@ -39,9 +39,9 @@ func TestProgressingCarriesTheKstatusMessageOfTheObjectInProgress(t *testing.T) 
 
 func TestFailedOutranksProgressing(t *testing.T) {
 	deadline := &appsv1.Deployment{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
-		ObjectMeta: metav1.ObjectMeta{Name: "web", Generation: 1},
-		Spec:       appsv1.DeploymentSpec{Replicas: ptr.To[int32](1)},
+		APIVersion: "apps/v1", Kind: "Deployment",
+		Name: "web", Generation: 1,
+		Spec: appsv1.DeploymentSpec{Replicas: ptr.To[int32](1)},
 		Status: appsv1.DeploymentStatus{ObservedGeneration: 1, Conditions: []appsv1.DeploymentCondition{
 			{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionFalse, Reason: "ProgressDeadlineExceeded"},
 		}},
@@ -85,10 +85,10 @@ func TestWithOverrideFallsBackToReadyBoolWhenStatusIsEmpty(t *testing.T) {
 }
 
 func TestOwnedLeavesOutObjectsAnotherOwnerControls(t *testing.T) {
-	subject := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "a", UID: "uid-a"}}
-	other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "b", UID: "uid-b"}}
-	mine := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "mine"}}
-	theirs := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "theirs"}}
+	subject := &corev1.ConfigMap{Name: "a", UID: "uid-a"}
+	other := &corev1.ConfigMap{Name: "b", UID: "uid-b"}
+	mine := &appsv1.StatefulSet{Name: "mine"}
+	theirs := &appsv1.StatefulSet{Name: "theirs"}
 	mine.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(subject, corev1.SchemeGroupVersion.WithKind("ConfigMap"))}
 	theirs.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(other, corev1.SchemeGroupVersion.WithKind("ConfigMap"))}
 

@@ -10,7 +10,6 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func logged(t *testing.T, level slog.Level, run func(logger *slog.Logger)) string {
@@ -22,7 +21,7 @@ func logged(t *testing.T, level slog.Level, run func(logger *slog.Logger)) strin
 }
 
 func sessionsConfigMap() *corev1.ConfigMap {
-	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "sessions", Namespace: "cache"}}
+	return &corev1.ConfigMap{Name: "sessions", Namespace: "cache"}
 }
 
 func TestALineLoggedWithTheRequestCarriesTheKindTheNamespaceAndTheName(t *testing.T) {
@@ -70,7 +69,7 @@ func TestTheLevelDecidesWhichLinesAreWritten(t *testing.T) {
 }
 
 func TestLogLinesOfARunHideTheSecretValuesItRead(t *testing.T) {
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "cache"}, Data: map[string][]byte{"token": []byte("s3cret-token")}}
+	secret := &corev1.Secret{Name: "creds", Namespace: "cache", Data: map[string][]byte{"token": []byte("s3cret-token")}}
 	r := NewRequest(sessionsConfigMap()).Reading(secret)
 	if _, err := r.Get[corev1.Secret]("creds"); err != nil {
 		t.Fatal(err)
@@ -87,7 +86,7 @@ func TestLogLinesOfARunHideTheSecretValuesItRead(t *testing.T) {
 }
 
 func TestAShortValueIsNotRedactedInTheLogs(t *testing.T) {
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "cache"}, Data: map[string][]byte{"pin": []byte("123")}}
+	secret := &corev1.Secret{Name: "creds", Namespace: "cache", Data: map[string][]byte{"pin": []byte("123")}}
 	r := NewRequest(sessionsConfigMap()).Reading(secret)
 	if _, err := r.Get[corev1.Secret]("creds"); err != nil {
 		t.Fatal(err)

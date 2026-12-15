@@ -49,7 +49,7 @@ func kindGateway(run commandRunner) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("docker network inspect %s: %w", kindNetwork, err)
 	}
-	for _, gateway := range strings.Fields(out) {
+	for gateway := range strings.FieldsSeq(out) {
 		if ip := net.ParseIP(gateway); ip != nil && ip.To4() != nil {
 			return gateway, nil
 		}
@@ -79,6 +79,11 @@ func detectWebhookHost(run commandRunner, node string, port int) (string, error)
 		return "", diag.PortInUse(os.Args[1:], port, "webhook-port")
 	}
 	defer listener.Close()
+
+	return detectWebhookHostOn(listener, run, node, port)
+}
+
+func detectWebhookHostOn(listener net.Listener, run commandRunner, node string, port int) (string, error) {
 	go func() {
 		for {
 			conn, err := listener.Accept()

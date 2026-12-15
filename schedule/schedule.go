@@ -218,12 +218,10 @@ func (r *Runner) Start(ctx context.Context) error {
 		}
 
 		tick := scope.Now(runCtx).UTC()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := r.schedule.RunDue(runCtx, tick); err != nil && !errors.Is(err, context.Canceled) {
 				logger.ErrorContext(runCtx, "scheduled tasks failed", "err", err)
 			}
-		}()
+		})
 	}
 }

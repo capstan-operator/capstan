@@ -50,7 +50,7 @@ func TestApplyDetachedLeavesNoOwnerAndSurvivesAnApplyThatPrunesEverything(t *tes
 
 func TestDeleteRemovesAnObjectTheSubjectDoesNotOwn(t *testing.T) {
 	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
-		return operator.Delete(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "target"}})
+		return operator.Delete(&corev1.ConfigMap{Name: "target"})
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
 	cluster.Create(notes("target", nil))
@@ -62,7 +62,7 @@ func TestDeleteRemovesAnObjectTheSubjectDoesNotOwn(t *testing.T) {
 
 func TestDeleteOfAnObjectThatIsAlreadyGoneIsNotAnError(t *testing.T) {
 	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
-		return operator.Delete(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "gone"}}).NotReady("Cleaned", "nothing to delete")
+		return operator.Delete(&corev1.ConfigMap{Name: "gone"}).NotReady("Cleaned", "nothing to delete")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
 
@@ -85,7 +85,7 @@ func TestRequireOfAMissingObjectWritesKindMissingAndAWatchedObjectLetsItGoOn(t *
 
 	cluster.Create(cache(1))
 	cluster.AssertCondition[fixture.Cache]("sessions", "Ready", metav1.ConditionFalse, "SecretMissing")
-	cluster.Create(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds"}, Data: map[string][]byte{"token": []byte("s3cret")}})
+	cluster.Create(&corev1.Secret{Name: "creds", Data: map[string][]byte{"token": []byte("s3cret")}})
 
 	cluster.AssertThat[fixture.Cache]("sessions", "the token", func(s *fixture.Cache) bool { return s.Status.Seen == "s3cret" })
 	cluster.AssertCondition[fixture.Cache]("sessions", "Ready", metav1.ConditionTrue, "Ready")
@@ -255,7 +255,7 @@ func TestARequeueOnlyResultKeepsTheStoredReadyCondition(t *testing.T) {
 func TestAFinalizerThatDeletesAnObjectAndReleasesLetsTheSubjectGo(t *testing.T) {
 	reconcile := func(*operator.Request, *fixture.Cache) *operator.Result { return operator.Apply() }
 	finalize := func(*operator.Request, *fixture.Cache) *operator.Result {
-		return operator.Delete(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "remote"}}).Release()
+		return operator.Delete(&corev1.ConfigMap{Name: "remote"}).Release()
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(reconcile).Finalize(finalize) })
 	cluster.Create(notes("remote", nil))

@@ -347,7 +347,7 @@ func TestTheSettingsObjectNamesTheOnlyAllowedNameAndGetsTheSchemaDefaults(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	cluster.AssertCreateRejected(&fixture.CacheSettings{Resource: operator.Resource{ObjectMeta: metav1.ObjectMeta{Name: "other"}}}, "the only allowed name is cluster")
+	cluster.AssertCreateRejected(&fixture.CacheSettings{Name: "other"}, "the only allowed name is cluster")
 
 	settings := documents(t, string(data))[0]
 	if err := cluster.Client().Create(t.Context(), settings); err != nil {
@@ -624,7 +624,7 @@ func TestBuildWithoutAnOperatorNameFailsWithAMessage(t *testing.T) {
 
 type unregistered struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 }
 
 func (u *unregistered) DeepCopyObject() runtime.Object { return u }
@@ -673,7 +673,7 @@ func TestPermissionsLandInTheNamespaceRoleWithWatchNamespace(t *testing.T) {
 	}
 	docs := documents(t, string(data))
 	for _, ns := range []string{"apps", "caches"} {
-		cluster.Create(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})
+		cluster.Create(&corev1.Namespace{Name: ns})
 	}
 	dryRun(t, cluster.RESTConfig(), docs)
 	for _, doc := range docs {

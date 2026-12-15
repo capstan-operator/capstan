@@ -98,7 +98,7 @@ func everythingButNamespaces(obj runtime.Object) (bool, error) {
 }
 
 func sessions() *corev1.ConfigMap {
-	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "sessions", Namespace: "cache"}}
+	return &corev1.ConfigMap{Name: "sessions", Namespace: "cache"}
 }
 
 func TestCompleteFillsTheNameTheNamespaceAndTheLabelsOfTheSubject(t *testing.T) {
@@ -121,7 +121,7 @@ func TestCompleteFillsTheNameTheNamespaceAndTheLabelsOfTheSubject(t *testing.T) 
 }
 
 func TestCompleteKeepsWhatTheObjectAlreadyHas(t *testing.T) {
-	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "other", Labels: map[string]string{"tier": "data"}}}
+	service := &corev1.Service{Name: "db", Namespace: "other", Labels: map[string]string{"tier": "data"}}
 
 	if err := Apply(service).Complete(sessions(), everythingButNamespaces); err != nil {
 		t.Fatal(err)
@@ -160,8 +160,8 @@ func TestCompleteLeavesAClusterScopedObjectWithoutANamespace(t *testing.T) {
 }
 
 func TestCompleteRefusesANamespacedObjectWithoutANamespaceUnderAClusterScopedSubject(t *testing.T) {
-	subject := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant"}}
-	err := Apply(&corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Name: "quota"}}).Complete(subject, everythingButNamespaces)
+	subject := &corev1.Namespace{Name: "tenant"}
+	err := Apply(&corev1.ResourceQuota{Name: "quota"}).Complete(subject, everythingButNamespaces)
 
 	if err == nil || !strings.Contains(err.Error(), "needs a namespace") {
 		t.Fatalf("err = %v", err)
@@ -169,10 +169,10 @@ func TestCompleteRefusesANamespacedObjectWithoutANamespaceUnderAClusterScopedSub
 }
 
 func TestCompleteAcceptsANamespacedObjectWithItsOwnNamespaceUnderAClusterScopedSubject(t *testing.T) {
-	subject := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant"}}
-	quota := &corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Name: "quota", Namespace: "tenant"}}
+	subject := &corev1.Namespace{Name: "tenant"}
+	quota := &corev1.ResourceQuota{Name: "quota", Namespace: "tenant"}
 
-	if err := Apply(quota, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-data"}}).Complete(subject, everythingButNamespaces); err != nil {
+	if err := Apply(quota, &corev1.Namespace{Name: "tenant-data"}).Complete(subject, everythingButNamespaces); err != nil {
 		t.Fatal(err)
 	}
 }

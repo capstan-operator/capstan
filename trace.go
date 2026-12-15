@@ -281,8 +281,8 @@ func compareStrings(a, b string) int {
 
 func subjectOf(entry *subjectTraces) TraceSubject {
 	subject := TraceSubject{Group: entry.key.group, Kind: entry.key.kind, Namespace: entry.key.namespace, Name: entry.key.name}
-	for i := len(entry.traces) - 1; i >= 0; i-- {
-		t := entry.traces[i]
+	for _, t := range slices.Backward(entry.traces) {
+
 		if subject.LastReconcile.IsZero() {
 			subject.LastReconcile = t.Started
 		}

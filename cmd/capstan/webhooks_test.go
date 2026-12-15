@@ -138,10 +138,12 @@ func TestTheOperatorAnswersWhetherItHasWebhooksOnItsLastLine(t *testing.T) {
 }
 
 func TestDetectionListensOnTheWebhookPortWhileTheNodeIsAsked(t *testing.T) {
-	port, err := freePort()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
 	run := func(name string, args ...string) (string, error) {
 		conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		if err != nil {
@@ -151,7 +153,7 @@ func TestDetectionListensOnTheWebhookPortWhileTheNodeIsAsked(t *testing.T) {
 		return "", conn.Close()
 	}
 
-	host, err := detectWebhookHost(run, "orders-control-plane", port)
+	host, err := detectWebhookHostOn(listener, run, "orders-control-plane", port)
 
 	if err != nil || host != "host.docker.internal" {
 		t.Fatalf("host=%q err=%v", host, err)

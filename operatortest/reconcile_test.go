@@ -231,10 +231,10 @@ func TestReleaseAndEventsAreExposedOnOutcome(t *testing.T) {
 }
 
 func TestRequestGetReadsOwnedAndReadingObjectsInMemory(t *testing.T) {
-	subj := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "sessions", Namespace: "team-a"}}
-	owned := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "team-a"}}
-	shared := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "shared", Namespace: "team-a"}}
-	otherNS := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "foreign", Namespace: "team-b"}}
+	subj := &corev1.ConfigMap{Name: "sessions", Namespace: "team-a"}
+	owned := &corev1.Secret{Name: "creds", Namespace: "team-a"}
+	shared := &corev1.Secret{Name: "shared", Namespace: "team-a"}
+	otherNS := &corev1.Secret{Name: "foreign", Namespace: "team-b"}
 
 	operatortest.Reconcile(t, func(r *operator.Request, cm *corev1.ConfigMap) *operator.Result {
 		gotOwned, err := r.Get[corev1.Secret]("creds")
@@ -448,7 +448,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 
 	t.Run("matching false condition with frozen clock", func(t *testing.T) {
 		s := &fixture.Cache{
-			ObjectMeta: metav1.ObjectMeta{Name: "sessions"},
+			Name: "sessions",
 			Status: fixture.CacheStatus{
 				Conditions: []metav1.Condition{{
 					Type:               "Ready",
@@ -507,7 +507,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 		cluster := operatortest.New(t, operator.Options{}).TravelTo(now)
 		for name, st := range cases {
 			t.Run(name, func(t *testing.T) {
-				s := &fixture.Cache{ObjectMeta: metav1.ObjectMeta{Name: "sessions"}, Status: st}
+				s := &fixture.Cache{Name: "sessions", Status: st}
 				var got time.Duration
 				operatortest.Reconcile(t, func(r *operator.Request, cache *fixture.Cache) *operator.Result {
 					got = r.ReadyDuration("Pending")

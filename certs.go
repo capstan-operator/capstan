@@ -15,7 +15,6 @@ import (
 	"github.com/open-policy-agent/cert-controller/pkg/rotator"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
@@ -162,11 +161,10 @@ func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.Namespace
 	if err != nil {
 		return err
 	}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+	secret := &corev1.Secret{
 		Name:      key.Name,
 		Namespace: key.Namespace,
-		Labels:    map[string]string{"app.kubernetes.io/name": opts.Name},
-	}}
+		Labels:    map[string]string{"app.kubernetes.io/name": opts.Name}}
 	if err := c.Create(ctx, secret); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("create the Secret %s for the webhook certificates: %w", key, err)
 	}

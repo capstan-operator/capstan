@@ -6,7 +6,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 
 	"github.com/capstan-operator/capstan"
 	opschema "github.com/capstan-operator/capstan/schema"
@@ -66,7 +65,7 @@ func Reconcile(r *operator.Request, cache *Cache) *operator.Result {
 	labels := operator.Labels(cache)
 	result := operator.Apply(&appsv1.StatefulSet{
 		Spec: appsv1.StatefulSetSpec{
-			Replicas:    ptr.To(cache.Spec.Replicas),
+			Replicas:    new(cache.Spec.Replicas),
 			ServiceName: cache.Name,
 			Selector:    &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{

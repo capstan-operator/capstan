@@ -10,7 +10,7 @@ import (
 
 type broken struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              struct {
 		Callback func() `json:"callback,omitempty"`
 	} `json:"spec,omitempty"`
@@ -20,14 +20,14 @@ func (o *broken) DeepCopyObject() runtime.Object { return o }
 
 type plain struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 }
 
 func (o *plain) DeepCopyObject() runtime.Object { return o }
 
 type shelf struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Status            struct {
 		Endpoint   string             `json:"endpoint,omitempty"`
 		Conditions []metav1.Condition `json:"conditions,omitempty"`
@@ -42,7 +42,7 @@ func (shelf) Columns() []crd.Column {
 
 type bare struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Status            struct {
 		Endpoint string `json:"endpoint,omitempty"`
 	} `json:"status,omitempty"`
@@ -59,21 +59,21 @@ type untagged struct {
 	metav1.ObjectMeta `json:"metadata"`
 	Spec              struct {
 		Size int32 `json:"size"`
-	} `json:"spec"`
+	} `json:"spec,omitempty"`
 	Status struct {
 		Phase string `json:"phase,omitempty"`
-	} `json:"status"`
+	} `json:"status,omitempty"`
 }
 
 func (o *untagged) DeepCopyObject() runtime.Object { return o }
 
 type nested struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              nestedSpec `json:"spec"`
 	Status            struct {
 		Replicas int32 `json:"replicas,omitempty"`
-	} `json:"status"`
+	} `json:"status,omitempty"`
 }
 
 func (o *nested) DeepCopyObject() runtime.Object { return o }
@@ -113,7 +113,7 @@ func (s *nestedBack) Rules() ruleschema.Rules {
 
 type deep struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              deepSpec `json:"spec"`
 }
 
@@ -148,7 +148,7 @@ func (s *deepTier) Rules() ruleschema.Rules {
 
 type aging struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 }
 
 func (o *aging) DeepCopyObject() runtime.Object { return o }
@@ -157,7 +157,7 @@ func (aging) Deprecated() string { return "use v2" }
 
 type explicitParent struct {
 	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metav1.ObjectMeta `json:"metadata"`
 	Spec              explicitParentSpec `json:"spec"`
 }
 

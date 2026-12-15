@@ -29,7 +29,7 @@ func caches(t testing.TB, with ...operatortest.Option) *operatortest.Cluster {
 }
 
 func cache(replicas int32, modify ...func(*fixture.Cache)) *fixture.Cache {
-	s := &fixture.Cache{Resource: operator.Resource{ObjectMeta: metav1.ObjectMeta{Name: "sessions"}}, Spec: fixture.CacheSpec{Replicas: replicas}}
+	s := &fixture.Cache{Name: "sessions", Spec: fixture.CacheSpec{Replicas: replicas}}
 	for _, m := range modify {
 		m(s)
 	}
