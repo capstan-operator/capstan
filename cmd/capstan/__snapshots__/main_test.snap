@@ -876,3 +876,60 @@ import (
 )
 
 ---
+
+[TestOnATerminalAnsweringNoKeepsTheBinaryAndContinues - 1]
+stdout:
+
+stderr:
+Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+Update now? [y/N] 
+
+updated: false
+self-update runs: 0
+
+---
+
+[TestOnATerminalAnsweringYesRunsTheSelfUpdateAndContinues - 1]
+stdout:
+
+stderr:
+Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+Update now? [y/N] 
+
+updated: true
+self-update runs: 1
+
+---
+
+[TestWithoutATerminalTheNoticeIsOneLineOnStderrAndNothingIsAsked - 1]
+stdout:
+
+stderr:
+Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+
+updated: false
+self-update runs: 0
+
+---
+
+[TestNothingIsSaidWhenTheInstalledReleaseIsTheLatestEvenOnATerminal - 1]
+stdout:
+
+stderr:
+
+updated: false
+self-update runs: 0
+
+---
+
+[TestNewAfterAYesStopsWithTheHintToRunItAgainAndCreatesNothing - 1]
+code: 0
+self-update runs: 1
+stdout:
+Run "capstan new demo" again to use the updated capstan.
+
+stderr:
+Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
+Update now? [y/N] 
+
+---

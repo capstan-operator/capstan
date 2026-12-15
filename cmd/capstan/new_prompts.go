@@ -57,7 +57,7 @@ func declareNewFlags(cmd *cobra.Command) {
 }
 
 func interactiveTerminal() bool {
-	return os.Getenv("CI") == "" && terminal.IsTerminal(os.Stdin) && terminal.IsTerminal(os.Stdout)
+	return !automated(os.Getenv) && terminal.IsTerminal(os.Stdin) && terminal.IsTerminal(os.Stdout)
 }
 
 func (f newFlags) resolve(ctx context.Context, c *console.Console, name string, interactive bool) (newAnswers, error) {
