@@ -11,8 +11,8 @@ import (
 type [[.Kind]] struct {
 	operator.Resource
 
-	Spec   [[.Kind]]Spec   `json:"spec"`
-	Status [[.Kind]]Status `json:"status"`
+	Spec   [[.Kind]]Spec   `json:"spec,omitzero"`
+	Status [[.Kind]]Status `json:"status,omitzero"`
 }
 
 func ([[.Receiver]] *[[.Kind]]) DeepCopyObject() runtime.Object { return operator.Copy([[.Receiver]]) }

@@ -39,8 +39,8 @@ import (
 type Team struct {
 	operator.Resource
 
-	Spec   TeamSpec   `json:"spec"`
-	Status TeamStatus `json:"status"`
+	Spec   TeamSpec   `json:"spec,omitzero"`
+	Status TeamStatus `json:"status,omitzero"`
 }
 
 func (t *Team) DeepCopyObject() runtime.Object { return operator.Copy(t) }
@@ -120,7 +120,7 @@ Rules for each field, such as a minimum or a default, go in a `Rules` method. To
 
 A field is required when its tag has neither `omitempty` nor `omitzero`. An object field is never required. A field with a default is not required either, because the API server fills it in.
 
-`Members` above is required, because its tag has neither. `AllowFrom` is optional. Put `omitempty` on every field that a user may leave out. Use `omitzero` for a struct such as `Quota` or `resource.Quantity`, because `omitempty` does not omit a struct.
+`Members` above is required, because its tag has neither. `AllowFrom` is optional. Put `omitempty` on every field that a user may leave out. Use `omitzero` for a struct such as `Quota` or `resource.Quantity`, because `omitempty` does not omit a struct. The two tags mean the same for the CRD, so `go fix` can change `omitempty` into `omitzero` on a field without changing the schema.
 
 <a name="descriptions"></a>
 ### Descriptions
