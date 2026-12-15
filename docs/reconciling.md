@@ -175,7 +175,7 @@ for _, member := range team.Spec.Members {
 return operator.Apply(objects...)
 ```
 
-To report every failure, run every item first. Collect the errors, then fail once with `errors.Join`. It drops the nil errors, so the user sees one error for each member that failed.
+To report every failure, run every item first. Gather the errors, then fail once with `errors.Join`. It drops the nil errors, so the user sees one error for each member that failed.
 
 ```go
 // controllers/team/reconcile.go
