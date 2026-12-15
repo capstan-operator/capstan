@@ -85,7 +85,7 @@ func TestNewDownloadsTheStarterAndRequiresTheLatestFramework(t *testing.T) {
 	work := t.TempDir()
 	t.Chdir(work)
 
-	code := newProject([]string{"demo"})
+	code := newProject([]string{"demo"}, newFlags{}, stdio(), false)
 
 	if code != 0 {
 		t.Fatalf("newProject = %d", code)
@@ -114,7 +114,7 @@ func TestNewStopsWhenTheStarterCannotBeDownloaded(t *testing.T) {
 	work := t.TempDir()
 	t.Chdir(work)
 
-	if code := newProject([]string{"demo"}); code != 1 {
+	if code := newProject([]string{"demo"}, newFlags{}, stdio(), false); code != 1 {
 		t.Errorf("newProject = %d, want 1", code)
 	}
 }
@@ -122,17 +122,7 @@ func TestNewStopsWhenTheStarterCannotBeDownloaded(t *testing.T) {
 func TestTheNextStepsAfterNewAreOneLinePerStep(t *testing.T) {
 	var out bytes.Buffer
 
-	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), "tunnels", false)
+	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "tunnels", group: "tunnels.example.com"})
 
 	matchSnapshot(t, out.String())
-}
-
-func TestTheNextStepsOfANamedOperatorOnlyAskForTheGroup(t *testing.T) {
-	var out bytes.Buffer
-
-	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), "tunnels", true)
-
-	if !strings.Contains(out.String(), "  Set Group in bootstrap/app.go\n") || strings.Contains(out.String(), "Name and Group") {
-		t.Fatalf("out = %q", out.String())
-	}
 }

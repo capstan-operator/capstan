@@ -90,7 +90,7 @@ func TestNewRejectsAnInvalidNameBeforeCreatingOrDownloadingAnything(t *testing.T
 	work := t.TempDir()
 	t.Chdir(work)
 
-	code := newProject([]string{"Bad Name!"})
+	code := newProject([]string{"Bad Name!"}, newFlags{}, stdio(), false)
 
 	entries, _ := os.ReadDir(work)
 	if code != 1 || len(entries) != 0 {
@@ -116,7 +116,7 @@ func TestNewRefusesToCreateAProjectInsideAnotherProjectFromTheRootOrAFolderBelow
 
 			got := strings.ReplaceAll(renderedDiagnostic(err), root, "<root>")
 			snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, got)
-			if code := newProject([]string{"demo"}); code != 1 {
+			if code := newProject([]string{"demo"}, newFlags{}, stdio(), false); code != 1 {
 				t.Errorf("newProject = %d, want 1", code)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "demo")); err == nil {

@@ -76,7 +76,7 @@ Created tunnels.
 Next steps:
   cd tunnels
   Set Name and Group in bootstrap/app.go
-  capstan make:resource Widget --group=example.com
+  capstan make:resource Widget --group=tunnels.example.com
   kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
   capstan test
@@ -228,14 +228,14 @@ error: no package matches ./nothere
 
 [TestNewPrintsTimedStepsThenTheNextStepsWithoutABlankLineBeforeCreated - 1]
 Copying starter  <time>
+Setting the module path  <time>
 Resolving modules  <time>
 Building  <time>
 Created demo.
 
 Next steps:
   cd demo
-  Set Group in bootstrap/app.go
-  capstan make:resource Widget --group=example.com
+  capstan make:resource Widget --group=demo.example.com
   kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
   capstan test
@@ -546,14 +546,23 @@ Flags:
 [TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/new - 1]
 Create a project from the starter, resolve its modules and build it.
 
+On a terminal, it asks for the Go module path, the API group, a first resource
+and whether to create the kind cluster. A flag skips its question. Without a
+terminal, or with CI set, it never asks: it takes the flags, else the defaults.
+
 Usage:
   capstan new <name> [flags]
 
 Examples:
   capstan new hello-world
+  capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind
 
 Flags:
-  -h, --help   help for new
+      --group string      API group, defaults to <name>.example.com
+  -h, --help              help for new
+      --kind              create the kind cluster
+      --module string     Go module path, defaults to the project name
+      --resource string   kind of a first resource to create, such as Widget
 
 ---
 
@@ -688,15 +697,182 @@ v1.2.3
 ---
 
 [TestTheNextStepsInATerminalAreBoxed - 1]
-╭───────────────────────────────────────────────────────────────────────────────────╮
-│ Next steps                                                                        │
-│                                                                                   │
-│ cd tunnels                                                                        │
-│ Set Name and Group in bootstrap/app.go                                            │
-│ capstan make:resource Widget --group=example.com                                  │
-│ kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig │
-│ KUBECONFIG=bin/kubeconfig capstan dev                                             │
-│ capstan test                                                                      │
-╰───────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────╮
+│ Next steps                                               │
+│                                                          │
+│ cd tunnels                                               │
+│ Set Name and Group in bootstrap/app.go                   │
+│ capstan make:resource Widget --group=tunnels.example.com │
+│ kind create cluster --name tunnels --config kind.yaml \  │
+│   --kubeconfig bin/kubeconfig                            │
+│ KUBECONFIG=bin/kubeconfig capstan dev                    │
+│ capstan test                                             │
+╰──────────────────────────────────────────────────────────╯
+
+---
+
+[TestNewWithEveryFlagRewritesTheModuleSetsTheGroupMakesTheResourceAndCreatesTheCluster - 1]
+Copying starter <time>
+Setting the module path <time>
+Creating resource Widget <time>
+Resolving modules <time>
+Building <time>
+Creating the kind cluster demo <time>
+Created demo.
+
+Next steps:
+  cd demo
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
+
+---
+
+[TestNewWithNoFlagsAndNoTerminalTakesTheDefaults - 1]
+Copying starter <time>
+Setting the module path <time>
+Resolving modules <time>
+Building <time>
+Created demo.
+
+Next steps:
+  cd demo
+  capstan make:resource Widget --group=demo.example.com
+  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
+
+---
+
+[TestNewRefusesAnInvalidFlagBeforeCopyingAnything/a_resource_that_is_no_Go_name - 1]
+error: kind "my-widget" must be an exported Go identifier made of letters and digits
+   = help: name the kind with letters and digits, starting with a capital letter, such as Widget
+
+---
+
+[TestNewRefusesAnInvalidFlagBeforeCopyingAnything/a_module_path_with_a_space - 1]
+error: "my module" is not a valid Go module path
+   = cause: malformed import path "my module": invalid char ' '
+   = help: pass a path such as --module=github.com/acme/my-module, or just the project name
+
+---
+
+[TestNewRefusesAnInvalidFlagBeforeCopyingAnything/a_group_without_a_dot - 1]
+error: "acme" is not a valid API group
+   = note: a group is a lowercase DNS domain with at least one dot: lowercase letters, digits, `-` and `.`
+   = help: pass a group such as --group=db.acme.io
+
+---
+
+[TestNewRefusesAnInvalidFlagBeforeCopyingAnything/a_group_with_uppercase - 1]
+error: "Acme.io" is not a valid API group
+   = note: a group is a lowercase DNS domain with at least one dot: lowercase letters, digits, `-` and `.`
+   = help: pass a group such as --group=db.acme.io
+
+---
+
+[TestNewWithKindMissingStopsBeforeCopyingAnything - 1]
+error: kind is not installed
+   = note: capstan new needs the kind command to create the cluster
+   = help: install kind from https://kind.sigs.k8s.io, or leave out --kind and create the cluster later
+
+---
+
+[TestNewReportsAKindClusterThatCannotBeCreated - 1]
+Copying starter <time>
+Setting the module path <time>
+Resolving modules <time>
+Building <time>
+Creating the kind cluster demo failed
+error: kind could not create the cluster
+   = cause: exit status 1:
+            Cannot connect to the Docker daemon
+   = help: check that Docker is running, then run the kind command from the next steps
+
+---
+
+[TestNewAsksForTheModuleTheGroupTheFirstResourceAndTheClusterOnATerminal - 1]
+Go module path [demo] example.com/acme/demo
+
+API group [demo.example.com] demo.acme.io
+
+First resource kind, empty to skip Widget
+
+Create the kind cluster demo now? [y/N] y
+
+Copying starter <time>
+Setting the module path <time>
+Creating resource Widget <time>
+Resolving modules <time>
+Building <time>
+Creating the kind cluster demo <time>
+Created demo.
+
+Next steps:
+  cd demo
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
+
+---
+
+[TestNewAsksAgainWhenAnAnswerIsInvalid - 1]
+Go module path [demo] my module
+  "my module" is not a valid Go module path. Pass a path such as --module=github.com/acme/my-module, or just the project name
+Go module path [demo] demo
+
+API group [demo.example.com] acme
+  "acme" is not a valid API group. Pass a group such as --group=db.acme.io
+API group [demo.example.com] demo.acme.io
+
+First resource kind, empty to skip my-widget
+  kind "my-widget" must be an exported Go identifier made of letters and digits. Name the kind with letters and digits, starting with a capital letter, such as Widget
+First resource kind, empty to skip Widget
+
+Create the kind cluster demo now? [y/N] n
+
+Copying starter <time>
+Setting the module path <time>
+Creating resource Widget <time>
+Resolving modules <time>
+Building <time>
+Created demo.
+
+Next steps:
+  cd demo
+  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+  KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
+
+---
+
+[TestTheNextStepsBoxOfALongNameFitsEightyColumnsAndBreaksTheKindCommand - 1]
+╭──────────────────────────────────────────────────────────────────────────╮
+│ Next steps                                                               │
+│                                                                          │
+│ cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                    │
+│ Set Name and Group in bootstrap/app.go                                   │
+│ capstan make:resource Widget \                                           │
+│   --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com │
+│ kind create cluster \                                                    │
+│   --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \            │
+│   --config kind.yaml --kubeconfig bin/kubeconfig                         │
+│ KUBECONFIG=bin/kubeconfig capstan dev                                    │
+│ capstan test                                                             │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+---
+
+[TestImportsOfTheStarterModuleMoveToTheNewModuleAndOthersStay - 1]
+package demo
+
+// Keep this comment.
+import (
+	"fmt"
+
+	"application/commands"
+	"example.com/acme/demo"
+	"example.com/acme/demo/commands"
+	alias "example.com/acme/demo/services"
+	"github.com/capstan-operator/capstan"
+)
 
 ---

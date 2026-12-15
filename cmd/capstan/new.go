@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -23,12 +24,10 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
-	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
+	"github.com/capstan-operator/capstan/scaffold"
 )
 
 const sourceEnv = "OPERATOR_CLI_SOURCE"
@@ -40,7 +39,7 @@ var (
 	frameworkVersion = "latest"
 )
 
-func newProject(args []string) int {
+func newProject(args []string, flags newFlags, c *console.Console, interactive bool) int {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
 		fail(diag.Usage("expected one project name", "capstan new <name>"))
 		return 1
@@ -54,7 +53,7 @@ func newProject(args []string) int {
 		fail(err)
 		return 1
 	}
-	printBanner(os.Stdout)
+	printBanner(c.Stdout())
 	source := ""
 	if os.Getenv(sourceEnv) != "" {
 		var err error
@@ -67,11 +66,16 @@ func newProject(args []string) int {
 		fail(err)
 		return 1
 	}
-	if err := fillProject(name, source); err != nil {
+	answers, err := flags.resolve(context.Background(), c, name, interactive)
+	if err != nil {
 		fail(err)
 		return 1
 	}
-	named, err := nameOperator(name)
+	if err := fillProject(c, name, source); err != nil {
+		fail(err)
+		return 1
+	}
+	plan, err := configureProject(c, name, answers)
 	if err != nil {
 		fail(err)
 		return 1
@@ -84,19 +88,57 @@ func newProject(args []string) int {
 		{"Building", []string{"build", "./..."}},
 	}
 	for _, step := range steps {
-		if err := goStep(step.label, name, step.args...); err != nil {
+		if err := goStep(c, step.label, name, step.args...); err != nil {
 			return 1
 		}
 	}
-	printNextSteps(stdio(), name, named)
+	if answers.cluster {
+		if err := createCluster(c, name); err != nil {
+			fail(err)
+			return 1
+		}
+	}
+	printNextSteps(c, plan)
 
 	return 0
+}
+
+func configureProject(c *console.Console, name string, a newAnswers) (nextPlan, error) {
+	plan := nextPlan{name: name, group: a.group, resource: a.resource, cluster: a.cluster}
+	if err := ui.Step(c, "Setting the module path", func() error { return rewriteModule(name, a.module) }); err != nil {
+		return plan, err
+	}
+	var err error
+	if plan.named, plan.grouped, err = configureOperator(name, a.group); err != nil {
+		return plan, err
+	}
+	if a.resource == "" {
+		return plan, nil
+	}
+
+	return plan, ui.Step(c, "Creating resource "+a.resource, func() error { return makeFirstResource(name, a) })
+}
+
+func makeFirstResource(dir string, a newAnswers) error {
+	version, err := scaffold.ResolveVersion(dir, "")
+	if err != nil {
+		return err
+	}
+	resource, err := scaffold.NewResourceWithVersion(a.resource, a.group, version, "")
+	if err != nil {
+		return err
+	}
+	resource.Module = a.module
+	_, err = resource.Generate(dir)
+
+	return err
 }
 
 var (
 	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
-	errNoNameField = errors.New(`no operator.Options literal with Name: "app"`)
+	errNoNameField  = errors.New(`no operator.Options literal with Name: "app"`)
+	errNoGroupField = errors.New(`no operator.Options literal with Group: "app.example.com"`)
 )
 
 var invalidNameChars = regexp.MustCompile(`[^a-z0-9]+`)
@@ -116,7 +158,7 @@ func checkName(name string) error {
 	}
 	d := &diag.Diagnostic{
 		Message: fmt.Sprintf("%q is not a valid project name", name),
-		Notes:   []string{"the name is the folder, the Go module path and the kind cluster name, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most"},
+		Notes:   []string{"the name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most"},
 	}
 	if fixed := suggestName(name); fixed != "" {
 		d.Helps = []string{"try capstan new " + fixed}
@@ -138,28 +180,42 @@ func checkOutsideProject() error {
 	}
 }
 
-func nameOperator(dir string) (bool, error) {
-	name := filepath.Base(dir)
+func configureOperator(dir, group string) (named, grouped bool, err error) {
 	path := filepath.Join(dir, "bootstrap", "app.go")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	named, err := setOperatorName(data, name)
-	if errors.Is(err, errNoNameField) {
-		return false, nil
+	out := data
+	if next, err := setOperatorName(out, filepath.Base(dir)); err == nil {
+		out, named = next, true
+	} else if !errors.Is(err, errNoNameField) {
+		return false, false, err
 	}
-	if err != nil {
-		return false, err
+	if next, err := setOperatorGroup(out, group); err == nil {
+		out, grouped = next, true
+	} else if !errors.Is(err, errNoGroupField) {
+		return false, false, err
+	}
+	if !named && !grouped {
+		return false, false, nil
 	}
 
-	return true, os.WriteFile(path, named, 0o644)
+	return named, grouped, os.WriteFile(path, out, 0o644)
 }
 
 func setOperatorName(src []byte, name string) ([]byte, error) {
+	return setOptionsField(src, "Name", strconv.Quote(starterName), name, errNoNameField)
+}
+
+func setOperatorGroup(src []byte, group string) ([]byte, error) {
+	return setOptionsField(src, "Group", strconv.Quote(starterGroup), group, errNoGroupField)
+}
+
+func setOptionsField(src []byte, key, from, to string, missing error) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "app.go", src, parser.ParseComments)
 	if err != nil {
@@ -176,10 +232,10 @@ func setOperatorName(src []byte, name string) ([]byte, error) {
 			if !ok {
 				continue
 			}
-			key, ok := field.Key.(*ast.Ident)
+			name, ok := field.Key.(*ast.Ident)
 			value, isString := field.Value.(*ast.BasicLit)
-			if ok && key.Name == "Name" && isString && value.Kind == token.STRING && value.Value == `"app"` {
-				value.Value = strconv.Quote(name)
+			if ok && name.Name == key && isString && value.Kind == token.STRING && value.Value == from {
+				value.Value = strconv.Quote(to)
 				found = true
 			}
 		}
@@ -187,7 +243,7 @@ func setOperatorName(src []byte, name string) ([]byte, error) {
 		return true
 	})
 	if !found {
-		return nil, errNoNameField
+		return nil, missing
 	}
 	var out bytes.Buffer
 	if err := format.Node(&out, fset, file); err != nil {
@@ -203,9 +259,9 @@ func isOptionsType(expr ast.Expr) bool {
 	return ok && sel.Sel.Name == "Options"
 }
 
-func fillProject(name, source string) error {
+func fillProject(c *console.Console, name, source string) error {
 	if source != "" {
-		return ui.Step(stdio(), "Copying starter", func() error {
+		return ui.Step(c, "Copying starter", func() error {
 			if err := copyTree(filepath.Join(source, "operator"), name); err != nil {
 				return fmt.Errorf("copy failed: %w", err)
 			}
@@ -216,7 +272,7 @@ func fillProject(name, source string) error {
 			return nil
 		})
 	}
-	err := ui.Step(stdio(), "Downloading starter", func() error {
+	err := ui.Step(c, "Downloading starter", func() error {
 		if err := downloadStarter(starterURL, name); err != nil {
 			return fmt.Errorf("download failed: %w", err)
 		}
@@ -226,7 +282,7 @@ func fillProject(name, source string) error {
 	if err != nil {
 		return err
 	}
-	if err := goStep("Requiring capstan "+frameworkVersion, name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
+	if err := goStep(c, "Requiring capstan "+frameworkVersion, name, "get", frameworkModule+"@"+frameworkVersion); err != nil {
 		return errors.New("cannot require the framework")
 	}
 
@@ -373,9 +429,9 @@ func addReplace(gomod, framework string) error {
 	return err
 }
 
-func goStep(label, dir string, args ...string) error {
+func goStep(c *console.Console, label, dir string, args ...string) error {
 	var out []byte
-	err := ui.Step(stdio(), label, func() (err error) {
+	err := ui.Step(c, label, func() (err error) {
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GOWORK=off")
@@ -384,39 +440,8 @@ func goStep(label, dir string, args ...string) error {
 		return err
 	})
 	if err != nil {
-		stdio().Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
+		c.Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
 	}
 
 	return err
-}
-
-func printNextSteps(c *console.Console, name string, named bool) {
-	out := c.Stdout()
-	steps := nextSteps(name, named)
-	c.Linef("Created %s.", name)
-	c.NewLine()
-	if box := boxSteps("Next steps", steps, terminal.Detect(out)); terminal.Columns(out) >= lipgloss.Width(box) {
-		c.Line(box)
-		return
-	}
-	c.Line("Next steps:")
-	for _, step := range steps {
-		c.Linef("  %s", step)
-	}
-}
-
-func nextSteps(name string, named bool) []string {
-	todo := "Set Name and Group in bootstrap/app.go"
-	if named {
-		todo = "Set Group in bootstrap/app.go"
-	}
-
-	return []string{
-		"cd " + name,
-		todo,
-		"capstan make:resource Widget --group=example.com",
-		fmt.Sprintf("kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig", filepath.Base(name)),
-		"KUBECONFIG=bin/kubeconfig capstan dev",
-		"capstan test",
-	}
 }

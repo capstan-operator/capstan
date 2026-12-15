@@ -57,11 +57,15 @@ func printBanner(out io.Writer) {
 	_, _ = fmt.Fprintf(out, "%s\n\n", renderBanner(version, terminal.Detect(out)))
 }
 
+const boxFrame = 4
+
 func boxSteps(title string, steps []string, colors terminal.Colors) string {
 	lines := make([]string, 0, len(steps)+2)
 	lines = append(lines, terminal.Bold(title, colors), "")
 	for _, step := range steps {
-		lines = append(lines, terminal.Accent.Paint(step, colors))
+		for line := range strings.SplitSeq(step, "\n") {
+			lines = append(lines, terminal.Accent.Paint(line, colors))
+		}
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 

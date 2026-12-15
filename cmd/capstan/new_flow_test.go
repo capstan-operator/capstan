@@ -1,0 +1,374 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/terminal"
+)
+
+var stepTimes = regexp.MustCompile(`(?m) +\d+(ms|(\.\d+)?s|m\d+s)$`)
+
+func withoutTimes(out string) string {
+	return stepTimes.ReplaceAllString(out, " <time>")
+}
+
+func fakeKind(t *testing.T, script string) (path, argsFile string) {
+	t.Helper()
+	bin := t.TempDir()
+	argsFile = filepath.Join(t.TempDir(), "kind-args")
+	body := "#!/bin/sh\necho \"$@\" > " + argsFile + "\n" + script
+	if err := os.WriteFile(filepath.Join(bin, "kind"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	return bin + string(os.PathListSeparator) + os.Getenv("PATH"), argsFile
+}
+
+func newDemo(t *testing.T, env []string, args ...string) (project, out string, code int) {
+	t.Helper()
+	work := t.TempDir()
+	env = append(env, "OPERATOR_CLI_SOURCE="+fakeSource(t), "GOWORK=off")
+	out, code = operatorIn(t, work, env, append([]string{"new"}, args...)...)
+
+	return filepath.Join(work, "demo"), withoutTimes(out), code
+}
+
+func readProjectFile(t *testing.T, project, rel string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(project, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
+}
+
+func TestNewWithEveryFlagRewritesTheModuleSetsTheGroupMakesTheResourceAndCreatesTheCluster(t *testing.T) {
+	path, argsFile := fakeKind(t, "")
+
+	project, out, code := newDemo(t, []string{"PATH=" + path}, "demo",
+		"--module=example.com/acme/demo", "--group=demo.acme.io", "--resource=Widget", "--kind")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	matchSnapshot(t, out)
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module example.com/acme/demo\n") {
+		t.Errorf("go.mod:\n%s", gomod)
+	}
+	if main := readProjectFile(t, project, "main.go"); !strings.Contains(main, `"example.com/acme/demo/bootstrap"`) {
+		t.Errorf("main.go:\n%s", main)
+	}
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `Group:       "demo.acme.io"`) || !strings.Contains(app, `Name:        "demo"`) {
+		t.Errorf("app.go:\n%s", app)
+	}
+	for _, rel := range []string{"api/v1/widget.go", "controllers/widget/reconcile.go", "tests/factory/widget.go"} {
+		if _, err := os.Stat(filepath.Join(project, rel)); err != nil {
+			t.Errorf("the resource has no %s", rel)
+		}
+	}
+	if gen := readProjectFile(t, project, "api/v1/groupversion.go"); !strings.Contains(gen, "demo.acme.io") {
+		t.Errorf("groupversion.go:\n%s", gen)
+	}
+	got, _ := os.ReadFile(argsFile)
+	if want := "create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig\n"; string(got) != want {
+		t.Errorf("kind ran with %q, want %q", got, want)
+	}
+}
+
+func TestNewWithNoFlagsAndNoTerminalTakesTheDefaults(t *testing.T) {
+	project, out, code := newDemo(t, nil, "demo")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	matchSnapshot(t, out)
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module demo\n") {
+		t.Errorf("go.mod:\n%s", gomod)
+	}
+	if main := readProjectFile(t, project, "main.go"); !strings.Contains(main, `"demo/bootstrap"`) {
+		t.Errorf("main.go:\n%s", main)
+	}
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.example.com"`) {
+		t.Errorf("app.go:\n%s", app)
+	}
+	for _, rel := range []string{"api", "bin/kubeconfig"} {
+		if _, err := os.Stat(filepath.Join(project, rel)); err == nil {
+			t.Errorf("%s exists, but no resource and no cluster were asked for", rel)
+		}
+	}
+}
+
+func TestNewRefusesAnInvalidFlagBeforeCopyingAnything(t *testing.T) {
+	for name, args := range map[string][]string{
+		"a module path with a space":    {"--module=my module"},
+		"a group without a dot":         {"--group=acme"},
+		"a group with uppercase":        {"--group=Acme.io"},
+		"a resource that is no Go name": {"--resource=my-widget"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			project, out, code := newDemo(t, nil, append([]string{"demo"}, args...)...)
+
+			if code != 1 {
+				t.Errorf("code = %d, want 1", code)
+			}
+			if _, err := os.Stat(project); err == nil {
+				t.Error("the project was created")
+			}
+			matchSnapshot(t, out)
+		})
+	}
+}
+
+func TestNewWithKindMissingStopsBeforeCopyingAnything(t *testing.T) {
+	project, out, code := newDemo(t, []string{"PATH=" + t.TempDir()}, "demo", "--kind")
+
+	if code != 1 {
+		t.Errorf("code = %d, want 1", code)
+	}
+	if _, err := os.Stat(project); err == nil {
+		t.Error("the project was created")
+	}
+	matchSnapshot(t, out)
+}
+
+func TestNewReportsAKindClusterThatCannotBeCreated(t *testing.T) {
+	path, _ := fakeKind(t, "echo 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
+
+	_, out, code := newDemo(t, []string{"PATH=" + path}, "demo", "--kind")
+
+	if code != 1 {
+		t.Errorf("code = %d, want 1", code)
+	}
+	matchSnapshot(t, out)
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.String()
+}
+
+type typedLines struct {
+	lines      []string
+	transcript io.Writer
+}
+
+func (r *typedLines) Read(p []byte) (int, error) {
+	if len(r.lines) == 0 {
+		return 0, io.EOF
+	}
+	line := r.lines[0] + "\n"
+	r.lines = r.lines[1:]
+	_, _ = io.WriteString(r.transcript, line)
+
+	return copy(p, line), nil
+}
+
+func askNew(t *testing.T, flags newFlags, typed ...string) (project, transcript string, code int) {
+	t.Helper()
+	path, _ := fakeKind(t, "")
+	t.Setenv("PATH", path)
+	t.Setenv("GOWORK", "off")
+	t.Setenv(sourceEnv, fakeSource(t))
+	work := t.TempDir()
+	t.Chdir(work)
+	var out syncBuffer
+	c := console.New(&typedLines{lines: typed, transcript: &out}, &out, &out)
+
+	code = newProject([]string{"demo"}, flags, c, true)
+
+	return filepath.Join(work, "demo"), withoutTimes(out.String()), code
+}
+
+func TestNewAsksForTheModuleTheGroupTheFirstResourceAndTheClusterOnATerminal(t *testing.T) {
+	project, transcript, code := askNew(t, newFlags{}, "example.com/acme/demo", "demo.acme.io", "Widget", "y")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d):\n%s", code, transcript)
+	}
+	matchSnapshot(t, transcript)
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module example.com/acme/demo\n") {
+		t.Errorf("go.mod:\n%s", gomod)
+	}
+	if _, err := os.Stat(filepath.Join(project, "api", "v1", "widget.go")); err != nil {
+		t.Error("the resource was not created")
+	}
+}
+
+func TestNewTakesTheDefaultOfEveryQuestionWhenTheAnswersAreEmpty(t *testing.T) {
+	project, transcript, code := askNew(t, newFlags{}, "", "", "", "")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d):\n%s", code, transcript)
+	}
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module demo\n") {
+		t.Errorf("go.mod:\n%s", gomod)
+	}
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.example.com"`) {
+		t.Errorf("app.go:\n%s", app)
+	}
+	if strings.Contains(transcript, "Creating resource") || strings.Contains(transcript, "Creating the kind cluster") {
+		t.Errorf("transcript:\n%s", transcript)
+	}
+}
+
+func TestNewAsksAgainWhenAnAnswerIsInvalid(t *testing.T) {
+	_, transcript, code := askNew(t, newFlags{}, "my module", "demo", "acme", "demo.acme.io", "my-widget", "Widget", "n")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d):\n%s", code, transcript)
+	}
+	matchSnapshot(t, transcript)
+}
+
+func TestAFlagSkipsItsQuestion(t *testing.T) {
+	flags := newFlags{group: new("demo.acme.io"), resource: new("")}
+
+	_, transcript, code := askNew(t, flags, "example.com/acme/demo", "n")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d):\n%s", code, transcript)
+	}
+	if strings.Contains(transcript, "API group") || strings.Contains(transcript, "First resource") {
+		t.Errorf("a question was asked for a flag that was given:\n%s", transcript)
+	}
+}
+
+func TestNextStepsDropWhatNewAlreadyDid(t *testing.T) {
+	plan := nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true, resource: "Widget", cluster: true}
+
+	got := strings.Join(nextSteps(plan), "\n")
+
+	if want := "cd demo\nKUBECONFIG=bin/kubeconfig capstan dev\ncapstan test"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestTheMakeResourceHintUsesTheChosenGroup(t *testing.T) {
+	steps := nextSteps(nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true})
+
+	if !strings.Contains(strings.Join(steps, "\n"), "capstan make:resource Widget --group=demo.acme.io\n") {
+		t.Errorf("steps:\n%s", strings.Join(steps, "\n"))
+	}
+}
+
+func TestNextStepsAskForTheNameAndTheGroupThatTheStarterBootstrapDidNotTake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plan nextPlan
+		want string
+	}{
+		"neither":    {nextPlan{name: "demo"}, "Set Name and Group in bootstrap/app.go"},
+		"only name":  {nextPlan{name: "demo", named: true}, "Set Group in bootstrap/app.go"},
+		"only group": {nextPlan{name: "demo", grouped: true}, "Set Name in bootstrap/app.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := strings.Join(nextSteps(tc.plan), "\n"); !strings.Contains(got, tc.want+"\n") {
+				t.Errorf("steps:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestTheNextStepsBoxOfALongNameFitsEightyColumnsAndBreaksTheKindCommand(t *testing.T) {
+	name := strings.Repeat("a", 50)
+	steps := nextSteps(nextPlan{name: name, group: name + ".example.com"})
+
+	box := boxSteps("Next steps", wrapSteps(steps, maxBoxWidth-boxFrame), terminal.Plain)
+
+	if width := lipgloss.Width(box); width > maxBoxWidth {
+		t.Errorf("the box is %d columns wide", width)
+	}
+	matchSnapshot(t, box+"\n")
+}
+
+func TestARunOfAnyWidthBreaksOnlyBeforeAFlagAndEndsEveryBrokenLineWithABackslash(t *testing.T) {
+	command := "kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig"
+
+	got := wrapCommand(command, 40)
+
+	if want := "kind create cluster --name demo \\\n  --config kind.yaml \\\n  --kubeconfig bin/kubeconfig"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if joined := strings.ReplaceAll(got, " \\\n  ", " "); joined != command {
+		t.Errorf("joining the lines gives %q", joined)
+	}
+}
+
+func TestImportsOfTheStarterModuleMoveToTheNewModuleAndOthersStay(t *testing.T) {
+	src := `package demo
+
+// Keep this comment.
+import (
+	"fmt"
+
+	"app"
+	"app/commands"
+	"application/commands"
+	alias "app/services"
+	"github.com/capstan-operator/capstan"
+)
+`
+	got, changed, err := rewriteImports([]byte(src), "example.com/acme/demo")
+
+	if err != nil || !changed {
+		t.Fatalf("changed = %v, err = %v", changed, err)
+	}
+	matchSnapshot(t, string(got))
+}
+
+func TestAFileWithoutStarterImportsIsLeftAsItIs(t *testing.T) {
+	src := "package demo\nimport   \"fmt\"\n"
+
+	got, changed, err := rewriteImports([]byte(src), "demo")
+
+	if err != nil || changed || string(got) != src {
+		t.Errorf("got %q, changed = %v, err = %v", got, changed, err)
+	}
+}
+
+func TestModuleAndGroupAnswersAreChecked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		check func(string) error
+		value string
+		valid bool
+	}{
+		"a module of one word":              {checkModule, "demo", true},
+		"a module with a host":              {checkModule, "github.com/acme/demo", true},
+		"a module with a space":             {checkModule, "my module", false},
+		"a module that starts with a slash": {checkModule, "/demo", false},
+		"a group with a dot":                {checkGroup, "demo.acme.io", true},
+		"a group without a dot":             {checkGroup, "acme", false},
+		"a group with uppercase":            {checkGroup, "Acme.io", false},
+		"a group that ends with a dash":     {checkGroup, "acme-.io", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := tc.check(tc.value); (err == nil) != tc.valid {
+				t.Errorf("check(%q) = %v, want valid = %v", tc.value, err, tc.valid)
+			}
+		})
+	}
+}
