@@ -23,8 +23,11 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
 )
 
@@ -51,6 +54,7 @@ func newProject(args []string) int {
 		fail(err)
 		return 1
 	}
+	printBanner(os.Stdout)
 	source := ""
 	if os.Getenv(sourceEnv) != "" {
 		var err error
@@ -387,16 +391,32 @@ func goStep(label, dir string, args ...string) error {
 }
 
 func printNextSteps(c *console.Console, name string, named bool) {
+	out := c.Stdout()
+	steps := nextSteps(name, named)
+	c.Linef("Created %s.", name)
+	c.NewLine()
+	if box := boxSteps("Next steps", steps, terminal.Detect(out)); terminal.Columns(out) >= lipgloss.Width(box) {
+		c.Line(box)
+		return
+	}
+	c.Line("Next steps:")
+	for _, step := range steps {
+		c.Linef("  %s", step)
+	}
+}
+
+func nextSteps(name string, named bool) []string {
 	todo := "Set Name and Group in bootstrap/app.go"
 	if named {
 		todo = "Set Group in bootstrap/app.go"
 	}
-	c.Linef("Created %s.", name)
-	c.NewLine()
-	c.Line("Next steps:")
-	c.Linef("  cd %s", name)
-	c.Linef("  %s", todo)
-	c.Line("  capstan make:resource Widget --group=example.com")
-	c.Linef("  kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig", filepath.Base(name))
-	c.Line("  KUBECONFIG=bin/kubeconfig capstan dev")
+
+	return []string{
+		"cd " + name,
+		todo,
+		"capstan make:resource Widget --group=example.com",
+		fmt.Sprintf("kind create cluster --name %s --config kind.yaml --kubeconfig bin/kubeconfig", filepath.Base(name)),
+		"KUBECONFIG=bin/kubeconfig capstan dev",
+		"capstan test",
+	}
 }

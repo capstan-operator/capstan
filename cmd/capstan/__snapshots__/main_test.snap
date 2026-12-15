@@ -79,6 +79,7 @@ Next steps:
   capstan make:resource Widget --group=example.com
   kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
 
 ---
 
@@ -237,6 +238,7 @@ Next steps:
   capstan make:resource Widget --group=example.com
   kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
+  capstan test
 
 ---
 
@@ -674,5 +676,27 @@ The commands of your project, including your own, appear when you run capstan in
 │ Project │ run           │ Run the controllers                          │
 │ Project │ schedule:list │ List the scheduled tasks                     │
 └─────────┴───────────────┴──────────────────────────────────────────────┘
+
+---
+
+[TestTheBannerShowsTheWordmarkAndTheVersion - 1]
+┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  ├─┤├─┘└─┐ │ ├─┤│││
+└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+v1.2.3
+
+---
+
+[TestTheNextStepsInATerminalAreBoxed - 1]
+╭───────────────────────────────────────────────────────────────────────────────────╮
+│ Next steps                                                                        │
+│                                                                                   │
+│ cd tunnels                                                                        │
+│ Set Name and Group in bootstrap/app.go                                            │
+│ capstan make:resource Widget --group=example.com                                  │
+│ kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig │
+│ KUBECONFIG=bin/kubeconfig capstan dev                                             │
+│ capstan test                                                                      │
+╰───────────────────────────────────────────────────────────────────────────────────╯
 
 ---

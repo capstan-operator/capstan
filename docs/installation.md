@@ -113,6 +113,25 @@ cd hello-world
 
 The CLI downloads the latest starter into the new folder and requires the latest framework release. It then runs `go mod tidy` and builds the project, and prints one line for each step. The folder must not exist, or it must be empty.
 
+In a terminal, `capstan new` starts with a banner and ends with the next steps in a box:
+
+```text
+Created hello-world.
+
+╭───────────────────────────────────────────────────────────────────────────────────────╮
+│ Next steps                                                                            │
+│                                                                                       │
+│ cd hello-world                                                                        │
+│ Set Group in bootstrap/app.go                                                         │
+│ capstan make:resource Widget --group=example.com                                      │
+│ kind create cluster --name hello-world --config kind.yaml --kubeconfig bin/kubeconfig │
+│ KUBECONFIG=bin/kubeconfig capstan dev                                                 │
+│ capstan test                                                                          │
+╰───────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+When the output is not a terminal, the next steps are plain lines with no box. The banner also shows on `capstan list` and on `capstan` with no arguments. It does not show when `CI`, `NO_COLOR` or `CAPSTAN_NO_BANNER` is set, when `TERM` is `dumb`, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
+
 The starter module is named `app`, so imports of your own packages start with `app/`. `capstan new` sets `Name` in `bootstrap/app.go` to the project name. Set `Group` to a domain you own. See [Configuration](configuration.md#describing-the-operator).
 
 ```go
