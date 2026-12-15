@@ -1,0 +1,14 @@
+package tests
+
+import (
+	"testing"
+
+	"github.com/capstan-operator/capstan"
+	"github.com/capstan-operator/capstan/operatortest"
+
+	"{{module}}/controllers"
+)
+
+func New(t testing.TB) *operatortest.Cluster {
+	return operatortest.New(t, operator.Options{Name: "gen", Group: "{{group}}", Controllers: controllers.Controllers})
+}

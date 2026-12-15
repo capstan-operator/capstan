@@ -1,23 +1,25 @@
 package scaffold
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 )
 
-const emptyAll = `package controllers
-
-import "github.com/capstan-operator/capstan"
-
-// Controllers lists the controllers.
-func Controllers(c *operator.Router, cfg *operator.Config) {
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
 }
-`
 
 func TestAddControllerMatchesTheGoldenFile(t *testing.T) {
-	got, err := AddController([]byte(emptyAll), database(t))
+	got, err := AddController(fixture(t, "controllers-empty.go.txt"), database(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,23 +31,9 @@ func TestAddControllerMatchesTheGoldenFile(t *testing.T) {
 }
 
 func TestAddControllerKeepsExistingEntriesAndImports(t *testing.T) {
-	src := `package controllers
+	src := fixture(t, "controllers-existing.go.txt")
 
-import (
-	corev1 "k8s.io/api/core/v1"
-
-	"github.com/capstan-operator/capstan"
-
-	"app/controllers/cache"
-)
-
-// Controllers lists the controllers.
-func Controllers(c *operator.Router, cfg *operator.Config) {
-	c.Reconcile(cache.Reconcile).Owns[corev1.Service]()
-}
-`
-
-	got, err := AddController([]byte(src), database(t))
+	got, err := AddController(src, database(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +88,7 @@ func TestAddControllerRefusesWithoutAControllersFunction(t *testing.T) {
 }
 
 func TestAddControllerRefusesASecondRegistration(t *testing.T) {
-	once, err := AddController([]byte(emptyAll), database(t))
+	once, err := AddController(fixture(t, "controllers-empty.go.txt"), database(t))
 	if err != nil {
 		t.Fatal(err)
 	}

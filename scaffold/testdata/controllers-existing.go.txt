@@ -1,0 +1,14 @@
+package controllers
+
+import (
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/capstan-operator/capstan"
+
+	"app/controllers/cache"
+)
+
+// Controllers lists the controllers.
+func Controllers(c *operator.Router, cfg *operator.Config) {
+	c.Reconcile(cache.Reconcile).Owns[corev1.Service]()
+}
