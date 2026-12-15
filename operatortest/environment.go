@@ -1,27 +1,16 @@
 package operatortest
 
 import (
-	"bytes"
-	"errors"
+	"context"
 	"fmt"
-	"os"
-	"runtime"
-	"runtime/debug"
-	"strings"
 	"sync"
 
-	"github.com/go-logr/logr"
-	"github.com/spf13/afero"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
-	setup "sigs.k8s.io/controller-runtime/tools/setup-envtest/env"
-	"sigs.k8s.io/controller-runtime/tools/setup-envtest/remote"
-	"sigs.k8s.io/controller-runtime/tools/setup-envtest/store"
-	"sigs.k8s.io/controller-runtime/tools/setup-envtest/versions"
-	"sigs.k8s.io/controller-runtime/tools/setup-envtest/workflows"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/crd"
+	internalenvtest "github.com/capstan-operator/capstan/internal/envtest"
 )
 
 type environment struct {
@@ -62,64 +51,5 @@ func startEnvironment() (environment, error) {
 }
 
 func assetsDirectory() (string, error) {
-	if dir := os.Getenv("KUBEBUILDER_ASSETS"); dir != "" {
-		return dir, nil
-	}
-
-	return fetchAssets()
-}
-
-func fetchAssets() (dir string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			failure, ok := r.(error)
-			if !ok {
-				panic(r)
-			}
-			err = failure
-		}
-	}()
-
-	storeDir, err := store.DefaultStoreDir()
-	if err != nil {
-		return "", err
-	}
-	var out bytes.Buffer
-	env := &setup.Env{
-		Log:       logr.Discard(),
-		Client:    &remote.HTTPClient{Log: logr.Discard(), IndexURL: remote.DefaultIndexURL},
-		VerifySum: true,
-		Platform:  versions.PlatformItem{Platform: versions.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}},
-		FS:        afero.Afero{Fs: afero.NewOsFs()},
-		Store:     store.NewAt(storeDir),
-		Out:       &out,
-		Version:   kubernetesVersion(),
-	}
-	env.CheckCoherence()
-	workflows.Use{PrintFormat: setup.PrintPath}.Do(env)
-
-	dir = strings.TrimSpace(out.String())
-	if dir == "" {
-		return "", errors.New("setup-envtest printed no path")
-	}
-
-	return dir, nil
-}
-
-func kubernetesVersion() versions.Spec {
-	info, ok := debug.ReadBuildInfo()
-	if ok {
-		for _, dep := range info.Deps {
-			if dep.Path != "k8s.io/api" {
-				continue
-			}
-			if minor, found := strings.CutPrefix(dep.Version, "v0."); found {
-				if spec, err := versions.FromExpr("1." + strings.SplitN(minor, ".", 2)[0] + ".x"); err == nil {
-					return spec
-				}
-			}
-		}
-	}
-
-	return versions.LatestVersion
+	return internalenvtest.Assets(context.Background(), internalenvtest.Options{})
 }
