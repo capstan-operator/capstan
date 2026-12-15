@@ -121,7 +121,7 @@ Recording adds no call to the API server. The trace holds names and statuses. It
 <a name="testing-a-trace"></a>
 ## Testing a trace
 
-`cluster.Operator().Explain[T](name)` returns the traces of an object, newest first, once the operator has reconciled it. It reads them through the same handler that serves the endpoint.
+`cluster.Operator().Explain[T](name)` returns an `operator.Explanation` for an object, once the operator has reconciled it. Its `Traces` field holds the traces, newest first. It reads them through the same handler that serves the endpoint.
 
 ```go
 // tests/feature/team_test.go

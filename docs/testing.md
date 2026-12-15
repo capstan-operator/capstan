@@ -94,7 +94,7 @@ go test ./tests/feature -run Team
 
 The API server and etcd come from the Kubernetes test binaries. Set `KUBEBUILDER_ASSETS` to a folder that holds them. When it is not set, the framework downloads the binaries that match your `k8s.io/api` version once, and keeps them for the next run. The first run needs network access.
 
-`capstan test` runs `go test` for you and does that download first. It prints one line for each package as it finishes, then a table with the tests that passed, failed and were skipped in each package, and the five slowest tests. When a test fails, it prints the output of the failing tests only. A build error is shown with the message of the compiler. The exit code is the one of `go test`.
+`capstan test` runs `go test` for you and does that download first. It prints one line for each package as it finishes, then a table with the tests that passed, failed and were skipped in each package and the time each package took, and the five slowest tests. When a test fails, it prints the output of the failing tests only. A build error is shown with the message of the compiler. The exit code is the one of `go test`.
 
 ```shell
 capstan test
