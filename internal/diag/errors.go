@@ -18,6 +18,14 @@ func NotInProject(cause error) *Diagnostic {
 	}
 }
 
+func NoPackage(pattern string, cause error) *Diagnostic {
+	return &Diagnostic{
+		Message: fmt.Sprintf("no package matches %s", pattern),
+		Cause:   cause,
+		Helps:   []string{"run `go list ./...` to see the packages of the module"},
+	}
+}
+
 func NoCluster(cause error, flags bool) *Diagnostic {
 	d := &Diagnostic{
 		Message: "no cluster reachable",

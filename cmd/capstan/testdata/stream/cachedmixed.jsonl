@@ -1,0 +1,26 @@
+{"Time":"2026-12-15T12:35:43.277534+04:00","Action":"start","Package":"example.com/mixed/ok"}
+{"Time":"2026-12-15T12:35:43.27786+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum"}
+{"Time":"2026-12-15T12:35:43.277869+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Output":"=== RUN   TestAddingTwoNumbersGivesTheirSum\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.27789+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Output":"--- PASS: TestAddingTwoNumbersGivesTheirSum (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.277895+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Elapsed":0}
+{"Time":"2026-12-15T12:35:43.277905+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestSubtestsPass"}
+{"Time":"2026-12-15T12:35:43.277908+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Output":"=== RUN   TestSubtestsPass\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.277914+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one"}
+{"Time":"2026-12-15T12:35:43.277921+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Output":"=== RUN   TestSubtestsPass/one\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.277925+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Output":"--- PASS: TestSubtestsPass/one (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.27793+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Elapsed":0.03}
+{"Time":"2026-12-15T12:35:43.277936+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Output":"--- PASS: TestSubtestsPass (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.277939+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Elapsed":0.03}
+{"Time":"2026-12-15T12:35:43.277943+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-15T12:35:43.277946+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"coverage: 100.0% of statements\n"}
+{"Time":"2026-12-15T12:35:43.277949+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"ok  \texample.com/mixed/ok\t(cached)\tcoverage: 100.0% of statements\n"}
+{"Time":"2026-12-15T12:35:43.277957+04:00","Action":"pass","Package":"example.com/mixed/ok","Elapsed":0}
+{"Time":"2026-12-15T11:47:15.905745+04:00","Action":"start","Package":"example.com/mixed/skipped"}
+{"Time":"2026-12-15T11:47:16.029292+04:00","Action":"run","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster"}
+{"Time":"2026-12-15T11:47:16.029395+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"=== RUN   TestNeedsACluster\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029457+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"    skipped_test.go:6: no cluster\n"}
+{"Time":"2026-12-15T11:47:16.029474+04:00","Action":"output","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Output":"--- SKIP: TestNeedsACluster (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029486+04:00","Action":"skip","Package":"example.com/mixed/skipped","Test":"TestNeedsACluster","Elapsed":0}
+{"Time":"2026-12-15T11:47:16.029499+04:00","Action":"output","Package":"example.com/mixed/skipped","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:16.029683+04:00","Action":"output","Package":"example.com/mixed/skipped","Output":"ok  \texample.com/mixed/skipped\t0.124s\n"}
+{"Time":"2026-12-15T11:47:16.029705+04:00","Action":"pass","Package":"example.com/mixed/skipped","Elapsed":0.124}

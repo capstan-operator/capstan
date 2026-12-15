@@ -1,0 +1,17 @@
+{"Time":"2026-12-15T11:47:15.455198+04:00","Action":"start","Package":"example.com/mixed/ok"}
+{"Time":"2026-12-15T11:47:15.59038+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum"}
+{"Time":"2026-12-15T11:47:15.590447+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Output":"=== RUN   TestAddingTwoNumbersGivesTheirSum\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.590486+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Output":"--- PASS: TestAddingTwoNumbersGivesTheirSum (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.590495+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestAddingTwoNumbersGivesTheirSum","Elapsed":0}
+{"Time":"2026-12-15T11:47:15.590518+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestSubtestsPass"}
+{"Time":"2026-12-15T11:47:15.59054+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Output":"=== RUN   TestSubtestsPass\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.590552+04:00","Action":"run","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one"}
+{"Time":"2026-12-15T11:47:15.590575+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Output":"=== RUN   TestSubtestsPass/one\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.621971+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Output":"--- PASS: TestSubtestsPass/one (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.622036+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestSubtestsPass/one","Elapsed":0.03}
+{"Time":"2026-12-15T11:47:15.622056+04:00","Action":"output","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Output":"--- PASS: TestSubtestsPass (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.622068+04:00","Action":"pass","Package":"example.com/mixed/ok","Test":"TestSubtestsPass","Elapsed":0.03}
+{"Time":"2026-12-15T11:47:15.622077+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-15T11:47:15.624726+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"coverage: 100.0% of statements\n"}
+{"Time":"2026-12-15T11:47:15.62577+04:00","Action":"output","Package":"example.com/mixed/ok","Output":"ok  \texample.com/mixed/ok\t0.170s\tcoverage: 100.0% of statements\n"}
+{"Time":"2026-12-15T11:47:15.625831+04:00","Action":"pass","Package":"example.com/mixed/ok","Elapsed":0.171}

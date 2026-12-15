@@ -44,6 +44,7 @@ CLI commands:
   list          List the commands of the CLI and of the project
   new           Create a new operator project
   self-update   Update capstan to the latest release
+  test          Run the tests of the project with the envtest binaries ready and a readable summary
   version       Print the CLI version
 
 Project commands:
@@ -112,5 +113,148 @@ Next steps:
   capstan make:resource Widget --group=example.com
   kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
   KUBECONFIG=bin/kubeconfig capstan dev
+
+---
+
+
+[TestGoTestArgumentsFollowEachCombinationOfFlags - 1]
+capstan test 
+  go test -json ./...
+capstan test --filter TestOrders
+  go test -json -run TestOrders ./...
+capstan test --parallel 2
+  go test -json -p 2 ./...
+capstan test --coverage
+  go test -json -cover ./...
+capstan test --filter=Orders --parallel=4 --coverage
+  go test -json -run Orders -p 4 -cover ./...
+capstan test ./controllers/... ./webhooks
+  go test -json ./controllers/... ./webhooks
+capstan test --coverage ./controllers -- -race -count=1
+  go test -json -cover ./controllers -race -count=1
+capstan test -- -v -timeout 30s
+  go test -json ./... -v -timeout 30s
+---
+
+
+[TestAPassingStreamShowsOneLinePerPackageAndTheSummary - 1]
+PASS  example.com/mixed/ok  171ms  100.0%
+
+┌──────────────────────┬────────┬────────┬─────────┬─────────┬──────────┐
+│ Package              │ Passed │ Failed │ Skipped │ Elapsed │ Coverage │
+├──────────────────────┼────────┼────────┼─────────┼─────────┼──────────┤
+│ example.com/mixed/ok │ 3      │ 0      │ 0       │ 171ms   │ 100.0%   │
+│ Total                │ 3      │ 0      │ 0       │ 171ms   │          │
+└──────────────────────┴────────┴────────┴─────────┴─────────┴──────────┘
+
+Slowest tests:
+  30ms  example.com/mixed/ok.TestSubtestsPass
+
+---
+
+[TestAFailingStreamShowsOnlyTheOutputOfTheFailingTest - 1]
+PASS  example.com/mixed/skipped  167ms
+FAIL  example.com/mixed/bad  182ms
+PASS  example.com/mixed/ok  196ms  100.0%
+
+┌───────────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package                   │ Passed │ Failed │ Skipped │ Elapsed │
+├───────────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/mixed/bad     │ 1      │ 1      │ 0       │ 182ms   │
+│ example.com/mixed/ok      │ 3      │ 0      │ 0       │ 196ms   │
+│ example.com/mixed/skipped │ 0      │ 0      │ 1       │ 167ms   │
+│ Total                     │ 4      │ 1      │ 1       │ 545ms   │
+└───────────────────────────┴────────┴────────┴─────────┴─────────┘
+
+Slowest tests:
+  30ms  example.com/mixed/ok.TestSubtestsPass
+  20ms  example.com/mixed/bad.TestTheOtherOnePasses
+
+FAIL  example.com/mixed/bad TestTheTotalIsWrong
+=== RUN   TestTheTotalIsWrong
+    bad_test.go:9: total = 3, want 4
+--- FAIL: TestTheTotalIsWrong (0.00s)
+
+---
+
+[TestASkippingStreamCountsTheSkippedTests - 1]
+PASS  example.com/mixed/skipped  124ms
+
+┌───────────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package                   │ Passed │ Failed │ Skipped │ Elapsed │
+├───────────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/mixed/skipped │ 0      │ 0      │ 1       │ 124ms   │
+│ Total                     │ 0      │ 0      │ 1       │ 124ms   │
+└───────────────────────────┴────────┴────────┴─────────┴─────────┘
+
+---
+
+[TestABuildErrorIsShownWithItsCompilerMessage - 1]
+FAIL  example.com/broken  0ms
+
+┌────────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package            │ Passed │ Failed │ Skipped │ Elapsed │
+├────────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/broken │ 0      │ 0      │ 0       │ 0ms     │
+│ Total              │ 0      │ 0      │ 0       │ 0ms     │
+└────────────────────┴────────┴────────┴─────────┴─────────┘
+
+Build errors:
+./broken_test.go:6:14: cannot use "text" (untyped string constant) as int value in variable declaration
+
+---
+
+[TestSlowestTestsLineUpWhenMillisecondsMeetSeconds - 1]
+PASS  example.com/slow  4.70s
+
+┌──────────────────┬────────┬────────┬─────────┬─────────┐
+│ Package          │ Passed │ Failed │ Skipped │ Elapsed │
+├──────────────────┼────────┼────────┼─────────┼─────────┤
+│ example.com/slow │ 2      │ 0      │ 0       │ 4.70s   │
+│ Total            │ 2      │ 0      │ 0       │ 4.70s   │
+└──────────────────┴────────┴────────┴─────────┴─────────┘
+
+Slowest tests:
+  4.34s  example.com/slow.TestSlow
+  340ms  example.com/slow.TestFast
+
+---
+
+[TestACachedPackageSaysCachedAndTheTotalCountsOnlyThePackagesThatRan - 1]
+PASS  example.com/mixed/ok  cached  100.0%
+PASS  example.com/mixed/skipped  124ms
+
+┌───────────────────────────┬────────┬────────┬─────────┬─────────┬──────────┐
+│ Package                   │ Passed │ Failed │ Skipped │ Elapsed │ Coverage │
+├───────────────────────────┼────────┼────────┼─────────┼─────────┼──────────┤
+│ example.com/mixed/ok      │ 3      │ 0      │ 0       │ cached  │ 100.0%   │
+│ example.com/mixed/skipped │ 0      │ 0      │ 1       │ 124ms   │          │
+│ Total                     │ 3      │ 0      │ 1       │ 124ms   │          │
+└───────────────────────────┴────────┴────────┴─────────┴─────────┴──────────┘
+
+Slowest tests:
+  30ms  example.com/mixed/ok.TestSubtestsPass
+
+---
+
+[TestWhenEveryPackageIsCachedTheTotalSaysSo - 1]
+PASS  example.com/mixed/ok  cached  100.0%
+
+┌──────────────────────┬────────┬────────┬─────────┬────────────┐
+│ Package              │ Passed │ Failed │ Skipped │ Elapsed    │
+├──────────────────────┼────────┼────────┼─────────┼────────────┤
+│ example.com/mixed/ok │ 3      │ 0      │ 0       │ cached     │
+│ Total                │ 3      │ 0      │ 0       │ all cached │
+└──────────────────────┴────────┴────────┴─────────┴────────────┘
+
+Slowest tests:
+  30ms  example.com/mixed/ok.TestSubtestsPass
+
+---
+
+[TestAPatternThatMatchesNoPackageGivesOneDiagnosticAndNoTable - 1]
+error: no package matches ./nothere
+   = cause: stat /project/nothere: directory not found
+   = help: run `go list ./...` to see the packages of the module
 
 ---
