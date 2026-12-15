@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"gotest.tools/gotestsum/testjson"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
 )
@@ -58,6 +60,9 @@ func streamTests(ctx context.Context, opts testOptions, dir string, env []string
 	if scanErr != nil {
 		return 0, scanErr
 	}
+	if failed := setupFailures(execution); len(failed) > 0 {
+		return 0, diag.NoPackage(failed[0], setupCause(execution))
+	}
 	report.summarize(execution, opts.coverage, process.code != 0)
 
 	return process.code, nil
@@ -86,7 +91,7 @@ func (r *testReport) Err(text string) error {
 }
 
 func (r *testReport) packageLine(name string, pkg *testjson.Package) {
-	if pkg.IsEmpty() {
+	if pkg.IsEmpty() || setupFailed(pkg) {
 		return
 	}
 	status, tone := "PASS", console.Success
@@ -223,4 +228,31 @@ func formatDuration(d time.Duration) string {
 	}
 
 	return terminal.Elapsed(d)
+}
+
+func setupFailed(pkg *testjson.Package) bool {
+	return slices.ContainsFunc(pkg.OutputLines(testjson.TestCase{}), func(line string) bool {
+		return strings.Contains(line, "[setup failed]")
+	})
+}
+
+func setupFailures(execution *testjson.Execution) []string {
+	var names []string
+	for _, name := range execution.Packages() {
+		if name != "" && setupFailed(execution.Package(name)) {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+func setupCause(execution *testjson.Execution) error {
+	for _, line := range execution.Errors() {
+		if line = strings.TrimSpace(line); line != "" {
+			return errors.New(line)
+		}
+	}
+
+	return nil
 }

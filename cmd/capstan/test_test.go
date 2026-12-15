@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/internal/envtest"
 )
 
@@ -266,4 +267,37 @@ func TestACachedPackageSaysCachedAndTheTotalCountsOnlyThePackagesThatRan(t *test
 
 func TestWhenEveryPackageIsCachedTheTotalSaysSo(t *testing.T) {
 	matchSnapshot(t, replay(t, "cached", 0, testOptions{}))
+}
+
+func TestAPatternThatMatchesNoPackageGivesOneDiagnosticAndNoTable(t *testing.T) {
+	var out bytes.Buffer
+	deps := testDeps{
+		goTest: replayStream(t, "nopackage", 1, &goTestRun{}),
+		out:    console.New(strings.NewReader(""), &out, &out),
+	}
+
+	_, err := streamTests(context.Background(), testOptions{packages: []string{"./nothere"}}, t.TempDir(), nil, deps)
+
+	var rendered bytes.Buffer
+	diag.Render(&rendered, err, false)
+	if out.Len() != 0 {
+		t.Fatalf("output before the diagnostic:\n%s", out.String())
+	}
+	matchSnapshot(t, rendered.String())
+}
+
+func TestCapstanTestOutsideAGoModuleSaysItIsNotInAProject(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), []string{"GOWORK=off"}, "test")
+
+	if code != 1 || !strings.Contains(out, "not in a capstan project") || strings.Contains(out, "go.mod file not found") {
+		t.Fatalf("capstan test (%d):\n%s", code, out)
+	}
+}
+
+func TestCapstanTestWithAMissingPackageNamesThePattern(t *testing.T) {
+	out, code := operatorIn(t, copyModule(t, "tiny"), []string{"GOWORK=off"}, "test", "./nothere")
+
+	if code != 1 || !strings.Contains(out, "no package matches ./nothere") || strings.Contains(out, "Build errors") || strings.Contains(out, "│") {
+		t.Fatalf("capstan test (%d):\n%s", code, out)
+	}
 }

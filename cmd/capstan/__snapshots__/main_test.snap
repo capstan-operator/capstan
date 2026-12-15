@@ -251,3 +251,10 @@ Slowest tests:
   30ms  example.com/mixed/ok.TestSubtestsPass
 
 ---
+
+[TestAPatternThatMatchesNoPackageGivesOneDiagnosticAndNoTable - 1]
+error: no package matches ./nothere
+   = cause: stat /project/nothere: directory not found
+   = help: run `go list ./...` to see the packages of the module
+
+---

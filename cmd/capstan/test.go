@@ -112,6 +112,10 @@ func runTestCommand(opts testOptions) int {
 		fail(err)
 		return 1
 	}
+	if !inGoModule(dir) {
+		fail(diag.NotInProject(nil))
+		return 1
+	}
 	deps := testDeps{assets: envtest.Assets, goTest: execGoTest, out: stdio(), env: os.Environ()}
 	code, err := runTests(context.Background(), opts, dir, deps)
 	if err != nil {
@@ -171,4 +175,17 @@ func execGoTest(ctx context.Context, dir string, env []string, args []string, st
 	}
 
 	return 0, err
+}
+
+func inGoModule(dir string) bool {
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }

@@ -1,0 +1,6 @@
+{"ImportPath":"./nothere","Action":"build-output","Output":"# ./nothere\n"}
+{"ImportPath":"./nothere","Action":"build-output","Output":"stat /project/nothere: directory not found\n"}
+{"ImportPath":"./nothere","Action":"build-fail"}
+{"Time":"2026-12-15T13:02:59.671565+04:00","Action":"start","Package":"./nothere"}
+{"Time":"2026-12-15T13:02:59.67166+04:00","Action":"output","Package":"./nothere","Output":"FAIL\t./nothere [setup failed]\n","OutputType":"frame"}
+{"Time":"2026-12-15T13:02:59.671668+04:00","Action":"fail","Package":"./nothere","Elapsed":0,"FailedBuild":"./nothere"}
