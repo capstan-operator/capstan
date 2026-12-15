@@ -1,0 +1,330 @@
+
+[TestEachCombinationOfOperationsGivesTheMatchingRuleAndSideEffects - 1]
+# none
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - configmaps
+  sideEffects: None
+  timeoutSeconds: 10
+/-/-/-/
+# create
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    resources:
+    - configmaps
+  sideEffects: None
+  timeoutSeconds: 10
+/-/-/-/
+# update
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - UPDATE
+    resources:
+    - configmaps
+  sideEffects: None
+  timeoutSeconds: 10
+/-/-/-/
+# delete
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - DELETE
+    resources:
+    - configmaps
+  sideEffects: NoneOnDryRun
+  timeoutSeconds: 10
+/-/-/-/
+# create and update
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - configmaps
+  sideEffects: None
+  timeoutSeconds: 10
+/-/-/-/
+# create and delete
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - DELETE
+    resources:
+    - configmaps
+  sideEffects: NoneOnDryRun
+  timeoutSeconds: 10
+/-/-/-/
+# update and delete
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - UPDATE
+    - DELETE
+    resources:
+    - configmaps
+  sideEffects: NoneOnDryRun
+  timeoutSeconds: 10
+/-/-/-/
+# all three
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  labels:
+    app.kubernetes.io/name: caches
+  name: caches
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: caches
+      namespace: ops
+      path: /validate/core/v1/configmap
+      port: 443
+  failurePolicy: Ignore
+  matchPolicy: Equivalent
+  name: configmap.core.caches
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: NotIn
+      values:
+      - ops
+  objectSelector:
+    matchLabels:
+      guard: "on"
+  rules:
+  - apiGroups:
+    - ""
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    - DELETE
+    resources:
+    - configmaps
+  sideEffects: NoneOnDryRun
+  timeoutSeconds: 10
+/-/-/-/
+
+---

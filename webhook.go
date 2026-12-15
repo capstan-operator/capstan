@@ -61,20 +61,25 @@ type Webhook struct {
 	kindReads       []kindRead
 	allKinds        bool
 	logs            bool
+	operations      []admissionregistrationv1.OperationType
 }
 
 // Validate adds a handler that can refuse a create or an update. old is nil on create.
+// With OnDelete the handler runs on a delete, with a nil obj and the object being deleted as old.
 func (c *Router) Validate[T client.Object](fn func(r *Request, obj, old T) error) *Webhook {
 	w := &Webhook{
 		phase:   validatingPhase,
 		subject: reflect.TypeFor[T](),
 		run: func(r *Request, obj, old client.Object) error {
-			var previous T
+			var current, previous T
+			if obj != nil {
+				current = obj.(T)
+			}
 			if old != nil {
 				previous = old.(T)
 			}
 
-			return fn(r, obj.(T), previous)
+			return fn(r, current, previous)
 		},
 	}
 	*c.webhooks = append(*c.webhooks, w)
@@ -96,6 +101,37 @@ func (c *Router) Mutate[T client.Object](fn func(r *Request, obj T)) *Webhook {
 	*c.webhooks = append(*c.webhooks, w)
 
 	return w
+}
+
+// OnCreate limits a handler to the operations you name with OnCreate, OnUpdate and OnDelete.
+// Without any of them it runs on create and update. OnDelete is for Validate only, on a Mutate handler it makes build and the operator fail.
+// On a create old is nil. On a delete obj is nil and old is the object being deleted, and Request.Operation tells the cases apart.
+func (w *Webhook) OnCreate() *Webhook { return w.on(admissionregistrationv1.Create) }
+
+// OnUpdate adds update to the operations of a handler. See OnCreate.
+func (w *Webhook) OnUpdate() *Webhook { return w.on(admissionregistrationv1.Update) }
+
+// OnDelete adds delete to the operations of a Validate handler. See OnCreate.
+// The webhook declares side effects NoneOnDryRun, so an event that the handler records with Request.Event is dropped on a dry run.
+func (w *Webhook) OnDelete() *Webhook { return w.on(admissionregistrationv1.Delete) }
+
+func (w *Webhook) on(op admissionregistrationv1.OperationType) *Webhook {
+	if !slices.Contains(w.operations, op) {
+		w.operations = append(w.operations, op)
+	}
+
+	return w
+}
+
+var defaultOperations = []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update}
+
+func (w *Webhook) effectiveOperations() []admissionregistrationv1.OperationType {
+	if len(w.operations) == 0 {
+		return defaultOperations
+	}
+	order := []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update, admissionregistrationv1.Delete}
+
+	return slices.DeleteFunc(slices.Clone(order), func(op admissionregistrationv1.OperationType) bool { return !slices.Contains(w.operations, op) })
 }
 
 // WhereLabel limits the handler to objects that carry the label. Several Where calls must all match.
@@ -167,6 +203,7 @@ type webhookGroup struct {
 	phase           webhookPhase
 	gvk             schema.GroupVersionKind
 	custom          bool
+	operations      []admissionregistrationv1.OperationType
 	objectLabels    map[string]string
 	namespaceLabels map[string]string
 	index           int
@@ -187,6 +224,10 @@ func (g *webhookGroup) suffix() string {
 	}
 
 	return fmt.Sprintf("-%d", g.index+1)
+}
+
+func (g *webhookGroup) onDelete() bool {
+	return slices.Contains(g.operations, admissionregistrationv1.Delete)
 }
 
 func (g *webhookGroup) path() string {
@@ -228,11 +269,16 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 			continue
 		}
 
-		key := strings.Join([]string{string(w.phase), gvk.String(), selectorKey(w.objectLabels), selectorKey(w.namespaceLabels)}, "|")
+		if w.phase == mutatingPhase && slices.Contains(w.operations, admissionregistrationv1.Delete) {
+			errs = append(errs, fmt.Errorf("mutate %s handler cannot use OnDelete, an object that is deleted cannot be changed, use Validate", gvk.Kind))
+			continue
+		}
+
+		key := strings.Join([]string{string(w.phase), fmt.Sprint(w.effectiveOperations()), gvk.String(), selectorKey(w.objectLabels), selectorKey(w.namespaceLabels)}, "|")
 		g, ok := byKey[key]
 		if !ok {
 			kindKey := string(w.phase) + "|" + gvk.String()
-			g = &webhookGroup{phase: w.phase, gvk: gvk, custom: custom, objectLabels: w.objectLabels, namespaceLabels: w.namespaceLabels, index: perKind[kindKey]}
+			g = &webhookGroup{phase: w.phase, gvk: gvk, custom: custom, operations: w.effectiveOperations(), objectLabels: w.objectLabels, namespaceLabels: w.namespaceLabels, index: perKind[kindKey]}
 			perKind[kindKey]++
 			byKey[key] = g
 			groups = append(groups, g)
@@ -249,6 +295,9 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 		policy = admissionregistrationv1.Fail
 	}
 	sideEffects := admissionregistrationv1.SideEffectClassNone
+	if g.onDelete() {
+		sideEffects = admissionregistrationv1.SideEffectClassNoneOnDryRun
+	}
 	match := admissionregistrationv1.Equivalent
 
 	wh := admissionregistrationv1.ValidatingWebhook{
@@ -260,7 +309,7 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 			Port:      new(int32(webhookServicePort)),
 		}},
 		Rules: []admissionregistrationv1.RuleWithOperations{{
-			Operations:  []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
+			Operations:  g.operations,
 			APIGroups:   []string{g.gvk.Group},
 			APIVersions: []string{g.gvk.Version},
 			Resources:   []string{crd.Resource(g.gvk.Kind)},

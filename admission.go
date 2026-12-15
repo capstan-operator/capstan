@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -33,6 +34,8 @@ func newAdmissionHandler(g *webhookGroup, mgr manager.Manager, declared *Binding
 		api:     mgr.GetAPIReader(),
 		mapper:  mgr.GetRESTMapper(),
 		webhook: true,
+
+		recorder: mgr.GetEventRecorder("webhook"),
 	}
 
 	return &admission.Webhook{Handler: &admissionHandler{group: g, reader: reader, declared: declared, budget: admissionBudget}}
@@ -77,15 +80,20 @@ func (h *admissionHandler) decide(ctx context.Context, req admission.Request) ad
 	ctx, cancel := context.WithTimeout(withApplication(ctx), h.budget)
 	defer cancel()
 
+	deleting := req.Operation == admissionv1.Delete
+	raw := req.Object.Raw
+	if deleting {
+		raw = req.OldObject.Raw
+	}
 	obj := h.group.handlers[0].newSubject()
-	if err := json.Unmarshal(req.Object.Raw, obj); err != nil {
+	if err := json.Unmarshal(raw, obj); err != nil {
 		return admission.Errored(http.StatusBadRequest, fmt.Errorf("decode the object: %w", err))
 	}
 	if obj.GetNamespace() == "" {
 		obj.SetNamespace(req.Namespace)
 	}
 	var old client.Object
-	if len(req.OldObject.Raw) > 0 {
+	if !deleting && len(req.OldObject.Raw) > 0 {
 		old = h.group.handlers[0].newSubject()
 		if err := json.Unmarshal(req.OldObject.Raw, old); err != nil {
 			return admission.Errored(http.StatusBadRequest, fmt.Errorf("decode the old object: %w", err))
@@ -93,8 +101,16 @@ func (h *admissionHandler) decide(ctx context.Context, req admission.Request) ad
 	}
 
 	request := h.request(ctx, obj)
+	request.user = req.UserInfo
+	request.operation = req.Operation
+	request.dryRun = req.DryRun != nil && *req.DryRun
+	defer h.recordEvents(ctx, request, obj)
 	if h.group.phase == mutatingPhase {
 		return h.mutate(request, req, obj)
+	}
+
+	if deleting {
+		return h.validate(request, req, nil, obj)
 	}
 
 	return h.validate(request, req, obj, old)
@@ -111,6 +127,13 @@ func (h *admissionHandler) request(ctx context.Context, obj client.Object) *Requ
 	request.listKind = h.reader.kindLister(nil)
 
 	return request
+}
+
+func (h *admissionHandler) recordEvents(ctx context.Context, request *Request, obj client.Object) {
+	if request.dryRun {
+		return
+	}
+	h.reader.recordEvents(ctx, request.redactor, obj, request.Events())
 }
 
 func (h *admissionHandler) mutate(request *Request, req admission.Request, obj client.Object) admission.Response {

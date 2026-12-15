@@ -44,7 +44,7 @@ capstan build --out=deploy
 | `deploy/rbac/role.yaml` | The ClusterRole of the operator, built from the kinds it reads, owns and patches |
 | `deploy/operator/` | The ServiceAccount, the bindings, the webhook Service and the Deployment that run the operator. See [The manifests build writes](#the-manifests-build-writes) |
 | `deploy/rbac/member-role.yaml` | The ClusterRole to apply in each member cluster, when a controller declares `Members` |
-| `deploy/webhooks/` | The validating and mutating webhook configurations, when you have webhooks |
+| `deploy/webhooks/` | The validating and mutating webhook configurations, when you have webhooks. Each rule lists the operations of its handlers, and a webhook with `OnDelete` declares `sideEffects: NoneOnDryRun` |
 | `deploy/settings/` | One object for each settings kind, so an admin has something to edit |
 | `api/<version>/schema.json` | The schema of each version, which the next build compares against |
 

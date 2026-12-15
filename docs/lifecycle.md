@@ -126,7 +126,7 @@ func LowercaseMembers(r *operator.Request, team *v1alpha1.Team) {
 
 #### Validating
 
-A `Validate` handler can refuse an object. It runs after `Rules()`, so it sees an object that already passed the schema. It receives the old object, which is nil on create. Every handler runs, and the user gets all the errors in one message:
+A `Validate` handler can refuse an object. It runs after `Rules()`, so it sees an object that already passed the schema. It receives the old object, which is nil on create. With `OnDelete` it also runs on a delete, with a nil object. See [validating deletes](webhooks.md#validating-deletes). Every handler runs, and the user gets all the errors in one message:
 
 ```go
 // controllers/team/validate.go

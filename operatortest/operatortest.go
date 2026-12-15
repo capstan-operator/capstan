@@ -453,14 +453,9 @@ func (c *Cluster) GetIn[T any, PT interface {
 func (c *Cluster) Delete[T any, PT interface {
 	*T
 	client.Object
-}](name string) {
+}](name string, with ...DeleteOption) {
 	c.t.Helper()
-	c.boot()
-	obj := PT(new(T))
-	key := c.keyOf(obj, name)
-	obj.SetName(key.Name)
-	obj.SetNamespace(key.Namespace)
-	if err := c.client.Delete(c.t.Context(), obj); err != nil {
+	if err := c.deleteWith(PT(new(T)), name, with); err != nil {
 		c.t.Fatalf("delete %T %s: %v", new(T), name, err)
 	}
 }

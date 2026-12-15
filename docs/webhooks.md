@@ -4,6 +4,10 @@
 - [Validating objects](#validating-objects)
     - [Refusing a field](#refusing-a-field)
     - [Reading the cluster](#reading-the-cluster)
+- [Choosing the operations](#choosing-the-operations)
+- [Validating deletes](#validating-deletes)
+    - [Recording who asked](#recording-who-asked)
+    - [Dry runs](#dry-runs)
 - [Changing objects before they are stored](#changing-objects-before-they-are-stored)
 - [Several handlers for one kind](#several-handlers-for-one-kind)
 - [The order of admission](#the-order-of-admission)
@@ -55,7 +59,7 @@ The kind comes from the signature of each handler, as it does for `c.Reconcile`.
 
 A `Validate` handler takes the request, the new object and the old one. It returns an error to refuse the object, or `nil` to accept it. On create, `old` is `nil`. On update, it is the stored object.
 
-The framework calls the handler on every create and update of the kind. Use [`Rules()`](rules.md#available-rules) for each check on the spec that does not read the cluster. Use `Validate` when the check needs the name, the old object or the cluster.
+The framework calls the handler on every create and update of the kind. [`OnDelete`](#validating-deletes) adds deletes. Use [`Rules()`](rules.md#available-rules) for each check on the spec that does not read the cluster. Use `Validate` when the check needs the name, the old object or the cluster.
 
 <a name="refusing-a-field"></a>
 ### Refusing a field
@@ -159,6 +163,102 @@ A webhook must answer before the API server gives up, after 10 seconds. The fram
 
 The framework hides the value of every Secret that a handler reads, in the refusal as in a reconcile.
 
+<a name="choosing-the-operations"></a>
+## Choosing the operations
+
+A webhook runs on create and update by default. Three calls on the handler choose the operations instead:
+
+| Call | The handler runs on |
+|---|---|
+| none | Create and update |
+| `OnCreate()` | Create |
+| `OnUpdate()` | Update |
+| `OnDelete()` | Delete |
+
+Combine them to add operations. `OnCreate().OnDelete()` runs on create and delete, and `OnCreate().OnUpdate().OnDelete()` on all three:
+
+```go
+// controllers/controllers.go
+c.Validate(team.RejectTakenNamespace).OnCreate()
+c.Validate(team.RecordDeleteRequest).OnDelete()
+```
+
+On create, `old` is `nil`. On delete, `obj` is `nil` and `old` is the object that the API server is about to remove. A handler that runs on more than one operation reads `r.Operation()` to tell them apart. It returns `admissionv1.Create`, `admissionv1.Update` or `admissionv1.Delete` from `k8s.io/api/admission/v1`:
+
+```go
+// controllers/team/validate.go
+func Guard(r *operator.Request, team, old *v1alpha1.Team) error {
+	if r.Operation() == admissionv1.Delete {
+		return operator.Invalid("metadata.name", "%s cannot be deleted", old.Name)
+	}
+
+	return nil
+}
+```
+
+A handler without these calls never sees a delete, so its `obj` is never `nil`. Handlers with different operations get a webhook each, as handlers with different [selectors](#choosing-the-objects) do.
+
+`Mutate` handlers take `OnCreate` and `OnUpdate`, with the same rule. `OnDelete` on a `Mutate` handler is an error: `capstan build` fails, and so does the operator at startup. An object that is deleted cannot be changed, so use `Validate`.
+
+<a name="validating-deletes"></a>
+## Validating deletes
+
+`OnDelete` makes a `Validate` handler run when an object is deleted. Return an error to refuse the delete. `kubectl delete` then fails with your message:
+
+```go
+// controllers/storage/validate.go
+func RefuseWhileInUse(r *operator.Request, bucket, old *v1.Bucket) error {
+	if len(r.List[v1.Volume](nil)) > 0 {
+		return operator.Invalid("metadata.name", "bucket %s still has volumes", old.Name)
+	}
+
+	return nil
+}
+```
+
+```go
+// controllers/controllers.go
+c.Validate(storage.RefuseWhileInUse).OnDelete()
+```
+
+A finalizer cleans up after a delete. A delete webhook decides whether the delete may start. If the operator is down, the API server refuses the delete of your own kinds, because the webhook fails closed. Deletes of a namespace and the cascade of the garbage collector call the webhook as well, with the user that started them.
+
+<a name="recording-who-asked"></a>
+### Recording who asked
+
+`r.User()` returns who sent the request, as the API server authenticated them: the name, the groups, the UID and the extra values. A service account has the name `system:serviceaccount:<namespace>:<name>`. `r.User()` works in every `Validate` and `Mutate` handler, and is empty outside a webhook.
+
+`r.Event` records a Kubernetes Event on the object. This handler keeps a record of the requester, which a health-data audit may ask for:
+
+```go
+// controllers/storage/validate.go
+func RecordDeleteRequest(r *operator.Request, bucket, old *v1.Bucket) error {
+	user := r.User()
+	r.Event(operator.Normal, "DeleteRequested", "%s asked to delete bucket %s (groups: %s)", user.Username, old.Name, strings.Join(user.Groups, ", "))
+
+	return nil
+}
+```
+
+```go
+// controllers/controllers.go
+c.Validate(storage.RecordDeleteRequest).OnDelete()
+```
+
+The framework records the events when the handlers return, also when a handler refuses the delete. `kubectl describe bucket archive` lists the event while the object exists. Events expire after an hour by default, and they go with the object. The cluster audit log of the API server is the other source of truth: it records every delete with its user, whatever the operator does. Keep the audit log for the long term, and use the events for what the operator knows.
+
+<a name="dry-runs"></a>
+### Dry runs
+
+`kubectl delete --dry-run=server` calls the webhook but removes nothing. A webhook that records something would then record a delete that never happens. So `OnDelete` declares the side effects of the webhook as `NoneOnDryRun`, and the framework drops every event that a handler records with `r.Event` when the request is a dry run. `r.DryRun()` tells a handler that it runs in a dry run, so it can skip any other record that it keeps:
+
+```go
+// controllers/storage/validate.go
+if !r.DryRun() {
+	services.From(r).Audit.Record(user.Username, old.Name)
+}
+```
+
 <a name="changing-objects-before-they-are-stored"></a>
 ## Changing objects before they are stored
 
@@ -220,7 +320,7 @@ For each create or update, the API server runs these steps in this order:
 5. The API server stores the object, and `kubectl apply` returns.
 6. `c.Reconcile` runs later, from the watch.
 
-Webhooks do not run when an object is deleted. Clean up in a finalizer instead. See [the object lifecycle](lifecycle.md#admitting-an-object) for the whole path of a request.
+A delete runs only the `Validate` handlers that [opt in](#validating-deletes) with `OnDelete`. Clean up in a finalizer. See [the object lifecycle](lifecycle.md#admitting-an-object) for the whole path of a request.
 
 <a name="webhooks-on-built-in-kinds"></a>
 ## Webhooks on built-in kinds
@@ -292,12 +392,13 @@ A broken webhook on a built-in kind can stop a cluster from starting Pods. The f
 <a name="available-selectors"></a>
 ## Available selectors
 
-These calls change a handler after `c.Validate` or `c.Mutate` returns it:
+These calls change a handler after `c.Validate` or `c.Mutate` returns it. `OnDelete` is for `Validate` only:
 
 | Call | Meaning |
 |---|---|
 | `WhereLabel(key, value)` | Only objects that carry the label |
 | `WhereNamespaceLabel(key, value)` | Only objects in a namespace that carries the label |
+| `OnCreate()`, `OnUpdate()`, `OnDelete()` | The operations the handler runs on. See [choosing the operations](#choosing-the-operations) |
 | `Reads[T]()` | The handler reads kinds that no controller declares |
 | `ReadsKind(gvks...)` | The handler reads untyped kinds from the cache |
 | `ReadsAllKinds()` | The handler reads any kind from the API server |
@@ -350,6 +451,16 @@ func TestATeamIsAcceptedOnceTheTeamItAllowsExists(t *testing.T) {
 	cluster.Create(factory.Team(named("gamma"), func(team *v1alpha1.Team) { team.Spec.AllowFrom = []string{"beta"} }))
 }
 ```
+
+To refuse a delete, use `AssertDeleteRejected`. `operatortest.By` sends the delete as a user, so a handler reads that user in `r.User()`, and `AssertEventMessage` checks the text of an event:
+
+```go
+// tests/feature/webhooks_test.go
+cluster.Delete[v1.Bucket]("archive", operatortest.By("ada@acme.io", "storage-admins"))
+cluster.AssertEventMessage("archive", operator.Normal, "DeleteRequested", "ada@acme.io asked to delete")
+```
+
+`operatortest.DryRun()` sends a dry run. The user of `By` is also in `system:masters`, so the API server accepts the delete.
 
 To refuse an update, use `AssertUpdateRejected`. It reads the object, applies your change and expects a refusal:
 

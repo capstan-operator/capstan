@@ -163,7 +163,7 @@ A webhook reads only the kinds that a controller or the webhook itself declared.
 c.Validate(team.RequireAllowedTeams).Reads[v1alpha1.Team]()
 ```
 
-See [Webhooks](webhooks.md).
+A webhook request also tells who sent the request, with `r.User()`, and what the request does, with `r.Operation()` and `r.DryRun()`. `r.Event` records an event on the object, and drops it on a dry run. See [Webhooks](webhooks.md#validating-deletes).
 
 <a name="available-methods"></a>
 ## Available methods
@@ -185,6 +185,10 @@ See [Webhooks](webhooks.md).
 | `r.Condition(type)` | A stored condition |
 | `r.ReadyDuration(reason)` | How long `Ready` has been false for a reason |
 | `r.Exec(pod, container, command...)` | Runs a command in a pod |
+| `r.User()` | Who sent the request, in a webhook |
+| `r.Operation()` | Create, update or delete, in a webhook |
+| `r.DryRun()` | Whether the webhook admits a dry run |
+| `r.Event(type, reason, format, args...)` | Records an event on the subject |
 | `r.Context()` | The inner context |
 
 <a name="testing-with-a-request"></a>
