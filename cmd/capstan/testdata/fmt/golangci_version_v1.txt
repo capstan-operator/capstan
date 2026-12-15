@@ -1,0 +1,1 @@
+golangci-lint has version 1.64.8 built with go1.24.1 from 8f3bb0f on 2025-03-01T10:00:00Z

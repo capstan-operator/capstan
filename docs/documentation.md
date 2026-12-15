@@ -2,6 +2,7 @@
     - [Installation](installation.md)
     - [Upgrading](upgrading.md)
     - [Development](development.md)
+    - [Formatting](formatting.md)
     - [Configuration](configuration.md)
     - [Directory Structure](structure.md)
     - [Deployment](deployment.md)

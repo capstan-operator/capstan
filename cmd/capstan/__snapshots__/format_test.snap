@@ -1,0 +1,277 @@
+
+[TestFmtFixesAndFormatsThenListsTheFindingsNoToolCouldFixAndFails - 1]
+exit 1
+
+-- stdout --
+
+other.go
+  5:6 func clean is unused (unused)
+  6:11 Error return value of `os.Remove` is not checked (errcheck)
+  7:11 Error return value of `os.Remove` is not checked (errcheck)
+
+-- stderr --
+go fix: done
+golangci-lint run --fix: done
+golangci-lint fmt: done
+golangci-lint run: 3 findings no tool could fix
+
+-- commands --
+golangci-lint version
+go fix ./...
+golangci-lint run --fix --output.text.path= --show-stats=false
+golangci-lint fmt
+golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=false
+
+---
+
+[TestFmtOfACleanProjectExitsZero - 1]
+exit 0
+
+-- stdout --
+
+-- stderr --
+go fix: done
+golangci-lint run --fix: done
+golangci-lint fmt: done
+golangci-lint run: no findings
+
+-- commands --
+golangci-lint version
+go fix ./...
+golangci-lint run --fix --output.text.path= --show-stats=false
+golangci-lint fmt
+golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=false
+
+---
+
+[TestFmtRunsTheOtherStepsAndFailsWhenGoFixFails - 1]
+exit 1
+
+-- stdout --
+
+-- stderr --
+go fix: failed
+go: cannot load packages
+golangci-lint run --fix: done
+golangci-lint fmt: done
+
+-- commands --
+golangci-lint version
+go fix ./...
+golangci-lint run --fix --output.text.path= --show-stats=false
+golangci-lint fmt
+
+---
+
+[TestFmtCheckPrintsWhatWouldChangeAndTheFindingsAndFails - 1]
+exit 1
+
+-- stdout --
+--- /work/main.go (old)
++++ /work/main.go (new)
+@@ -4,9 +4,9 @@
+ 
+ func main() {
+ 	n := 3
+-	for i := 0; i < n; i++ {
++	for i := range n {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }
+diff main.go.orig main.go
+--- main.go.orig
++++ main.go
+@@ -7,6 +7,6 @@
+ 	for i := 0; i < n; i++ {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }
+
+other.go
+  5:6 func clean is unused (unused)
+  6:11 Error return value of `os.Remove` is not checked (errcheck)
+  7:11 Error return value of `os.Remove` is not checked (errcheck)
+
+-- stderr --
+go fix -diff: 1 file would change
+golangci-lint fmt --diff: 1 file would change
+golangci-lint run: 3 findings no tool could fix
+
+-- commands --
+golangci-lint version
+go fix -diff ./...
+golangci-lint fmt --diff
+golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=false
+
+---
+
+[TestFmtCheckFailsWhenOnlyTheFormattingWouldChange - 1]
+exit 1
+
+-- stdout --
+diff main.go.orig main.go
+--- main.go.orig
++++ main.go
+@@ -7,6 +7,6 @@
+ 	for i := 0; i < n; i++ {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }
+
+-- stderr --
+go fix -diff: nothing would change
+golangci-lint fmt --diff: 1 file would change
+golangci-lint run: no findings
+
+-- commands --
+golangci-lint version
+go fix -diff ./...
+golangci-lint fmt --diff
+golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=false
+
+---
+
+[TestFmtCheckOfACleanProjectWritesNothingAndExitsZero - 1]
+exit 0
+
+-- stdout --
+
+-- stderr --
+go fix -diff: nothing would change
+golangci-lint fmt --diff: nothing would change
+golangci-lint run: no findings
+
+-- commands --
+golangci-lint version
+go fix -diff ./...
+golangci-lint fmt --diff
+golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=false
+
+---
+
+[TestFmtWithoutGolangciLintRunsGoFixAndGofmtOnTheModuleFilesOnly - 1]
+exit 0
+
+-- stdout --
+install golangci-lint for the full run: brew install golangci-lint
+
+-- stderr --
+golangci-lint is not on PATH
+go fix: done
+gofmt -w: done
+
+-- commands --
+go fix ./...
+gofmt -w <root>/a.go <root>/internal/b.go
+
+---
+
+[TestFmtCheckWithoutGolangciLintListsTheFilesGofmtWouldChange - 1]
+exit 1
+
+-- stdout --
+--- /work/main.go (old)
++++ /work/main.go (new)
+@@ -4,9 +4,9 @@
+ 
+ func main() {
+ 	n := 3
+-	for i := 0; i < n; i++ {
++	for i := range n {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }
+<root>/a.go
+install golangci-lint for the full run: brew install golangci-lint
+
+-- stderr --
+golangci-lint is not on PATH
+go fix -diff: 1 file would change
+gofmt: 1 file would change
+
+-- commands --
+go fix -diff ./...
+gofmt -l <root>/a.go <root>/internal/b.go
+
+---
+
+[TestFmtWithoutGolangciLintFailsWhenGofmtFails - 1]
+exit 1
+
+-- stdout --
+install golangci-lint for the full run: brew install golangci-lint
+
+-- stderr --
+golangci-lint is not on PATH
+go fix: done
+gofmt -w: failed
+a.go:1:1: expected 'package'
+
+-- commands --
+go fix ./...
+gofmt -w <root>/a.go <root>/internal/b.go
+
+---
+
+[TestFmtWithAGolangciLintThatDoesNotRunFallsBackToGoFixAndGofmt - 1]
+exit 0
+
+-- stdout --
+install golangci-lint for the full run: brew install golangci-lint
+
+-- stderr --
+golangci-lint does not run: mise ERROR golangci-lint is not provided by the active go
+go fix: done
+gofmt -w: done
+
+-- commands --
+golangci-lint version
+go fix ./...
+gofmt -w <root>/a.go <root>/internal/b.go
+
+---
+
+[TestFmtWithAGolangciLintOlderThanV2SaysTheConfigIsV2AndStops - 1]
+exit 1
+
+-- stdout --
+
+-- stderr --
+the .golangci.yml is v2 format and this golangci-lint is older than v2: install v2 with `brew install golangci-lint` (found v1.64)
+
+-- commands --
+golangci-lint version
+
+---
+
+[TestFmtRewritesAnUnformattedFileAndGoFixPatternAndCheckFailsBeforeAndPassesAfter - 1]
+package main
+
+import "fmt"
+
+func main() {
+	n := 3
+	for i := range n {
+		fmt.Println(i)
+	}
+	x := 1
+	fmt.Println(x)
+}
+
+---

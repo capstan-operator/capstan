@@ -40,6 +40,7 @@ Usage:
 
 CLI commands:
   dev           Run the operator against a cluster from your kubeconfig and rebuild on change
+  fmt           Fix and format the project with go fix and golangci-lint
   list          List the commands of the CLI and of the project
   new           Create a new operator project
   self-update   Update capstan to the latest release
