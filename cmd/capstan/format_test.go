@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/process"
 )
+
+var timing = regexp.MustCompile(`(?m)  \d+(\.\d+)?(ms|s)$`)
 
 type fmtRule struct {
 	prefix string
@@ -73,7 +76,7 @@ func formatWith(t *testing.T, check bool, lookPath func(string) (string, error),
 
 	code := f.run(context.Background())
 
-	text := fmt.Sprintf("exit %d\n\n-- stdout --\n%s\n-- stderr --\n%s\n-- commands --\n%s\n", code, out.String(), errs.String(), strings.Join(tools.calls, "\n"))
+	text := timing.ReplaceAllString(fmt.Sprintf("exit %d\n\n-- stdout --\n%s\n-- stderr --\n%s\n-- commands --\n%s\n", code, out.String(), errs.String(), strings.Join(tools.calls, "\n")), "  <time>")
 	snaps.WithConfig(snaps.Raw()).MatchSnapshot(t, text)
 
 	return code, text

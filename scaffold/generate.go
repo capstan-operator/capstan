@@ -41,9 +41,25 @@ func (r Resource) apiDir() string {
 	return "api/" + cmp.Or(r.Version, defaultVersion)
 }
 
+// Change is a file that a generator wrote, relative to the root. Updated is
+// true when the file existed and the generator edited it.
+type Change struct {
+	Path    string
+	Updated bool
+}
+
+func created(paths []string) []Change {
+	changes := make([]Change, len(paths))
+	for i, path := range paths {
+		changes[i] = Change{Path: path}
+	}
+
+	return changes
+}
+
 // Generate writes the resource files under root and registers the controller.
-// It returns the paths it wrote, relative to root.
-func (r Resource) Generate(root string) ([]string, error) {
+// It returns the files it wrote, relative to root.
+func (r Resource) Generate(root string) ([]Change, error) {
 	files, err := r.render()
 	if err != nil {
 		return nil, err
@@ -67,7 +83,7 @@ func (r Resource) Generate(root string) ([]string, error) {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return append(written, controllersFile), nil
+	return append(created(written), Change{Path: controllersFile, Updated: true}), nil
 }
 
 var groupDeclaration = regexp.MustCompile(`Group:\s*"([^"]*)"`)

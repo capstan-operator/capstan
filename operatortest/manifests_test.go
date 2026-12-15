@@ -745,8 +745,8 @@ func TestBuildReportsOnlyTheFilesThatChangedAndRewritesOnlyThose(t *testing.T) {
 	out := cluster.Operator().Command("build")
 
 	out.AssertSuccess()
-	wrote := strings.Count(out.Stderr, "wrote ")
-	if wrote != 1 || !strings.Contains(out.Stderr, "wrote "+filepath.Join("deploy", "rbac", "role.yaml")) || !strings.Contains(out.Stderr, "removed "+filepath.Join("deploy", "crds", "old.yaml")) {
+	updated := strings.Count(out.Stderr, "updated ") + strings.Count(out.Stderr, "created ")
+	if updated != 1 || !strings.Contains(out.Stderr, "updated "+filepath.Join("deploy", "rbac", "role.yaml")) || !strings.Contains(out.Stderr, "removed "+filepath.Join("deploy", "crds", "old.yaml")) {
 		t.Fatalf("stdout = %q", out.Stderr)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -762,7 +762,7 @@ func TestBuildWithNothingToChangeSaysSoInOneLine(t *testing.T) {
 	out := cluster.Operator().Command("build")
 
 	out.AssertSuccess()
-	if lines := strings.Split(strings.TrimSpace(out.Stderr), "\n"); len(lines) != 1 || !strings.Contains(lines[0], "nothing written") {
+	if lines := strings.Split(strings.TrimSpace(out.Stderr), "\n"); len(lines) != 1 || !strings.Contains(lines[0], "is up to date") {
 		t.Fatalf("stdout = %q", out.Stderr)
 	}
 }

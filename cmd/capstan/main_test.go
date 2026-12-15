@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -445,4 +446,56 @@ func TestHelpOfAnUnknownCommandOutsideAProjectStillSaysNotInAProject(t *testing.
 	if code != 1 || !strings.Contains(out, "not in a capstan project") {
 		t.Fatalf("got %d: %s", code, out)
 	}
+}
+
+var stepTiming = regexp.MustCompile(`(?m)  \d+(\.\d+)?(ms|s)$`)
+
+func stepOutput(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, code := operatorIn(t, dir, nil, args...)
+	if code != 0 {
+		t.Fatalf("capstan %s failed (%d): %s", strings.Join(args, " "), code, out)
+	}
+
+	return stepTiming.ReplaceAllString(out, "  <time>")
+}
+
+func TestNewPrintsTimedStepsThenTheNextStepsWithoutABlankLineBeforeCreated(t *testing.T) {
+	out, code := operatorIn(t, t.TempDir(), []string{"OPERATOR_CLI_SOURCE=" + fakeSource(t)}, "new", "demo")
+
+	if code != 0 {
+		t.Fatalf("new failed (%d): %s", code, out)
+	}
+	matchSnapshot(t, stepTiming.ReplaceAllString(out, "  <time>"))
+}
+
+func TestMakeResourceListsTheFilesItCreatedAndUpdatedThenTheNextStep(t *testing.T) {
+	project, _ := scaffold(t)
+
+	matchSnapshot(t, stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io"))
+}
+
+func TestMakeSettingsListsTheFileItCreatedThenTheNextStep(t *testing.T) {
+	project, _ := scaffold(t)
+	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
+
+	matchSnapshot(t, stepOutput(t, project, "make:settings", "TuningSettings"))
+}
+
+func TestMakeVersionListsTheFilesItCreatedAndUpdatedThenTheNextStep(t *testing.T) {
+	project, _ := scaffold(t)
+	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
+
+	matchSnapshot(t, stepOutput(t, project, "make:version", "v2", "Widget"))
+}
+
+func TestBuildListsTheFilesItCreatedAndSaysWhenTheDeployFolderIsUpToDate(t *testing.T) {
+	project, _ := scaffold(t)
+	stepOutput(t, project, "make:resource", "Widget", "--group=demo.acme.io")
+
+	first := stepOutput(t, project, "build")
+	second := stepOutput(t, project, "build")
+	checked := stepOutput(t, project, "build", "--check")
+
+	matchSnapshot(t, first+"--\n"+second+"--\n"+checked)
 }

@@ -141,13 +141,14 @@ capstan make:resource Greeting --group=hello.example.com --short=greet --version
 ```
 
 ```text
-wrote api/v1alpha1/groupversion.go
-wrote api/v1alpha1/greeting.go
-wrote controllers/greeting/reconcile.go
-wrote controllers/greeting/reconcile_test.go
-wrote tests/factory/greeting.go
-wrote tests/feature/greeting_test.go
-wrote controllers/controllers.go
+created api/v1alpha1/groupversion.go
+created api/v1alpha1/greeting.go
+created controllers/greeting/reconcile.go
+created controllers/greeting/reconcile_test.go
+created tests/factory/greeting.go
+created tests/feature/greeting_test.go
+updated controllers/controllers.go
+Next: run capstan build
 ```
 
 `--field` names the spec field. The reconcile copies it into `status.message`, sets `Ready`, and `kubectl get` shows the message in a column. It applies no object, so it pulls no image. You run this command once for each kind. See [Resources](resources.md) and [Reconciling](reconciling.md).

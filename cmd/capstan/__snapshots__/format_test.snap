@@ -10,10 +10,10 @@ other.go
   7:11 Error return value of `os.Remove` is not checked (errcheck)
 
 -- stderr --
-go fix: done
-golangci-lint run --fix: done
-golangci-lint fmt: done
-golangci-lint run: 3 findings no tool could fix
+go fix  <time>
+golangci-lint run --fix  <time>
+golangci-lint fmt  <time>
+golangci-lint run: 3 findings left for you to fix  <time>
 
 -- commands --
 golangci-lint version
@@ -30,10 +30,10 @@ exit 0
 -- stdout --
 
 -- stderr --
-go fix: done
-golangci-lint run --fix: done
-golangci-lint fmt: done
-golangci-lint run: no findings
+go fix  <time>
+golangci-lint run --fix  <time>
+golangci-lint fmt  <time>
+golangci-lint run: no findings  <time>
 
 -- commands --
 golangci-lint version
@@ -50,10 +50,10 @@ exit 1
 -- stdout --
 
 -- stderr --
-go fix: failed
+go fix failed
 go: cannot load packages
-golangci-lint run --fix: done
-golangci-lint fmt: done
+golangci-lint run --fix  <time>
+golangci-lint fmt  <time>
 
 -- commands --
 golangci-lint version
@@ -67,8 +67,8 @@ golangci-lint fmt
 exit 1
 
 -- stdout --
---- /work/main.go (old)
-+++ /work/main.go (new)
+--- a/work/main.go
++++ b/work/main.go
 @@ -4,9 +4,9 @@
  
  func main() {
@@ -82,9 +82,8 @@ exit 1
 +	x := 1
 +	fmt.Println(x)
  }
-diff main.go.orig main.go
---- main.go.orig
-+++ main.go
+--- a/main.go
++++ b/main.go
 @@ -7,6 +7,6 @@
  	for i := 0; i < n; i++ {
  		fmt.Println(i)
@@ -101,9 +100,9 @@ other.go
   7:11 Error return value of `os.Remove` is not checked (errcheck)
 
 -- stderr --
-go fix -diff: 1 file would change
-golangci-lint fmt --diff: 1 file would change
-golangci-lint run: 3 findings no tool could fix
+go fix -diff: 1 file would change  <time>
+golangci-lint fmt --diff: 1 file would change  <time>
+golangci-lint run: 3 findings left for you to fix  <time>
 
 -- commands --
 golangci-lint version
@@ -117,9 +116,8 @@ golangci-lint run --output.json.path=stdout --output.text.path= --show-stats=fal
 exit 1
 
 -- stdout --
-diff main.go.orig main.go
---- main.go.orig
-+++ main.go
+--- a/main.go
++++ b/main.go
 @@ -7,6 +7,6 @@
  	for i := 0; i < n; i++ {
  		fmt.Println(i)
@@ -131,9 +129,9 @@ diff main.go.orig main.go
  }
 
 -- stderr --
-go fix -diff: nothing would change
-golangci-lint fmt --diff: 1 file would change
-golangci-lint run: no findings
+go fix -diff: nothing would change  <time>
+golangci-lint fmt --diff: 1 file would change  <time>
+golangci-lint run: no findings  <time>
 
 -- commands --
 golangci-lint version
@@ -149,9 +147,9 @@ exit 0
 -- stdout --
 
 -- stderr --
-go fix -diff: nothing would change
-golangci-lint fmt --diff: nothing would change
-golangci-lint run: no findings
+go fix -diff: nothing would change  <time>
+golangci-lint fmt --diff: nothing would change  <time>
+golangci-lint run: no findings  <time>
 
 -- commands --
 golangci-lint version
@@ -169,8 +167,8 @@ install golangci-lint for the full run: brew install golangci-lint
 
 -- stderr --
 golangci-lint is not on PATH
-go fix: done
-gofmt -w: done
+go fix  <time>
+gofmt -w  <time>
 
 -- commands --
 go fix ./...
@@ -182,8 +180,8 @@ gofmt -w <root>/a.go <root>/internal/b.go
 exit 1
 
 -- stdout --
---- /work/main.go (old)
-+++ /work/main.go (new)
+--- a/work/main.go
++++ b/work/main.go
 @@ -4,9 +4,9 @@
  
  func main() {
@@ -202,8 +200,8 @@ install golangci-lint for the full run: brew install golangci-lint
 
 -- stderr --
 golangci-lint is not on PATH
-go fix -diff: 1 file would change
-gofmt: 1 file would change
+go fix -diff: 1 file would change  <time>
+gofmt: 1 file would change  <time>
 
 -- commands --
 go fix -diff ./...
@@ -219,8 +217,8 @@ install golangci-lint for the full run: brew install golangci-lint
 
 -- stderr --
 golangci-lint is not on PATH
-go fix: done
-gofmt -w: failed
+go fix  <time>
+gofmt -w failed
 a.go:1:1: expected 'package'
 
 -- commands --
@@ -237,8 +235,8 @@ install golangci-lint for the full run: brew install golangci-lint
 
 -- stderr --
 golangci-lint does not run: mise ERROR golangci-lint is not provided by the active go
-go fix: done
-gofmt -w: done
+go fix  <time>
+gofmt -w  <time>
 
 -- commands --
 golangci-lint version

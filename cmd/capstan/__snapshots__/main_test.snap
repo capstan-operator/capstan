@@ -104,7 +104,6 @@ Flags:
 ---
 
 [TestTheNextStepsAfterNewAreOneLinePerStep - 1]
-
 Created tunnels.
 
 Next steps:
@@ -256,5 +255,62 @@ Slowest tests:
 error: no package matches ./nothere
    = cause: stat /project/nothere: directory not found
    = help: run `go list ./...` to see the packages of the module
+
+---
+
+[TestNewPrintsTimedStepsThenTheNextStepsWithoutABlankLineBeforeCreated - 1]
+Copying starter  <time>
+Resolving modules  <time>
+Building  <time>
+Created demo.
+
+Next steps:
+  cd demo
+  Set Group in bootstrap/app.go
+  capstan make:resource Widget --group=example.com
+  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+  KUBECONFIG=bin/kubeconfig capstan dev
+
+---
+
+[TestMakeResourceListsTheFilesItCreatedAndUpdatedThenTheNextStep - 1]
+created api/v1/groupversion.go
+created api/v1/widget.go
+created controllers/widget/reconcile.go
+created controllers/widget/reconcile_test.go
+created tests/factory/widget.go
+created tests/feature/widget_test.go
+updated controllers/controllers.go
+Next: run capstan build
+
+---
+
+[TestMakeVersionListsTheFilesItCreatedAndUpdatedThenTheNextStep - 1]
+created api/v2/widget.go
+created api/v2/groupversion.go
+created api/v1/conversion.go
+created api/v1/conversion_test.go
+updated api/v1/widget.go
+Next: move controllers/widget to v2 when you need its new fields
+
+---
+
+[TestBuildListsTheFilesItCreatedAndSaysWhenTheDeployFolderIsUpToDate - 1]
+created deploy/crds/widgets.demo.acme.io.yaml
+created deploy/operator/bindings.yaml
+created deploy/operator/deployment.yaml
+created deploy/operator/serviceaccount.yaml
+created deploy/rbac/role.yaml
+created api/v1/schema.json
+--
+deploy is up to date
+--
+deploy is up to date
+
+---
+
+[TestMakeSettingsListsTheFileItCreatedThenTheNextStep - 1]
+created api/v1/tuningsettings.go
+Next: run capstan build
 
 ---

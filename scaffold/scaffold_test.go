@@ -215,10 +215,11 @@ const groupVersion = "package v1\n\nvar GroupVersion = schema.GroupVersion{Group
 func TestGenerateWritesNoGeneratedDeepcopyFile(t *testing.T) {
 	root := project(t, emptyControllers)
 
-	written, err := database(t).Generate(root)
+	changes, err := database(t).Generate(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	for _, path := range written {
 		if strings.Contains(path, "zz_generated") {
@@ -235,10 +236,11 @@ func TestGenerateKeepsAGroupVersionWithTheSameGroup(t *testing.T) {
 	root := project(t, emptyControllers)
 	write(t, root, "api/v1/groupversion.go", groupVersion)
 
-	written, err := database(t).Generate(root)
+	changes, err := database(t).Generate(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	if got := read(t, root, "api/v1/groupversion.go"); got != groupVersion {
 		t.Errorf("groupversion.go = %q, want %q", got, groupVersion)
@@ -345,10 +347,11 @@ func TestNewResourceWithVersionValidatesAndGeneratesIntoVersionedDir(t *testing.
 	}
 	r.Module = "app"
 
-	written, err := r.Generate(root)
+	changes, err := r.Generate(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	for _, want := range []string{
 		"api/v1alpha1/groupversion.go",
@@ -468,5 +471,33 @@ func TestWithFieldRefusesNamesThatAreNotLowerCamelGoIdentifiers(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("WithField(%q) error = %v, want it to contain %q", name, err, want)
 		}
+	}
+}
+
+func paths(changes []Change) []string {
+	out := make([]string, len(changes))
+	for i, change := range changes {
+		out[i] = change.Path
+	}
+
+	return out
+}
+
+func TestGenerateReportsOnlyTheControllersFileAsUpdated(t *testing.T) {
+	root := project(t, emptyControllers)
+
+	changes, err := database(t).Generate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var updated []string
+	for _, change := range changes {
+		if change.Updated {
+			updated = append(updated, change.Path)
+		}
+	}
+	if want := []string{"controllers/controllers.go"}; !slices.Equal(updated, want) {
+		t.Errorf("updated files = %v, want %v", updated, want)
 	}
 }

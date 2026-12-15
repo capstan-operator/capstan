@@ -89,7 +89,12 @@ func (b build) execute(_ context.Context, c *console.Console, flags buildFlags) 
 	}
 
 	if flags.check {
-		return checkFiles(flags.out, files)
+		if err := checkFiles(flags.out, files); err != nil {
+			return err
+		}
+		c.Successf("%s is up to date", flags.out)
+
+		return nil
 	}
 
 	return writeFiles(c, flags.out, files, schemas)
@@ -159,15 +164,19 @@ func writeFiles(c *console.Console, out string, files, schemas map[string][]byte
 			if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, set.files[name]) {
 				continue
 			}
+			verb := "created"
+			if _, err := os.Stat(path); err == nil {
+				verb = "updated"
+			}
 			if err := write(set.root, map[string][]byte{name: set.files[name]}); err != nil {
 				return err
 			}
-			c.Successf("wrote %s", path)
+			c.Successf("%s %s", verb, path)
 			changed = true
 		}
 	}
 	if !changed {
-		c.Successf("%s is up to date, nothing written", out)
+		c.Successf("%s is up to date", out)
 	}
 
 	return nil

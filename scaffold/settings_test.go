@@ -14,10 +14,11 @@ func TestSettingsWritesAClusterScopedKindThatAllowsOneNameAndRegistersIt(t *test
 		t.Fatal(err)
 	}
 
-	written, err := settings.GenerateSettings(root)
+	changes, err := settings.GenerateSettings(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	if want := []string{"api/v1/postgressettings.go"}; !slices.Equal(written, want) {
 		t.Errorf("GenerateSettings() = %v, want %v", written, want)
@@ -43,10 +44,11 @@ func TestSettingsWritesTheGroupVersionWhenGivenAGroupAndNoneExists(t *testing.T)
 		t.Fatal(err)
 	}
 
-	written, err := settings.GenerateSettings(root)
+	changes, err := settings.GenerateSettings(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	if !slices.Contains(written, "api/v1/groupversion.go") {
 		t.Errorf("GenerateSettings() = %v, want it to contain %q", written, "api/v1/groupversion.go")
@@ -137,10 +139,11 @@ func TestSettingsUseTheOnlyVersionOfTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	written, err := settings.GenerateSettings(root)
+	changes, err := settings.GenerateSettings(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := paths(changes)
 
 	if want := []string{"api/v1alpha1/postgressettings.go"}; !slices.Equal(written, want) {
 		t.Errorf("GenerateSettings() = %v, want %v", written, want)
