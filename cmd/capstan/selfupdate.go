@@ -94,7 +94,7 @@ func replaceBinary(ctx context.Context, stdout io.Writer, exe, base, current, go
 		return fmt.Errorf("cannot find the latest release: %w", err)
 	}
 	if semver.IsValid(current) && semver.Compare(current, tag) >= 0 {
-		fmt.Fprintf(stdout, "capstan %s is already up to date.\n", current)
+		_, _ = fmt.Fprintf(stdout, "capstan %s is already up to date.\n", current)
 		return nil
 	}
 
@@ -125,7 +125,7 @@ func replaceBinary(ctx context.Context, stdout io.Writer, exe, base, current, go
 	if current == "" {
 		current = "dev"
 	}
-	fmt.Fprintf(stdout, "Updated capstan from %s to %s.\n", current, tag)
+	_, _ = fmt.Fprintf(stdout, "Updated capstan from %s to %s.\n", current, tag)
 
 	return nil
 }
@@ -139,7 +139,7 @@ func fetch(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("download %s failed: %w", url, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download %s failed: %s", url, resp.Status)
 	}
@@ -185,9 +185,9 @@ func writeAtomically(target string, content []byte) error {
 	if err != nil {
 		return fmt.Errorf("cannot write to %s: %w. Run self-update with a user that can write there, or reinstall capstan", dir, err)
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(content); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {

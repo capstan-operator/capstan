@@ -148,36 +148,42 @@ func (b *builder) structOf(t reflect.Type) (props, error) {
 func (b *builder) addFields(out *props, t reflect.Type) error {
 	for sf := range t.Fields() {
 		name, opts, _ := strings.Cut(sf.Tag.Get("json"), ",")
-		switch {
-		case name == "-" && opts == "":
-			continue
-		case !sf.IsExported() && !sf.Anonymous:
-			continue
-		case opts == "inline" || sf.Anonymous && name == "":
-			inner := sf.Type
-			for inner.Kind() == reflect.Pointer {
-				inner = inner.Elem()
-			}
-			if err := b.addFields(out, inner); err != nil {
-				return err
-			}
-			continue
+		if err := b.addField(out, t, sf, name, opts); err != nil {
+			return err
 		}
-		if name == "" {
-			name = sf.Name
+	}
+
+	return nil
+}
+
+func (b *builder) addField(out *props, t reflect.Type, sf reflect.StructField, name, opts string) error {
+	switch {
+	case name == "-" && opts == "":
+		return nil
+	case !sf.IsExported() && !sf.Anonymous:
+		return nil
+	case opts == "inline" || sf.Anonymous && name == "":
+		inner := sf.Type
+		for inner.Kind() == reflect.Pointer {
+			inner = inner.Elem()
 		}
 
-		prop, err := b.schemaOf(sf.Type)
-		if err != nil {
-			return fmt.Errorf("%s.%s: %w", t.Name(), sf.Name, err)
-		}
-		if prop.Description == "" {
-			prop.Description = b.docs.fieldDoc(t, sf)
-		}
-		out.Properties[name] = prop
-		if prop.Type != "object" && !strings.Contains(opts, "omitempty") && !strings.Contains(opts, "omitzero") {
-			out.Required = append(out.Required, name)
-		}
+		return b.addFields(out, inner)
+	}
+	if name == "" {
+		name = sf.Name
+	}
+
+	prop, err := b.schemaOf(sf.Type)
+	if err != nil {
+		return fmt.Errorf("%s.%s: %w", t.Name(), sf.Name, err)
+	}
+	if prop.Description == "" {
+		prop.Description = b.docs.fieldDoc(t, sf)
+	}
+	out.Properties[name] = prop
+	if prop.Type != "object" && !strings.Contains(opts, "omitempty") && !strings.Contains(opts, "omitzero") {
+		out.Required = append(out.Required, name)
 	}
 
 	return nil

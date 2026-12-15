@@ -27,7 +27,7 @@ func webhooksOf(bind func(*operator.Router)) operator.Options {
 
 func TestAValidateHandlerRefusesTheObjectAndTheAPIServerSaysWhy(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(_ *operator.Request, s, _ *fixture.Cache) error {
 			if s.Spec.Replicas > 5 {
 				return operator.Invalid("spec.replicas", "%d caches is too many", s.Spec.Replicas)
 			}
@@ -42,11 +42,11 @@ func TestAValidateHandlerRefusesTheObjectAndTheAPIServerSaysWhy(t *testing.T) {
 
 func TestEveryValidateHandlerRunsAndTheErrorsComeBackInOneMessage(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error {
 			return operator.Invalid("spec.replicas", "first problem")
 		})
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return errors.New("second problem") })
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return errors.New("second problem") })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	})
 
 	cluster.AssertCreateRejected(cache(1), "spec.replicas: first problem; second problem")
@@ -54,7 +54,7 @@ func TestEveryValidateHandlerRunsAndTheErrorsComeBackInOneMessage(t *testing.T) 
 
 func TestAValidateHandlerSeesNoOldObjectOnCreateAndTheStoredOneOnUpdate(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(_ *operator.Request, s, old *fixture.Cache) error {
 			if old != nil && s.Spec.Replicas < old.Spec.Replicas {
 				return operator.Invalid("spec.replicas", "cannot go down from %d", old.Spec.Replicas)
 			}
@@ -70,7 +70,7 @@ func TestAValidateHandlerSeesNoOldObjectOnCreateAndTheStoredOneOnUpdate(t *testi
 
 func TestMutateHandlersRunInTheOrderTheyWereAddedAndEachSeesTheChangesOfTheOneBefore(t *testing.T) {
 	add := func(letter string) func(*operator.Request, *fixture.Cache) {
-		return func(r *operator.Request, s *fixture.Cache) {
+		return func(_ *operator.Request, s *fixture.Cache) {
 			if s.Annotations == nil {
 				s.Annotations = map[string]string{}
 			}
@@ -92,7 +92,7 @@ func TestMutateHandlersRunInTheOrderTheyWereAddedAndEachSeesTheChangesOfTheOneBe
 
 func TestAMutateHandlerOnABuiltInKindChangesOnlyTheObjectsTheLabelSelects(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Mutate(func(r *operator.Request, cm *corev1.ConfigMap) {
+		c.Mutate(func(_ *operator.Request, cm *corev1.ConfigMap) {
 			if cm.Data == nil {
 				cm.Data = map[string]string{}
 			}
@@ -115,7 +115,7 @@ func TestAMutateHandlerOnABuiltInKindChangesOnlyTheObjectsTheLabelSelects(t *tes
 
 func TestAHandlerOnABuiltInKindRunsOnlyInTheNamespacesTheLabelSelects(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, cm, old *corev1.ConfigMap) error {
+		c.Validate(func(_ *operator.Request, _, _ *corev1.ConfigMap) error {
 			return operator.Invalid("data", "this namespace takes no notes")
 		}).WhereNamespaceLabel("quiet", "true")
 	})
@@ -128,7 +128,7 @@ func TestAHandlerOnABuiltInKindRunsOnlyInTheNamespacesTheLabelSelects(t *testing
 
 func TestAValidateHandlerReadsTheClusterThroughTheRequest(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(r *operator.Request, _, _ *fixture.Cache) error {
 			if !r.Exists[corev1.ConfigMap]("allowed") {
 				return operator.Invalid("metadata.name", "ConfigMap allowed does not exist")
 			}
@@ -144,7 +144,7 @@ func TestAValidateHandlerReadsTheClusterThroughTheRequest(t *testing.T) {
 
 func TestAValidateHandlerCannotReadAKindNoOneDeclared(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(r *operator.Request, _, _ *fixture.Cache) error {
 			r.Exists[corev1.ConfigMap]("allowed")
 
 			return nil
@@ -161,7 +161,7 @@ func TestAValidateHandlerCannotReadAKindNoOneDeclared(t *testing.T) {
 
 func TestAHandlerOnABuiltInKindWithNoWhereIsRefusedBeforeItCanRunOnTheWholeCluster(t *testing.T) {
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Mutate(func(r *operator.Request, p *corev1.Pod) {})
+		c.Mutate(func(_ *operator.Request, _ *corev1.Pod) {})
 	})
 
 	_, _, err := operator.WebhookConfigurations(opts, "caches", "caches")
@@ -173,7 +173,7 @@ func TestAHandlerOnABuiltInKindWithNoWhereIsRefusedBeforeItCanRunOnTheWholeClust
 
 func TestAMutateHandlerCanLeaveAnObjectAloneAndItIsStoredAsSent(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Mutate(func(r *operator.Request, s *fixture.Cache) {})
+		c.Mutate(func(_ *operator.Request, _ *fixture.Cache) {})
 	})
 
 	cluster.Create(cache(2))
@@ -185,8 +185,8 @@ func TestAMutateHandlerCanLeaveAnObjectAloneAndItIsStoredAsSent(t *testing.T) {
 
 func TestTheWebhooksOfAnOwnKindFailClosedAndThoseOfABuiltInKindFailOpenAndLeaveOutTheOperatorNamespace(t *testing.T) {
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
-		c.Mutate(func(r *operator.Request, p *corev1.Pod) {}).WhereLabel("inject", "true").WhereNamespaceLabel("team", "a")
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
+		c.Mutate(func(_ *operator.Request, _ *corev1.Pod) {}).WhereLabel("inject", "true").WhereNamespaceLabel("team", "a")
 	})
 
 	validating, mutating, err := operator.WebhookConfigurations(opts, "caches-svc", "caches-system")
@@ -223,9 +223,9 @@ func TestTheWebhooksOfAnOwnKindFailClosedAndThoseOfABuiltInKindFailOpenAndLeaveO
 
 func TestTwoHandlersOfOneKindWithDifferentSelectorsGetTwoWebhooks(t *testing.T) {
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Mutate(func(r *operator.Request, p *corev1.Pod) {}).WhereLabel("a", "1")
-		c.Mutate(func(r *operator.Request, p *corev1.Pod) {}).WhereLabel("a", "1")
-		c.Mutate(func(r *operator.Request, p *corev1.Pod) {}).WhereLabel("b", "2")
+		c.Mutate(func(_ *operator.Request, _ *corev1.Pod) {}).WhereLabel("a", "1")
+		c.Mutate(func(_ *operator.Request, _ *corev1.Pod) {}).WhereLabel("a", "1")
+		c.Mutate(func(_ *operator.Request, _ *corev1.Pod) {}).WhereLabel("b", "2")
 	})
 
 	_, mutating, err := operator.WebhookConfigurations(opts, "caches", "caches")
@@ -245,7 +245,7 @@ func TestTwoHandlersOfOneKindWithDifferentSelectorsGetTwoWebhooks(t *testing.T) 
 func TestBuildWritesWebhookFilesOnlyForTheKindsOfHandlersInUse(t *testing.T) {
 	dir := inTempProject(t)
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	})
 
 	operatortest.New(t, opts).Operator().Command("build", "--out=deploy", "--service=caches-svc", "--namespace=caches-system").AssertSuccess()
@@ -267,7 +267,7 @@ func TestBuildWritesWebhookFilesOnlyForTheKindsOfHandlersInUse(t *testing.T) {
 func TestTheRoleOfAnOperatorWithWebhooksCanKeepItsCertificateSecretAndInjectTheCABundle(t *testing.T) {
 	dir := inTempProject(t)
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	})
 
 	operatortest.New(t, opts).Operator().Command("build", "--out=deploy", "--namespace=caches-system").AssertSuccess()
@@ -285,7 +285,7 @@ func TestTheRoleOfAnOperatorWithWebhooksCanKeepItsCertificateSecretAndInjectTheC
 
 func TestAboutTellsTheWebhookPortAndTheReplicasOnlyWhenTheOperatorServesWebhooks(t *testing.T) {
 	with := operatortest.New(t, webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	}))
 	without := operatortest.New(t, cacheOptions())
 

@@ -140,7 +140,7 @@ func runDev(opts devOptions) error {
 	if err := recordDebugPort(debugFile, opts.debugPort); err != nil {
 		return err
 	}
-	defer os.Remove(debugFile)
+	defer func() { _ = os.Remove(debugFile) }()
 	binary := filepath.Join(root, "bin", "app")
 	if err := goBuild(root, binary); err != nil {
 		return errors.New("build failed")
@@ -152,7 +152,7 @@ func runDev(opts devOptions) error {
 		}
 	}
 	if opts.webhookURL != "" {
-		defer execIn(root, env, binary, "install", "--remove-webhooks")
+		defer func() { _ = execIn(root, env, binary, "install", "--remove-webhooks") }()
 	}
 	if _, err := os.Stat(filepath.Join(root, ".air.toml")); err != nil {
 		return errors.New("no .air.toml in the project root")
@@ -182,7 +182,7 @@ func checkDevPorts(opts devOptions, args []string) error {
 		if err != nil {
 			return diag.PortInUse(args, w.port, w.flag)
 		}
-		l.Close()
+		_ = l.Close()
 	}
 
 	return nil
@@ -214,7 +214,7 @@ func freePort() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("no free port for the explain server: %w", err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
@@ -306,7 +306,7 @@ func confirmCluster(c cluster, yes bool, in io.Reader, out io.Writer, tty bool) 
 	if !tty {
 		return fmt.Errorf("refusing to apply CRDs to %s (%s) without a terminal to ask: pass --yes", c.context, c.server)
 	}
-	fmt.Fprintf(out, "Apply CRDs to %s (%s)? [y/N] ", c.context, c.server)
+	_, _ = fmt.Fprintf(out, "Apply CRDs to %s (%s)? [y/N] ", c.context, c.server)
 	answer, _ := bufio.NewReader(in).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
 		return errors.New("cancelled")
@@ -370,7 +370,7 @@ func runAir(root string, env []string, args []string) error {
 		case sig := <-signals:
 			stopped = true
 			quiet.hideShutdown()
-			syscall.Kill(-cmd.Process.Pid, sig.(syscall.Signal))
+			_ = syscall.Kill(-cmd.Process.Pid, sig.(syscall.Signal))
 		case err := <-done:
 			if stopped {
 				return nil

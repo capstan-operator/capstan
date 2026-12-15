@@ -71,7 +71,7 @@ func TestAControllerStartsOnlyAfterTheWebhooksAreServing(t *testing.T) {
 	started := make(chan struct{})
 	gate := make(chan struct{})
 	runnable := afterGate{Runnable: manager.RunnableFunc(func(context.Context) error { close(started); return nil }), gate: gate}
-	go runnable.Start(t.Context())
+	go func() { _ = runnable.Start(t.Context()) }()
 
 	early := startedWithin(started, 50*time.Millisecond)
 	close(gate)
@@ -105,7 +105,7 @@ func TestTheGateOpensOnlyWhenTheCAIsInjectedAndTheCertificateIsLoaded(t *testing
 		t.Fatal(err)
 	}
 	injected, gate := make(chan struct{}), make(chan struct{})
-	go webhooksServing(store, injected, gate).Start(t.Context())
+	go func() { _ = webhooksServing(store, injected, gate).Start(t.Context()) }()
 
 	close(injected)
 	afterInjection := startedWithin(gate, 50*time.Millisecond)

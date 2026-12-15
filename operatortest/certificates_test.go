@@ -48,9 +48,9 @@ func TestAnOperatorWithWebhooksMakesItsOwnCAAndInjectsItIntoTheWebhookConfigurat
 	listener := loopbackListener(t)
 	port := listener.Addr().(*net.TCPAddr).Port
 	opts := webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	})
-	cluster := cachesWith(t, func(c *operator.Router) {})
+	cluster := cachesWith(t, func(_ *operator.Router) {})
 	namespace := cluster.Namespace()
 	t.Setenv("POD_NAMESPACE", namespace)
 	validating, _, err := operator.WebhookConfigurations(opts, "caches", namespace)

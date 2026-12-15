@@ -31,7 +31,7 @@ func page(cache *fixture.Cache) *corev1.ConfigMap {
 	return &corev1.ConfigMap{Name: "page", Data: map[string]string{"title": cache.Annotations["title"]}}
 }
 
-func web(cache *fixture.Cache) *appsv1.Deployment {
+func web(_ *fixture.Cache) *appsv1.Deployment {
 	labels := map[string]string{"app": "web"}
 
 	return &appsv1.Deployment{
@@ -56,7 +56,7 @@ func readyMessage(cache *fixture.Cache) string {
 }
 
 func rollout(withDeployment bool) func(*operator.Request, *fixture.Cache) *operator.Result {
-	return func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	return func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		var result *operator.Result
 		for _, region := range regionsOf(cache) {
 			objs := []client.Object{page(cache)}
@@ -153,7 +153,7 @@ func TestAMemberLosesTheObjectsOfAResultThatNoLongerNamesIt(t *testing.T) {
 }
 
 func TestKeepStopsTheMembersFromLosingObjects(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = cache.Annotations["title"]
 		result := operator.To("eu-1", page(cache))
 		if cache.Annotations["title"] == "first" {
@@ -307,7 +307,7 @@ func TestAnObjectInAMemberThatTheSubjectDoesNotOwnIsNotOverwritten(t *testing.T)
 
 func TestTheRequestListsTheMembersSorted(t *testing.T) {
 	var got []string
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		got = r.Members()
 
 		return operator.Apply()
@@ -459,7 +459,7 @@ func TestAReconcileTestSeesTheObjectsAppliedToEachMember(t *testing.T) {
 	}
 }
 
-func localOrMembers(r *operator.Request, cache *fixture.Cache) *operator.Result {
+func localOrMembers(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 	switch cache.Annotations["mode"] {
 	case "local":
 		return operator.Apply()

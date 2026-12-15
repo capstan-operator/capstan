@@ -114,7 +114,7 @@ func TestARunTriggeredByAnOwnedObjectSeesTheStatusTheLastRunWrote(t *testing.T) 
 	stale := map[string]int{}
 	runs := map[string]int{}
 	var cluster *operatortest.Cluster
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		mu.Lock()
 		runs[cache.Name]++
 		first := runs[cache.Name] == 1

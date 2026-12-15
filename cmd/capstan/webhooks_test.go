@@ -142,9 +142,9 @@ func TestDetectionListensOnTheWebhookPortWhileTheNodeIsAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	port := listener.Addr().(*net.TCPAddr).Port
-	run := func(name string, args ...string) (string, error) {
+	run := func(_ string, _ ...string) (string, error) {
 		conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		if err != nil {
 			return "", err
@@ -165,7 +165,7 @@ func TestAWebhookPortThatIsInUseIsRefusedNamingTheFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 
 	_, err = detectWebhookHost((&fakeDocker{}).run, "orders-control-plane", l.Addr().(*net.TCPAddr).Port)
 

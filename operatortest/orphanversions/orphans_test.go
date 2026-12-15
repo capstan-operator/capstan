@@ -44,5 +44,5 @@ func TestConvertsRefusesAVersionThatWasNotRegisteredFirst(t *testing.T) {
 		}
 	}()
 
-	operator.Converts(func(in *loose, out *v2.Orphan) {}, func(in *v2.Orphan, out *loose) {})
+	operator.Converts(func(_ *loose, _ *v2.Orphan) {}, func(_ *v2.Orphan, _ *loose) {})
 }

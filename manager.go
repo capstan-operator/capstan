@@ -122,7 +122,7 @@ func newManager(ctx context.Context, cfg *rest.Config, opts Options, need webhoo
 }
 
 func registerBindings(ctx context.Context, mgr manager.Manager, store *certStore, gate chan struct{}, opts Options, router *Router, members *memberRegistry) error {
-	var controllers manager.Manager = mgr
+	controllers := mgr
 	if store != nil {
 		controllers = gatedManager{Manager: mgr, gate: gate}
 	}

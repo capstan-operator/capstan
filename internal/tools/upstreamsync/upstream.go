@@ -25,7 +25,7 @@ func readUpstream(file string) (upstream, error) {
 	if err != nil {
 		return upstream{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	u := upstream{Checksums: map[string]string{}, Exclude: map[string]string{}}
 	section := ""
@@ -36,45 +36,15 @@ func readUpstream(file string) (upstream, error) {
 			continue
 		}
 		if line[0] == ' ' || line[0] == '\t' {
-			fields := strings.Fields(line)
-			switch section {
-			case "paths":
-				u.Paths = append(u.Paths, fields[0])
-			case "exclude":
-				file, reason, _ := strings.Cut(strings.TrimSpace(line), " ")
-				u.Exclude[file] = strings.TrimSpace(reason)
-			case "rewrite":
-				from, to, ok := strings.Cut(strings.TrimSpace(line), " => ")
-				if !ok {
-					return upstream{}, fmt.Errorf("%s: malformed rewrite line %q", file, line)
-				}
-				u.Rewrite = append(u.Rewrite, rewriteRule{from, to})
-			case "checksums":
-				if len(fields) != 2 {
-					return upstream{}, fmt.Errorf("%s: malformed checksum line %q", file, line)
-				}
-				u.Checksums[fields[0]] = fields[1]
-			default:
-				return upstream{}, fmt.Errorf("%s: unexpected indented line %q", file, line)
+			if err := u.addEntry(section, file, line); err != nil {
+				return upstream{}, err
 			}
 			continue
 		}
 		key, value, _ := strings.Cut(line, ":")
-		value = strings.TrimSpace(value)
-		section = ""
-		switch key {
-		case "repository":
-			u.Repository = value
-		case "version":
-			u.Version = value
-		case "commit":
-			u.Commit = value
-		case "date":
-			u.Date = value
-		case "paths", "exclude", "rewrite", "checksums":
-			section = key
-		default:
-			return upstream{}, fmt.Errorf("%s: unknown key %q", file, key)
+		var err error
+		if section, err = u.setKey(key, strings.TrimSpace(value), file); err != nil {
+			return upstream{}, err
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -84,6 +54,49 @@ func readUpstream(file string) (upstream, error) {
 		return upstream{}, fmt.Errorf("%s: repository, commit and paths are required", file)
 	}
 	return u, nil
+}
+
+func (u *upstream) addEntry(section, file, line string) error {
+	fields := strings.Fields(line)
+	switch section {
+	case "paths":
+		u.Paths = append(u.Paths, fields[0])
+	case "exclude":
+		name, reason, _ := strings.Cut(strings.TrimSpace(line), " ")
+		u.Exclude[name] = strings.TrimSpace(reason)
+	case "rewrite":
+		from, to, ok := strings.Cut(strings.TrimSpace(line), " => ")
+		if !ok {
+			return fmt.Errorf("%s: malformed rewrite line %q", file, line)
+		}
+		u.Rewrite = append(u.Rewrite, rewriteRule{from, to})
+	case "checksums":
+		if len(fields) != 2 {
+			return fmt.Errorf("%s: malformed checksum line %q", file, line)
+		}
+		u.Checksums[fields[0]] = fields[1]
+	default:
+		return fmt.Errorf("%s: unexpected indented line %q", file, line)
+	}
+	return nil
+}
+
+func (u *upstream) setKey(key, value, file string) (string, error) {
+	switch key {
+	case "repository":
+		u.Repository = value
+	case "version":
+		u.Version = value
+	case "commit":
+		u.Commit = value
+	case "date":
+		u.Date = value
+	case "paths", "exclude", "rewrite", "checksums":
+		return key, nil
+	default:
+		return "", fmt.Errorf("%s: unknown key %q", file, key)
+	}
+	return "", nil
 }
 
 func (u upstream) render() string {

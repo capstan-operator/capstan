@@ -51,7 +51,8 @@ func TestAMemberReaderOfARequestWithoutAClusterFailsEveryReadAndNamesTheMember(t
 	if err == nil || !strings.HasPrefix(err.Error(), "member eu-1: ") {
 		t.Fatalf("err = %v", err)
 	}
-	if r.Member("eu-1") != r.Member("eu-1") {
+	first, second := r.Member("eu-1"), r.Member("eu-1")
+	if first != second {
 		t.Fatal("two calls gave two readers")
 	}
 }

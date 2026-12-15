@@ -2,6 +2,7 @@ package operatortest_test
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
 )
 
-func requireTheme(r *operator.Request, s, old *fixture.Cache) error {
+func requireTheme(r *operator.Request, _, _ *fixture.Cache) error {
 	theme, err := r.GetKind(configMapKind, "theme")
 	if err != nil {
 		return err
@@ -25,7 +26,7 @@ func requireTheme(r *operator.Request, s, old *fixture.Cache) error {
 	return nil
 }
 
-func countTaggedInWebhook(r *operator.Request, s, old *fixture.Cache) error {
+func countTaggedInWebhook(r *operator.Request, _, _ *fixture.Cache) error {
 	items, err := r.ListKind(configMapKind, map[string]string{"tier": "web"})
 	if err != nil {
 		return err
@@ -34,7 +35,7 @@ func countTaggedInWebhook(r *operator.Request, s, old *fixture.Cache) error {
 	return operator.Invalid("spec.replicas", "%d tagged", len(items))
 }
 
-func tailInWebhook(r *operator.Request, s, old *fixture.Cache) error {
+func tailInWebhook(r *operator.Request, _, _ *fixture.Cache) error {
 	out, err := r.Logs("sessions-0")
 	if err != nil {
 		return err
@@ -159,10 +160,13 @@ func TestAValidateHandlerCannotReadLogsWithoutReadsLogs(t *testing.T) {
 
 func TestASecretReadByKindInAWebhookIsHiddenInTheRefusal(t *testing.T) {
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error {
+		c.Validate(func(r *operator.Request, _, _ *fixture.Cache) error {
 			creds, err := r.GetKind(corev1.SchemeGroupVersion.WithKind("Secret"), "creds")
-			if err != nil || creds == nil {
-				return fmt.Errorf("no creds: %v", err)
+			if err != nil {
+				return fmt.Errorf("no creds: %w", err)
+			}
+			if creds == nil {
+				return errors.New("no creds: <nil>")
 			}
 			encoded, _, _ := unstructured.NestedString(creds.Object, "data", "token")
 			token, _ := base64.StdEncoding.DecodeString(encoded)

@@ -30,7 +30,7 @@ type runFlags struct {
 	debug   int
 }
 
-func (r run) command(ctx context.Context, c *console.Console) *cobra.Command {
+func (r run) command(ctx context.Context, _ *console.Console) *cobra.Command {
 	var f runFlags
 	cmd := &cobra.Command{
 		Use:   "run",

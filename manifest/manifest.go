@@ -54,62 +54,73 @@ func (s Spec) Files() (map[string][]byte, error) {
 		return nil, err
 	}
 	files := map[string][]byte{}
+	for _, step := range []func(map[string][]byte) error{s.crdFiles, s.roleFiles, s.operatorFiles, s.webhookFiles, s.settingFiles} {
+		if err := step(files); err != nil {
+			return nil, err
+		}
+	}
+
+	return files, nil
+}
+
+func (s Spec) crdFiles(files map[string][]byte) error {
 	for _, def := range s.CRDs {
 		doc, err := crd.YAML(def)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		files[path.Join("crds", def.Name+".yaml")] = doc
 	}
 
-	if len(s.Roles) > 0 {
-		docs := make([][]byte, len(s.Roles))
-		for i, role := range s.Roles {
-			doc, err := document(role)
-			if err != nil {
-				return nil, err
-			}
-			docs[i] = doc
+	return nil
+}
+
+func (s Spec) roleFiles(files map[string][]byte) error {
+	for _, role := range []struct {
+		name  string
+		roles []runtime.Object
+	}{{"rbac/role.yaml", s.Roles}, {"rbac/member-role.yaml", s.MemberRoles}} {
+		if len(role.roles) == 0 {
+			continue
 		}
-		files["rbac/role.yaml"] = join(docs...)
-	}
-
-	if len(s.MemberRoles) > 0 {
-		docs := make([][]byte, len(s.MemberRoles))
-		for i, role := range s.MemberRoles {
-			doc, err := document(role)
-			if err != nil {
-				return nil, err
-			}
-			docs[i] = doc
-		}
-		files["rbac/member-role.yaml"] = join(docs...)
-	}
-
-	if err := s.operatorFiles(files); err != nil {
-		return nil, err
-	}
-
-	if s.Validating != nil {
-		doc, err := document(s.Validating)
+		doc, err := documents(role.roles)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		files["webhooks/validating.yaml"] = doc
-	}
-	if s.Mutating != nil {
-		doc, err := document(s.Mutating)
-		if err != nil {
-			return nil, err
-		}
-		files["webhooks/mutating.yaml"] = doc
+		files[role.name] = doc
 	}
 
+	return nil
+}
+
+func (s Spec) webhookFiles(files map[string][]byte) error {
+	for _, hook := range []struct {
+		name string
+		obj  runtime.Object
+		set  bool
+	}{
+		{"webhooks/validating.yaml", s.Validating, s.Validating != nil},
+		{"webhooks/mutating.yaml", s.Mutating, s.Mutating != nil},
+	} {
+		if !hook.set {
+			continue
+		}
+		doc, err := document(hook.obj)
+		if err != nil {
+			return err
+		}
+		files[hook.name] = doc
+	}
+
+	return nil
+}
+
+func (s Spec) settingFiles(files map[string][]byte) error {
 	byName := map[string][][]byte{}
 	for _, obj := range s.Settings {
 		doc, err := yaml.Marshal(obj.Object)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		byName[obj.GetName()] = append(byName[obj.GetName()], doc)
 	}
@@ -117,20 +128,29 @@ func (s Spec) Files() (map[string][]byte, error) {
 		files[path.Join("settings", name+".yaml")] = join(docs...)
 	}
 
-	return files, nil
+	return nil
+}
+
+func documents(objs []runtime.Object) ([]byte, error) {
+	docs := make([][]byte, len(objs))
+	for i, obj := range objs {
+		doc, err := document(obj)
+		if err != nil {
+			return nil, err
+		}
+		docs[i] = doc
+	}
+
+	return join(docs...), nil
 }
 
 func (s Spec) operatorFiles(files map[string][]byte) error {
 	if len(s.Bindings) > 0 {
-		docs := make([][]byte, len(s.Bindings))
-		for i, binding := range s.Bindings {
-			doc, err := document(binding)
-			if err != nil {
-				return err
-			}
-			docs[i] = doc
+		doc, err := documents(s.Bindings)
+		if err != nil {
+			return err
 		}
-		files["operator/bindings.yaml"] = join(docs...)
+		files["operator/bindings.yaml"] = doc
 	}
 	single := []struct {
 		name string

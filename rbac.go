@@ -129,54 +129,67 @@ func accessOf(opts Options) (scopedAccess, error) {
 
 	router := routerOf(opts)
 	for _, w := range *router.webhooks {
-		for _, k := range w.reads {
-			group, resource, err := resourceOf(k.new())
-			if err != nil {
-				return scopedAccess{}, err
-			}
-			s.of(k.new()).allow(group, resource, readVerbs...)
-		}
-		s.allowKindReads(w.kindReads, w.allKinds, w.logs)
-	}
-	for _, b := range *router.bindings {
-		subject, owned, reads, patches := b.kinds()
-		group, resource, err := resourceOf(subject)
-		if err != nil {
+		if err := s.allowWebhook(w); err != nil {
 			return scopedAccess{}, err
 		}
-		a := s.of(subject)
-		a.allow(group, resource, subjectVerbs...)
-		a.allow(group, resource+"/status", statusVerbs...)
-		a.allow(group, resource+"/finalizers", "update")
-
-		for _, o := range owned {
-			group, resource, err := resourceOf(o)
-			if err != nil {
-				return scopedAccess{}, err
-			}
-			s.of(o).allow(group, resource, ownedVerbs...)
-		}
-		if b.execs {
-			s.namespaced.allow("", "pods/exec", "get", "create")
-		}
-		s.allowKindReads(b.kindReads, b.allKinds, b.logs)
-		for _, o := range reads {
-			group, resource, err := resourceOf(o)
-			if err != nil {
-				return scopedAccess{}, err
-			}
-			s.of(o).allow(group, resource, readVerbs...)
-		}
-		for _, o := range patches {
-			group, resource, err := resourceOf(o)
-			if err != nil {
-				return scopedAccess{}, err
-			}
-			s.of(o).allow(group, resource, "patch")
+	}
+	for _, b := range *router.bindings {
+		if err := s.allowBinding(b); err != nil {
+			return scopedAccess{}, err
 		}
 	}
 
 	return s, nil
+}
+
+func (s scopedAccess) allowWebhook(w *Webhook) error {
+	reads := make([]client.Object, len(w.reads))
+	for i, k := range w.reads {
+		reads[i] = k.new()
+	}
+	if err := s.allowObjects(reads, readVerbs...); err != nil {
+		return err
+	}
+	s.allowKindReads(w.kindReads, w.allKinds, w.logs)
+
+	return nil
+}
+
+func (s scopedAccess) allowBinding(b *Binding) error {
+	subject, owned, reads, patches := b.kinds()
+	group, resource, err := resourceOf(subject)
+	if err != nil {
+		return err
+	}
+	a := s.of(subject)
+	a.allow(group, resource, subjectVerbs...)
+	a.allow(group, resource+"/status", statusVerbs...)
+	a.allow(group, resource+"/finalizers", "update")
+
+	if err := s.allowObjects(owned, ownedVerbs...); err != nil {
+		return err
+	}
+	if b.execs {
+		s.namespaced.allow("", "pods/exec", "get", "create")
+	}
+	s.allowKindReads(b.kindReads, b.allKinds, b.logs)
+	if err := s.allowObjects(reads, readVerbs...); err != nil {
+		return err
+	}
+
+	return s.allowObjects(patches, "patch")
+}
+
+func (s scopedAccess) allowObjects(objs []client.Object, verbs ...string) error {
+	for _, o := range objs {
+		group, resource, err := resourceOf(o)
+		if err != nil {
+			return err
+		}
+		s.of(o).allow(group, resource, verbs...)
+	}
+
+	return nil
 }
 
 func clusterScoped(obj client.Object) bool {

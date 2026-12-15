@@ -52,7 +52,7 @@ func (e *explainClient) get(ctx context.Context, path string, query url.Values, 
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func probeLocalSource(ctx context.Context, port int, label string) (*devSource, 
 	if err != nil {
 		return nil, fmt.Errorf("nothing answers on localhost:%d, the operator is not running", port)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 
 	return source, nil
 }

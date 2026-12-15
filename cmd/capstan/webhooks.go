@@ -78,7 +78,7 @@ func detectWebhookHost(run commandRunner, node string, port int) (string, error)
 	if err != nil {
 		return "", diag.PortInUse(os.Args[1:], port, "webhook-port")
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	return detectWebhookHostOn(listener, run, node, port)
 }
@@ -90,7 +90,7 @@ func detectWebhookHostOn(listener net.Listener, run commandRunner, node string, 
 			if err != nil {
 				return
 			}
-			conn.Close()
+			_ = conn.Close()
 		}
 	}()
 

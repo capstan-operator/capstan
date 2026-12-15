@@ -77,7 +77,7 @@ func resourceOf(t *testing.T, exporter *scriptedExporter) map[string]string {
 	}
 	got := map[string]string{}
 	for _, kv := range spans[0].Resource().Attributes() {
-		got[string(kv.Key)] = kv.Value.Emit()
+		got[string(kv.Key)] = kv.Value.String()
 	}
 
 	return got
@@ -192,7 +192,7 @@ func TestDescribeNamesTheEndpointAndTheProtocolWithGrpcAsTheDefault(t *testing.T
 
 func TestSpansReachACollectorOverHTTPProtobufWhenTheProtocolAsksForIt(t *testing.T) {
 	paths := make(chan string, 8)
-	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		paths <- r.URL.Path
 	}))

@@ -91,7 +91,7 @@ func childrenOf(spans tracetest.SpanStubs, parent tracetest.SpanStub) []tracetes
 func describe(span tracetest.SpanStub, namespace string) string {
 	attrs := make([]string, 0, len(span.Attributes))
 	for _, kv := range span.Attributes {
-		value := kv.Value.Emit()
+		value := kv.Value.String()
 		if value == namespace {
 			value = "<namespace>"
 		}
@@ -213,7 +213,7 @@ func spanWith(spans tracetest.SpanStubs, name, attr, value string) (tracetest.Sp
 			continue
 		}
 		for _, kv := range s.Attributes {
-			if string(kv.Key) == attr && kv.Value.Emit() == value {
+			if string(kv.Key) == attr && kv.Value.String() == value {
 				return s, true
 			}
 		}

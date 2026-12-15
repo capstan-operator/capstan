@@ -339,6 +339,37 @@ func memberNamespaced(ctx context.Context, m *member, name string, obj client.Ob
 	return namespaced, nil
 }
 
+func memberListOptions(ctx context.Context, m *member, name string, sample client.Object, selector map[string]string, namespace string) ([]client.ListOption, error) {
+	opts := []client.ListOption{client.MatchingLabels(selector)}
+	if namespace == "" {
+		return opts, nil
+	}
+	namespaced, err := memberNamespaced(ctx, m, name, sample)
+	if err != nil {
+		return nil, err
+	}
+	if namespaced {
+		opts = append(opts, client.InNamespace(namespace))
+	}
+
+	return opts, nil
+}
+
+func listedObjects(list client.ObjectList) ([]client.Object, error) {
+	items, err := meta.ExtractList(list)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]client.Object, 0, len(items))
+	for _, item := range items {
+		if o, ok := item.(client.Object); ok {
+			out = append(out, o)
+		}
+	}
+
+	return out, nil
+}
+
 func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*member, error)) readFunc {
 	return func(ctx context.Context, sample client.Object, selector map[string]string, namespace string) ([]client.Object, error) {
 		if !r.binding.readsInMembers(sample) {
@@ -354,15 +385,9 @@ func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*
 		}
 		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
 		defer cancel()
-		opts := []client.ListOption{client.MatchingLabels(selector)}
-		if namespace != "" {
-			namespaced, err := memberNamespaced(ctx, m, name, sample)
-			if err != nil {
-				return nil, err
-			}
-			if namespaced {
-				opts = append(opts, client.InNamespace(namespace))
-			}
+		opts, err := memberListOptions(ctx, m, name, sample, selector, namespace)
+		if err != nil {
+			return nil, err
 		}
 		if r.binding.watchesInMembers(sample) {
 			reads.list(sample, namespace)
@@ -373,15 +398,9 @@ func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*
 		if err != nil {
 			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
 		}
-		items, err := meta.ExtractList(list)
+		out, err := listedObjects(list)
 		if err != nil {
 			return nil, err
-		}
-		out := make([]client.Object, 0, len(items))
-		for _, item := range items {
-			if o, ok := item.(client.Object); ok {
-				out = append(out, o)
-			}
 		}
 
 		return out, nil
@@ -409,15 +428,9 @@ func (r *reconciler) memberOwned(subject client.Object, name string, resolve fun
 		if err != nil {
 			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
 		}
-		items, err := meta.ExtractList(list)
+		out, err := listedObjects(list)
 		if err != nil {
 			return nil, err
-		}
-		out := make([]client.Object, 0, len(items))
-		for _, item := range items {
-			if o, ok := item.(client.Object); ok {
-				out = append(out, o)
-			}
 		}
 		slices.SortFunc(out, func(a, b client.Object) int {
 			return cmp.Or(cmp.Compare(a.GetNamespace(), b.GetNamespace()), cmp.Compare(a.GetName(), b.GetName()))

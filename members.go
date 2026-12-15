@@ -407,54 +407,50 @@ func (r *memberRegistry) readTypes() map[string]bool {
 func (r *memberRegistry) engage(ctx context.Context, m *member) {
 	for _, sub := range r.subs {
 		for _, read := range sub.reads {
-			informer, err := m.cluster.GetCache().GetInformer(ctx, read.new(), cache.BlockUntilSynced(false))
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", read.typ, "error", err)
-
-				continue
+			var wake func(any)
+			if read.watch && !slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.typ == read.typ }) {
+				wake = func(obj any) { r.wakeReaders(ctx, m.name, sub, obj) }
 			}
-			go reportUnsynced(ctx, m.name, read.typ, informer)
-			if !read.watch || slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.typ == read.typ }) {
-				continue
-			}
-			wake := func(obj any) { r.wakeReaders(ctx, m.name, sub, obj) }
-			_, err = informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
-				AddFunc:    wake,
-				UpdateFunc: func(_, obj any) { wake(obj) },
-				DeleteFunc: wake,
-			})
-			if err != nil {
-				slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", read.typ, "error", err)
+			if !r.engageKind(ctx, m, read.typ, read.new(), wake) {
+				return
 			}
 		}
 		for _, kind := range sub.kinds {
-			informer, err := m.cluster.GetCache().GetInformer(ctx, kind.new(), cache.BlockUntilSynced(false))
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", kind.typ, "error", err)
-
-				continue
-			}
-			go reportUnsynced(ctx, m.name, kind.typ, informer)
 			wake := func(obj any) {
 				r.wake(ctx, sub, obj)
 				r.wakeReaders(ctx, m.name, sub, obj)
 			}
-			_, err = informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
-				AddFunc:    wake,
-				UpdateFunc: func(_, obj any) { wake(obj) },
-				DeleteFunc: wake,
-			})
-			if err != nil {
-				slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", kind.typ, "error", err)
+			if !r.engageKind(ctx, m, kind.typ, kind.new(), wake) {
+				return
 			}
 		}
 	}
+}
+
+func (r *memberRegistry) engageKind(ctx context.Context, m *member, typ string, obj client.Object, wake func(any)) bool {
+	informer, err := m.cluster.GetCache().GetInformer(ctx, obj, cache.BlockUntilSynced(false))
+	if err != nil {
+		if ctx.Err() != nil {
+			return false
+		}
+		slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", typ, "error", err)
+
+		return true
+	}
+	go reportUnsynced(ctx, m.name, typ, informer)
+	if wake == nil {
+		return true
+	}
+	_, err = informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
+		AddFunc:    wake,
+		UpdateFunc: func(_, obj any) { wake(obj) },
+		DeleteFunc: wake,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", typ, "error", err)
+	}
+
+	return true
 }
 
 func reportUnsynced(ctx context.Context, member, kind string, informer cache.Informer) {

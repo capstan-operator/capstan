@@ -212,7 +212,7 @@ func markValueDone(stack []*level) {
 	}
 }
 
-func keyStart(data []byte, end int, key string) int {
+func keyStart(_ []byte, end int, key string) int {
 	return end - len(fmt.Sprintf("%q", key))
 }
 

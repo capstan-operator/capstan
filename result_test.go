@@ -86,7 +86,7 @@ func TestFailRequeuesWithBackoffForAnyOtherError(t *testing.T) {
 
 	result := Fail(boom)
 
-	if result.Err() != boom || result.Readiness() != nil {
+	if !errors.Is(result.Err(), boom) || result.Readiness() != nil {
 		t.Fatalf("err = %v, readiness = %+v", result.Err(), result.Readiness())
 	}
 }

@@ -117,32 +117,28 @@ func reachableFrom(v reflect.Value) map[uintptr]string {
 	return out
 }
 
-func reachable(v reflect.Value, path string, out map[uintptr]string) {
-	remember := func(address uintptr) bool {
-		if _, seen := out[address]; address == 0 || seen {
-			return false
-		}
-		out[address] = path
-
-		return true
+func remember(out map[uintptr]string, address uintptr, path string) bool {
+	if _, seen := out[address]; address == 0 || seen {
+		return false
 	}
+	out[address] = path
 
+	return true
+}
+
+func reachable(v reflect.Value, path string, out map[uintptr]string) {
 	switch v.Kind() {
 	case reflect.Pointer:
-		if v.Type().Elem() != locationType && remember(v.Pointer()) {
+		if v.Type().Elem() != locationType && remember(out, v.Pointer(), path) {
 			reachable(v.Elem(), path, out)
 		}
 	case reflect.Slice:
-		if v.Len() > 0 && remember(v.Pointer()) {
-			for i := range v.Len() {
-				reachable(v.Index(i), fmt.Sprintf("%s[%d]", path, i), out)
-			}
+		if v.Len() > 0 && remember(out, v.Pointer(), path) {
+			reachableSlice(v, path, out)
 		}
 	case reflect.Map:
-		if v.Len() > 0 && remember(v.Pointer()) {
-			for iter := v.MapRange(); iter.Next(); {
-				reachable(iter.Value(), fmt.Sprintf("%s[%v]", path, iter.Key()), out)
-			}
+		if v.Len() > 0 && remember(out, v.Pointer(), path) {
+			reachableMap(v, path, out)
 		}
 	case reflect.Struct:
 		for sf, field := range v.Fields() {
@@ -152,5 +148,17 @@ func reachable(v reflect.Value, path string, out map[uintptr]string) {
 		if !v.IsNil() {
 			reachable(v.Elem(), path, out)
 		}
+	}
+}
+
+func reachableSlice(v reflect.Value, path string, out map[uintptr]string) {
+	for i := range v.Len() {
+		reachable(v.Index(i), fmt.Sprintf("%s[%d]", path, i), out)
+	}
+}
+
+func reachableMap(v reflect.Value, path string, out map[uintptr]string) {
+	for iter := v.MapRange(); iter.Next(); {
+		reachable(iter.Value(), fmt.Sprintf("%s[%v]", path, iter.Key()), out)
 	}
 }

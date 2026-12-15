@@ -421,24 +421,32 @@ func (r *Result) Complete(subject client.Object, namespaced func(runtime.Object)
 	}
 	for _, group := range [][]client.Object{r.applied, r.detached, r.patched, r.deleted} {
 		for _, obj := range group {
-			if obj.GetName() == "" {
-				obj.SetName(subject.GetName())
-			}
-			if obj.GetNamespace() != "" {
-				continue
-			}
-			isNamespaced, err := namespaced(obj)
-			if err != nil {
+			if err := completeObject(obj, subject, subjectNamespaced, namespaced); err != nil {
 				return err
 			}
-			switch {
-			case !isNamespaced:
-			case !subjectNamespaced:
-				return fmt.Errorf("%T %s needs a namespace: the subject %s is cluster-scoped", obj, obj.GetName(), subject.GetName())
-			default:
-				obj.SetNamespace(subject.GetNamespace())
-			}
 		}
+	}
+
+	return nil
+}
+
+func completeObject(obj, subject client.Object, subjectNamespaced bool, namespaced func(runtime.Object) (bool, error)) error {
+	if obj.GetName() == "" {
+		obj.SetName(subject.GetName())
+	}
+	if obj.GetNamespace() != "" {
+		return nil
+	}
+	isNamespaced, err := namespaced(obj)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !isNamespaced:
+	case !subjectNamespaced:
+		return fmt.Errorf("%T %s needs a namespace: the subject %s is cluster-scoped", obj, obj.GetName(), subject.GetName())
+	default:
+		obj.SetNamespace(subject.GetNamespace())
 	}
 
 	return nil

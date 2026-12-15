@@ -100,7 +100,7 @@ func TestSelfUpdateFailsClearlyWhenTheFolderIsNotWritable(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(exe), 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(filepath.Dir(exe), 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(exe), 0o755) })
 
 	err := replaceBinary(context.Background(), &bytes.Buffer{}, exe, r.server.URL, "v0.1.0", "linux", "arm64")
 

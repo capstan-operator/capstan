@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,11 +32,11 @@ func TestMain(m *testing.M) {
 	cmd := exec.Command("go", "build", "-o", binary, ".")
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		os.Stderr.Write(out)
+		_, _ = os.Stderr.Write(out)
 		os.Exit(1)
 	}
 	code := m.Run()
-	os.RemoveAll(dir)
+	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
 
@@ -76,7 +77,8 @@ func operatorIn(t *testing.T, dir string, env []string, args ...string) (string,
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	code := 0
-	if exit, ok := err.(*exec.ExitError); ok {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
 		code = exit.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)
@@ -196,8 +198,8 @@ func TestNewFailsWhenTheSourceIsWrong(t *testing.T) {
 func TestNewRefusesANonEmptyTarget(t *testing.T) {
 	src := fakeSource(t)
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "demo"), 0o755)
-	os.WriteFile(filepath.Join(dir, "demo", "keep.txt"), []byte("x"), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "demo"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "demo", "keep.txt"), []byte("x"), 0o644)
 
 	out, code := operatorIn(t, dir, []string{"OPERATOR_CLI_SOURCE=" + src}, "new", "demo")
 	if code != 1 || !strings.Contains(out, "not empty") {
@@ -314,13 +316,13 @@ func TestForwardingOutsideAProjectFailsFastWhenGoHangs(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
 
 	select {
 	case <-done:
 	case <-time.After(15 * time.Second):
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 		t.Fatalf("capstan about outside a project did not return, output: %q", out.String())
 	}
 	matchSnapshot(t, out.String())

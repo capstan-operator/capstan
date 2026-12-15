@@ -1,0 +1,56 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - gocognit
+    - errorlint
+    - revive
+  settings:
+    gocognit:
+      min-complexity: 20
+    revive:
+      enable-default-rules: true
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+  exclusions:
+    paths:
+      - testdata
+      - ^console/
+      - ^date/
+      - ^process/
+      - ^httpclient/
+      - ^httpclienttest/
+      - ^tracing/
+      - ^log/
+      - ^internal/terminal/
+      - ^internal/scope/
+      - ^internal/fake/
+      - ^internal/cause/
+      - ^internal/telemetry/
+      - ^internal/values/
+      - ^internal/symbol/
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - testdata
+      - ^console/
+      - ^date/
+      - ^process/
+      - ^httpclient/
+      - ^httpclienttest/
+      - ^tracing/
+      - ^log/
+      - ^internal/terminal/
+      - ^internal/scope/
+      - ^internal/fake/
+      - ^internal/cause/
+      - ^internal/telemetry/
+      - ^internal/values/
+      - ^internal/symbol/

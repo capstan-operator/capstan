@@ -48,7 +48,7 @@ type GadgetSpec struct {
 
 func GadgetToV2(in *Gadget, out *v2.Gadget) { out.Spec.Total = in.Spec.Count }
 
-func GadgetFromV2(in *v2.Gadget, out *Gadget) {}
+func GadgetFromV2(_ *v2.Gadget, _ *Gadget) {}
 
 func init() {
 	operator.Register(GroupVersion, &Widget{}, &Gadget{})

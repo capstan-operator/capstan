@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -54,7 +55,8 @@ func (m *HistogramMetric) Since(start time.Time, values ...string) {
 
 func register[C prometheus.Collector](c C) C {
 	if err := metrics.Registry.Register(c); err != nil {
-		if exists, ok := err.(prometheus.AlreadyRegisteredError); ok {
+		var exists prometheus.AlreadyRegisteredError
+		if errors.As(err, &exists) {
 			if same, ok := exists.ExistingCollector.(C); ok {
 				return same
 			}

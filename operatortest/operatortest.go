@@ -335,7 +335,7 @@ func (c *Cluster) keyOf(obj client.Object, name string) client.ObjectKey {
 func (c *Cluster) eventually(what string, check func(ctx context.Context) (bool, string)) {
 	c.t.Helper()
 	deadline := time.Now().Add(c.timeout)
-	seen := "nothing"
+	var seen string
 	for {
 		ok, last := check(c.t.Context())
 		if ok {

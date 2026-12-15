@@ -633,22 +633,7 @@ func kindName(obj client.Object) string {
 func (b *Binding) declaredAs(member string, obj client.Object) string {
 	typ := kindOf(obj)
 	if member != "" {
-		for _, k := range b.memberKinds {
-			if k.typ == typ {
-				return "OwnsInMembers"
-			}
-		}
-		for _, k := range b.memberReads {
-			if k.typ == typ {
-				if k.watch {
-					return "WatchesInMembers"
-				}
-
-				return "ReadsInMembers"
-			}
-		}
-
-		return ""
+		return b.declaredInMembersAs(typ)
 	}
 	for _, k := range b.owned {
 		if k.typ == typ {
@@ -667,6 +652,25 @@ func (b *Binding) declaredAs(member string, obj client.Object) string {
 		}
 
 		return "Reads"
+	}
+
+	return ""
+}
+
+func (b *Binding) declaredInMembersAs(typ reflect.Type) string {
+	for _, k := range b.memberKinds {
+		if k.typ == typ {
+			return "OwnsInMembers"
+		}
+	}
+	for _, k := range b.memberReads {
+		if k.typ == typ {
+			if k.watch {
+				return "WatchesInMembers"
+			}
+
+			return "ReadsInMembers"
+		}
 	}
 
 	return ""

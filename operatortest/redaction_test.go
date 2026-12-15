@@ -37,7 +37,7 @@ func eventNote(t *testing.T, cluster *operatortest.Cluster, reason string) strin
 }
 
 func TestASecretValueTheRunReadIsHiddenInTheConditionAndTheEvent(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		creds, err := r.Require[corev1.Secret]("creds")
 		if err != nil {
 			return operator.Fail(err)
@@ -62,7 +62,7 @@ func TestASecretValueTheRunReadIsHiddenInTheConditionAndTheEvent(t *testing.T) {
 }
 
 func TestASecretValueTheRunListedIsHiddenInTheCondition(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		secrets, err := r.List[corev1.Secret](map[string]string{"app": "sessions"})
 		if err != nil || len(secrets) == 0 {
 			return operator.NotReady("NoSecret", "no secret")
@@ -82,7 +82,7 @@ func TestASecretValueTheRunListedIsHiddenInTheCondition(t *testing.T) {
 }
 
 func TestASecretValueTheRunWroteIsHiddenInTheCondition(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		password := "generated-password"
 
 		return operator.Apply(&corev1.Secret{
@@ -102,7 +102,7 @@ func TestASecretValueTheRunWroteIsHiddenInTheCondition(t *testing.T) {
 }
 
 func TestAValueGivenToRedactIsHiddenInTheCondition(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		operator.Redact(r, "sdk-issued-token", "abc")
 
 		return operator.NotReady("Issued", "token sdk-issued-token abc")
@@ -119,7 +119,7 @@ func TestAValueGivenToRedactIsHiddenInTheCondition(t *testing.T) {
 }
 
 func TestAValueUnderFourCharactersIsLeftAloneInTheCondition(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		creds, err := r.Require[corev1.Secret]("pin")
 		if err != nil {
 			return operator.Fail(err)

@@ -342,99 +342,122 @@ func (r *reconciler) setMemberState(ctx context.Context, subject, before client.
 }
 
 func (r *reconciler) applyIn(ctx context.Context, subject client.Object, m *member, objs []client.Object, tr *traceRun) ([]client.Object, error) {
-	scheme := Scheme()
-	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
-	subjectNamespaced := subject.GetNamespace() != ""
 	applied := make([]client.Object, 0, len(objs))
 	for _, original := range objs {
-		obj := original.DeepCopyObject().(client.Object)
-		gvk, err := apiutil.GVKForObject(obj, scheme)
+		obj, err := r.applyToMember(ctx, subject, m, original, tr)
 		if err != nil {
 			return nil, err
 		}
-		if obj.GetName() == "" {
-			obj.SetName(subject.GetName())
-		}
-		if obj.GetNamespace() == "" {
-			namespaced, err := cl.IsObjectNamespaced(obj)
-			if err != nil {
-				return nil, fmt.Errorf("member %s: scope of %T: %w", m.name, obj, err)
-			}
-			switch {
-			case !namespaced:
-			case !subjectNamespaced:
-				return nil, fmt.Errorf("member %s: %T %s needs a namespace: the subject %s is cluster-scoped", m.name, obj, obj.GetName(), subject.GetName())
-			default:
-				obj.SetNamespace(subject.GetNamespace())
-			}
-		}
-		if len(obj.GetLabels()) == 0 {
-			obj.SetLabels(Labels(subject))
-		}
-		r.members.keys.identify(r.gvk, subject, m.name, obj)
-
-		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
-		err = reader.Get(ctx, client.ObjectKeyFromObject(obj), existing)
-		switch {
-		case err == nil && existing.GetLabels()[r.members.keys.uid] != string(subject.GetUID()):
-			return nil, fmt.Errorf("member %s: %s %s/%s: %w", m.name, gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
-		case err != nil && !apierrors.IsNotFound(err):
-			return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
-		}
-
-		obj.GetObjectKind().SetGroupVersionKind(gvk)
-		obj.SetManagedFields(nil)
-		_, end := startObjectSpan(ctx, "apply", obj, attribute.String("member", m.name))
-		err = cl.Patch(ctx, obj, client.Apply, client.FieldOwner(r.fieldManager), client.ForceOwnership)
-		end(err)
-		if err != nil {
-			tr.applyFailed(obj, m.name, err)
-
-			return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
-		}
-		obj.GetObjectKind().SetGroupVersionKind(gvk)
-		tr.apply(obj, m.name, "apply")
 		applied = append(applied, obj)
 	}
 
 	return applied, nil
 }
 
+func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m *member, original client.Object, tr *traceRun) (client.Object, error) {
+	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
+	obj := original.DeepCopyObject().(client.Object)
+	gvk, err := apiutil.GVKForObject(obj, Scheme())
+	if err != nil {
+		return nil, err
+	}
+	if err := r.prepareMemberObject(cl, subject, m, obj); err != nil {
+		return nil, err
+	}
+
+	existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
+	err = reader.Get(ctx, client.ObjectKeyFromObject(obj), existing)
+	switch {
+	case err == nil && existing.GetLabels()[r.members.keys.uid] != string(subject.GetUID()):
+		return nil, fmt.Errorf("member %s: %s %s/%s: %w", m.name, gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
+	case err != nil && !apierrors.IsNotFound(err):
+		return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
+	}
+
+	obj.GetObjectKind().SetGroupVersionKind(gvk)
+	obj.SetManagedFields(nil)
+	_, end := startObjectSpan(ctx, "apply", obj, attribute.String("member", m.name))
+	err = cl.Patch(ctx, obj, serverSideApply, client.FieldOwner(r.fieldManager), client.ForceOwnership)
+	end(err)
+	if err != nil {
+		tr.applyFailed(obj, m.name, err)
+
+		return nil, fmt.Errorf("member %s: apply %s %s: %w", m.name, gvk.Kind, obj.GetName(), err)
+	}
+	obj.GetObjectKind().SetGroupVersionKind(gvk)
+	tr.apply(obj, m.name, "apply")
+
+	return obj, nil
+}
+
+func (r *reconciler) prepareMemberObject(cl client.Client, subject client.Object, m *member, obj client.Object) error {
+	if obj.GetName() == "" {
+		obj.SetName(subject.GetName())
+	}
+	if obj.GetNamespace() == "" {
+		namespaced, err := cl.IsObjectNamespaced(obj)
+		if err != nil {
+			return fmt.Errorf("member %s: scope of %T: %w", m.name, obj, err)
+		}
+		switch {
+		case !namespaced:
+		case subject.GetNamespace() == "":
+			return fmt.Errorf("member %s: %T %s needs a namespace: the subject %s is cluster-scoped", m.name, obj, obj.GetName(), subject.GetName())
+		default:
+			obj.SetNamespace(subject.GetNamespace())
+		}
+	}
+	if len(obj.GetLabels()) == 0 {
+		obj.SetLabels(Labels(subject))
+	}
+	r.members.keys.identify(r.gvk, subject, m.name, obj)
+
+	return nil
+}
+
 func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member, keep map[string]bool, tr *traceRun) error {
+	for _, kind := range r.binding.memberKinds {
+		if err := r.sweepKind(ctx, subject, m, kind, keep, tr); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (r *reconciler) sweepKind(ctx context.Context, subject client.Object, m *member, kind ownedKind, keep map[string]bool, tr *traceRun) error {
 	scheme := Scheme()
 	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
-	for _, kind := range r.binding.memberKinds {
-		list, err := newList(scheme, kind.new())
+	list, err := newList(scheme, kind.new())
+	if err != nil {
+		return err
+	}
+	if err := reader.List(ctx, list, r.members.keys.selector(subject, m.name)); err != nil {
+		return fmt.Errorf("member %s: list %s: %w", m.name, kind.typ.Name(), err)
+	}
+	items, err := meta.ExtractList(list)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		obj, ok := item.(client.Object)
+		if !ok {
+			continue
+		}
+		key, err := identity(scheme, obj)
 		if err != nil {
 			return err
 		}
-		if err := reader.List(ctx, list, r.members.keys.selector(subject, m.name)); err != nil {
-			return fmt.Errorf("member %s: list %s: %w", m.name, kind.typ.Name(), err)
+		if keep[key] {
+			continue
 		}
-		items, err := meta.ExtractList(list)
+		_, end := startObjectSpan(ctx, "prune", obj, attribute.String("member", m.name))
+		err = client.IgnoreNotFound(cl.Delete(ctx, obj))
+		end(err)
 		if err != nil {
-			return err
+			return fmt.Errorf("member %s: prune %s: %w", m.name, key, err)
 		}
-		for _, item := range items {
-			obj, ok := item.(client.Object)
-			if !ok {
-				continue
-			}
-			key, err := identity(scheme, obj)
-			if err != nil {
-				return err
-			}
-			if keep[key] {
-				continue
-			}
-			_, end := startObjectSpan(ctx, "prune", obj, attribute.String("member", m.name))
-			err = client.IgnoreNotFound(cl.Delete(ctx, obj))
-			end(err)
-			if err != nil {
-				return fmt.Errorf("member %s: prune %s: %w", m.name, key, err)
-			}
-			tr.pruned(obj, m.name, "the handler did not list it")
-		}
+		tr.pruned(obj, m.name, "the handler did not list it")
 	}
 
 	return nil

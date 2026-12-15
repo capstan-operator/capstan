@@ -2,6 +2,7 @@ package operatortest_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -43,7 +44,7 @@ func documents(t *testing.T, data string) []*unstructured.Unstructured {
 	decoder := yaml.NewYAMLOrJSONDecoder(strings.NewReader(data), 4096)
 	for {
 		obj := &unstructured.Unstructured{}
-		if err := decoder.Decode(&obj.Object); err == io.EOF {
+		if err := decoder.Decode(&obj.Object); errors.Is(err, io.EOF) {
 			return out
 		} else if err != nil {
 			t.Fatalf("decode: %v\n%s", err, data)
@@ -78,7 +79,7 @@ func dryRun(t *testing.T, cfg *rest.Config, docs []*unstructured.Unstructured) {
 		t.Fatal(err)
 	}
 	for _, d := range docs {
-		err := cl.Patch(t.Context(), d.DeepCopy(), client.Apply, client.FieldOwner("test"), client.ForceOwnership, client.DryRunAll)
+		err := cl.Patch(t.Context(), d.DeepCopy(), client.Apply, client.FieldOwner("test"), client.ForceOwnership, client.DryRunAll) //nolint:staticcheck // unstructured objects are not runtime.ApplyConfiguration
 		if err != nil {
 			t.Errorf("server-side dry run of %s %s: %v", d.GetKind(), d.GetName(), err)
 		}

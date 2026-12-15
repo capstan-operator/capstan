@@ -20,7 +20,7 @@ import (
 
 func validatingOptions() operator.Options {
 	return webhooksOf(func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, s, old *fixture.Cache) error { return nil })
+		c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return nil })
 	})
 }
 
@@ -171,29 +171,36 @@ func TestTheOperatorFilesOfEachCaseDecodeAsTypedObjectsOfTheKindsThatRunTheOpera
 			cluster := operatortest.New(t, tc.opts)
 			cluster.Operator().Command("build", tc.args...).AssertSuccess()
 
-			var got []string
-			for _, file := range listing(t, filepath.Join(dir, "deploy/operator")) {
-				data, err := os.ReadFile(filepath.Join(dir, "deploy/operator", file))
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, doc := range documents(t, string(data)) {
-					raw, err := doc.MarshalJSON()
-					if err != nil {
-						t.Fatal(err)
-					}
-					_, gvk, err := scheme.Codecs.UniversalDeserializer().Decode(raw, nil, nil)
-					if err != nil {
-						t.Fatalf("%s: %v", file, err)
-					}
-					got = append(got, gvk.Kind)
-				}
-			}
+			got := decodedKinds(t, filepath.Join(dir, "deploy/operator"))
 			if diff := cmp.Diff(sorted(tc.want), sorted(got)); diff != "" {
 				t.Fatalf("objects (-want +got):\n%s", diff)
 			}
 		})
 	}
+}
+
+func decodedKinds(t *testing.T, dir string) []string {
+	t.Helper()
+	var kinds []string
+	for _, file := range listing(t, dir) {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, doc := range documents(t, string(data)) {
+			raw, err := doc.MarshalJSON()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, gvk, err := scheme.Codecs.UniversalDeserializer().Decode(raw, nil, nil)
+			if err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
+			kinds = append(kinds, gvk.Kind)
+		}
+	}
+
+	return kinds
 }
 
 func TestTheOperatorFilesPassAServerSideDryRun(t *testing.T) {

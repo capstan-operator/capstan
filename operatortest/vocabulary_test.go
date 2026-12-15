@@ -16,7 +16,7 @@ import (
 )
 
 func TestApplyNamesTheObjectAfterTheSubjectAndGivesItTheStandardLabelsAndAnOwner(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		return operator.Apply(&corev1.ConfigMap{Data: map[string]string{"a": "1"}})
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Owns[corev1.ConfigMap]() })
@@ -31,7 +31,7 @@ func TestApplyNamesTheObjectAfterTheSubjectAndGivesItTheStandardLabelsAndAnOwner
 }
 
 func TestApplyDetachedLeavesNoOwnerAndSurvivesAnApplyThatPrunesEverything(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		if cache.Spec.Replicas == 1 {
 			return operator.ApplyDetached(&corev1.ConfigMap{Data: map[string]string{"a": "1"}})
 		}
@@ -49,7 +49,7 @@ func TestApplyDetachedLeavesNoOwnerAndSurvivesAnApplyThatPrunesEverything(t *tes
 }
 
 func TestDeleteRemovesAnObjectTheSubjectDoesNotOwn(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		return operator.Delete(&corev1.ConfigMap{Name: "target"})
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
@@ -61,7 +61,7 @@ func TestDeleteRemovesAnObjectTheSubjectDoesNotOwn(t *testing.T) {
 }
 
 func TestDeleteOfAnObjectThatIsAlreadyGoneIsNotAnError(t *testing.T) {
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
 		return operator.Delete(&corev1.ConfigMap{Name: "gone"}).NotReady("Cleaned", "nothing to delete")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
@@ -108,7 +108,7 @@ func TestExistsReadsAClusterScopedKindFromTheCache(t *testing.T) {
 func TestHasSpecChangedIsTrueOnTheFirstRunAndFalseOnceTheStatusCaughtUp(t *testing.T) {
 	var mu sync.Mutex
 	var changed, ready []bool
-	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		mu.Lock()
 		defer mu.Unlock()
 		changed, ready = append(changed, r.HasSpecChanged()), append(ready, r.IsReady())

@@ -132,11 +132,8 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 	if err != nil {
 		return err
 	}
-	if len(kinds) == 0 {
-		return errors.New("the operator has no controller, nothing to explain")
-	}
-	if (a.kind == "" || a.name == "") && c.Input == nil {
-		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", a.usage)
+	if err := checkExplainable(c, a, kinds); err != nil {
+		return err
 	}
 	kind, err := e.pickKind(ctx, c, kinds, a.kind)
 	if err != nil {
@@ -151,20 +148,11 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 		return err
 	}
 	defer source.Close()
-	if _, dev := source.(*devSource); dev && a.kubeconfig == "" {
-		if path := filepath.Join(setup.dir, "bin", "dev", "kubeconfig"); fileExists(path) {
-			a.kubeconfig = path
-		}
-	}
+	a.kubeconfig = devKubeconfig(source, a, setup)
 
-	namespace, name := a.namespace, a.name
-	if name == "" {
-		namespace, name, err = pickSubject(ctx, c, source, kind, a)
-		if err != nil {
-			return err
-		}
-	} else if namespace == "" && kind.Namespaced {
-		namespace = defaultNamespace(a)
+	namespace, name, err := explainSubject(ctx, c, source, kind, a)
+	if err != nil {
+		return err
 	}
 	found, err := source.Explain(ctx, kind, namespace, name)
 	if err != nil {
@@ -176,6 +164,39 @@ func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, set
 	renderExplanation(c, source.Describe(), found)
 
 	return nil
+}
+
+func checkExplainable(c *console.Console, a explainArgs, kinds []explainKind) error {
+	if len(kinds) == 0 {
+		return errors.New("the operator has no controller, nothing to explain")
+	}
+	if (a.kind == "" || a.name == "") && c.Input == nil {
+		return diag.Usage("explain needs a kind and a name when there is no terminal to ask", a.usage)
+	}
+
+	return nil
+}
+
+func devKubeconfig(source explainSource, a explainArgs, setup explainSetup) string {
+	if _, dev := source.(*devSource); !dev || a.kubeconfig != "" {
+		return a.kubeconfig
+	}
+	if path := filepath.Join(setup.dir, "bin", "dev", "kubeconfig"); fileExists(path) {
+		return path
+	}
+
+	return a.kubeconfig
+}
+
+func explainSubject(ctx context.Context, c *console.Console, source explainSource, kind explainKind, a explainArgs) (string, string, error) {
+	if a.name == "" {
+		return pickSubject(ctx, c, source, kind, a)
+	}
+	if a.namespace == "" && kind.Namespaced {
+		return defaultNamespace(a), a.name, nil
+	}
+
+	return a.namespace, a.name, nil
 }
 
 func (e explain) pickKind(ctx context.Context, c *console.Console, kinds []explainKind, word string) (explainKind, error) {

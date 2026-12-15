@@ -115,7 +115,7 @@ type recorder struct {
 
 func (r *recorder) Helper() {}
 
-func (r *recorder) Errorf(format string, args ...any) { r.failures = append(r.failures, format) }
+func (r *recorder) Errorf(format string, _ ...any) { r.failures = append(r.failures, format) }
 
 func TestARoundTripTestFailsForAFieldThatIsMovedInV2ButNotMovedBack(t *testing.T) {
 	r := &recorder{TB: t}

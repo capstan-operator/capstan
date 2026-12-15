@@ -109,7 +109,7 @@ func (m makeSettings) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
 }
 
-func (m makeSettings) command(ctx context.Context, c *console.Console) *cobra.Command {
+func (m makeSettings) command(_ context.Context, c *console.Console) *cobra.Command {
 	var group, version string
 	cmd := &cobra.Command{
 		Use:   "make:settings NAME",

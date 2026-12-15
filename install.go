@@ -145,7 +145,7 @@ func applyAll(ctx context.Context, c *console.Console, cfg *rest.Config, fieldMa
 		if len(obj.Object) == 0 {
 			continue
 		}
-		if err := cl.Patch(ctx, obj, client.Apply, client.FieldOwner(fieldManager), client.ForceOwnership); err != nil {
+		if err := cl.Patch(ctx, obj, serverSideApply, client.FieldOwner(fieldManager), client.ForceOwnership); err != nil {
 			return fmt.Errorf("apply %s %s: %w", obj.GetKind(), obj.GetName(), err)
 		}
 		c.Successf("applied %s %s", obj.GetKind(), obj.GetName())

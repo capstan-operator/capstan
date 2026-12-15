@@ -92,25 +92,28 @@ func (d *Docs) addFile(pkgPath string, file *ast.File) {
 			continue
 		}
 		for _, spec := range gen.Specs {
-			ts, ok := spec.(*ast.TypeSpec)
-			if !ok {
-				continue
+			if ts, ok := spec.(*ast.TypeSpec); ok {
+				d.types[pkgPath+"."+ts.Name.Name] = typeDocsOf(gen, ts)
 			}
-			doc := ts.Doc
-			if doc == nil && len(gen.Specs) == 1 {
-				doc = gen.Doc
-			}
-			entry := typeDocs{doc: text(doc), fields: map[string]string{}}
-			if st, ok := ts.Type.(*ast.StructType); ok {
-				for _, f := range st.Fields.List {
-					for _, name := range f.Names {
-						entry.fields[name.Name] = text(f.Doc)
-					}
-				}
-			}
-			d.types[pkgPath+"."+ts.Name.Name] = entry
 		}
 	}
+}
+
+func typeDocsOf(gen *ast.GenDecl, ts *ast.TypeSpec) typeDocs {
+	doc := ts.Doc
+	if doc == nil && len(gen.Specs) == 1 {
+		doc = gen.Doc
+	}
+	entry := typeDocs{doc: text(doc), fields: map[string]string{}}
+	if st, ok := ts.Type.(*ast.StructType); ok {
+		for _, f := range st.Fields.List {
+			for _, name := range f.Names {
+				entry.fields[name.Name] = text(f.Doc)
+			}
+		}
+	}
+
+	return entry
 }
 
 func text(group *ast.CommentGroup) string {
