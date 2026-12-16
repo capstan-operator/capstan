@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
 )
 
@@ -204,9 +206,9 @@ func usageOf(cmd *cobra.Command) string {
 
 func list(root *cobra.Command) int {
 	c := stdio()
-	printBanner(c.Stdout())
 	offerUpdate(c, interactiveTerminal(), updateNow)
-	ui.Commands(c, cliRows(root))
+	printTitle(c)
+	ui.Commands(c, "Commands:", cliRows(root))
 	if _, err := findRoot(); err != nil {
 		c.Line("\nThe commands of your project, including your own, appear when you run capstan inside a project.")
 		return 0
@@ -220,9 +222,25 @@ func cliRows(root *cobra.Command) [][]string {
 	var rows [][]string
 	for _, cmd := range root.Commands() {
 		if cmd.GroupID == cliGroup {
-			rows = append(rows, []string{"CLI", cmd.Name(), cmd.Short})
+			rows = append(rows, []string{signature(cmd), cmd.Short})
 		}
 	}
 
 	return rows
+}
+
+func signature(cmd *cobra.Command) string {
+	use, _, _ := strings.Cut(cmd.Use, " [")
+
+	return use
+}
+
+func printTitle(c *console.Console) {
+	colors := terminal.Detect(c.Stdout()) != terminal.Plain
+	version := installedVersion()
+	if version == "" {
+		version = "dev"
+	}
+	c.Linef("Capstan CLI %s\n", ui.Dim.Paint(version, colors))
+	c.Linef("%s %s %s %s\n", ui.Bold("Usage:", colors), ui.Accent.Paint("capstan", colors), ui.Dim.Paint("<COMMAND>", colors), ui.Dim.Paint("[ARGS]...", colors))
 }

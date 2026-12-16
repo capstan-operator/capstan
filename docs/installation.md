@@ -66,7 +66,7 @@ Run `capstan version` or `capstan --version` to check the install. Both print th
 <a name="updating-the-cli"></a>
 ### Updating the CLI
 
-`capstan new`, `capstan list` and `capstan` alone check for a newer release, after the banner and before they start their work. No other command checks. When there is a newer release, `capstan` prints a line on stderr, in yellow when stderr is a terminal:
+`capstan new`, `capstan list` and `capstan` alone check for a newer release before they start their work. No other command checks. When there is a newer release, `capstan` prints a line on stderr, in yellow when stderr is a terminal:
 
 ```text
 Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
@@ -75,9 +75,14 @@ Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
 In a terminal, `capstan` then asks whether to update. The default is no:
 
 ```text
-Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
-Update now? [y/N]
+▲  Update available: v0.1.8 -> v0.1.9. Run "capstan self-update".
+│
+◆  Update now? ───────────────────────────────────────────────────╮
+│  ○ Yes / ● No                                                   │
+├─────────────────────────────────────────────────────────────────╯
 ```
+
+`capstan list` and `capstan` alone print the same line and ask the same question without the frame.
 
 Answer `y` to run the same update as `capstan self-update`. After the update, `capstan list` carries on. `capstan new` stops and asks you to run `capstan new <name>` again, because the running binary is the old one. Any other answer carries on without an update.
 
@@ -122,14 +127,19 @@ capstan new hello-world
 cd hello-world
 ```
 
-The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions:
+The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions. Each question is a box on a gray rail. The box is `◆` while you answer, `▲` when the answer is invalid, and `✔` when it is done, with the answer kept inside. `Ctrl+C` shows `✘` and `Canceled.`, shows the cursor again and exits with 130. The module path and the API group show a dim placeholder until you type:
 
 ```text
-Go module path [hello-world]
-API group [hello-world.example.com]
-First resource kind, empty to skip
-Create the kind cluster hello-world now? [y/N]
+◆  Go module path ────────────────────────────────────────────────╮
+│  github.com/capstan-operator/hello-world                        │
+├─────────────────────────────────────────────────────────────────╯
+│
+◆  API group ─────────────────────────────────────────────────────╮
+│  hello-world.capstan-operator.github.io                         │
+├─────────────────────────────────────────────────────────────────╯
 ```
+
+The placeholder is a hint. An empty answer takes the default of the table below.
 
 | Question | Flag | Default | What it does |
 | --- | --- | --- | --- |
@@ -146,35 +156,43 @@ Without a terminal on standard input or output, or with `CI` set, `capstan new` 
 capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind
 ```
 
-The CLI then downloads the latest starter into the new folder and requires the latest framework release. It sets the module path, `Name` and `Group`, creates the resource, runs `go mod tidy`, builds the project and creates the cluster. It prints one line for each step, with the time it took. This run made a resource and no cluster:
+The CLI then downloads the latest starter into the new folder and requires the latest framework release. It sets the module path, `Name` and `Group`, creates the resource, runs `go mod tidy`, builds the project and creates the cluster. It prints one line for each step, with the time it took: milliseconds with one decimal under one second, else seconds with two decimals. This run made a resource and no cluster:
 
 ```text
 Downloading starter  2.96s
 Requiring capstan latest  11.78s
-Setting the module path  4ms
-Creating resource Greeting  2ms
-Resolving modules  104ms
+Setting the module path  4.0ms
+Creating resource Greeting  2.1ms
+Resolving modules  104.3ms
 Building  8.43s
 ```
 
-In a terminal, `capstan new` starts with a banner and ends with the next steps in a box that is at most 80 columns wide. The next steps leave out what the CLI already did: with the defaults, it did not create a resource or a cluster, so the box shows both:
+In a terminal, `capstan new` draws one gray rail down the left edge. It opens with `╭` and the banner, hangs every question and step off the rail, and closes with `╰`. A step that runs for more than a second shows a cyan spinner, then `✔`, the label and the time. The next steps are plain lines on the rail, with no box and no padding, and they leave out what the CLI already did. With the defaults, it did not create a resource or a cluster, so the list shows both:
+
+```text
+✔  Created hello-world
+│
+●  Next steps
+│  cd hello-world
+│  capstan make:resource Widget --group=hello-world.example.com
+│  kind create cluster --name hello-world --config kind.yaml \
+│    --kubeconfig bin/kubeconfig
+│  KUBECONFIG=bin/kubeconfig capstan dev
+│  capstan test
+╰
+```
+
+Each command is one line of text after the rail, so you can select it and paste it. A long command breaks before a flag, with a trailing `\`, so you can still paste it. The rail uses the 16 ANSI colors of your terminal theme. When the output is not a terminal, or when `CI` or `NO_COLOR` is set, or `TERM` is `dumb`, there is no rail, no spinner and no color, and the next steps are plain lines:
 
 ```text
 Created hello-world.
 
-╭──────────────────────────────────────────────────────────────╮
-│ Next steps                                                   │
-│                                                              │
-│ cd hello-world                                               │
-│ capstan make:resource Widget --group=hello-world.example.com │
-│ kind create cluster --name hello-world --config kind.yaml \  │
-│   --kubeconfig bin/kubeconfig                                │
-│ KUBECONFIG=bin/kubeconfig capstan dev                        │
-│ capstan test                                                 │
-╰──────────────────────────────────────────────────────────────╯
+Next steps:
+  cd hello-world
+  capstan make:resource Widget --group=hello-world.example.com
 ```
 
-A long command breaks with a trailing `\`, so you can still paste it. When the output is not a terminal, the next steps are plain lines with no box. The banner also shows on `capstan list` and on `capstan` with no arguments. It does not show when `CI`, `NO_COLOR` or `CAPSTAN_NO_BANNER` is set, when `TERM` is `dumb`, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
+The banner shows on the rail in `capstan new` only. It does not show when `CAPSTAN_NO_BANNER` is set, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
 
 Your own packages import from the module path you chose. If the group is not one you own, change `Group` in `bootstrap/app.go`. See [Configuration](configuration.md#describing-the-operator).
 

@@ -109,7 +109,7 @@ func TestHelpOfAProjectCommandInsideAProjectIsTheHelpOutsideOneAndNamesCapstan(t
 	}
 }
 
-func TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppearInsideOne(t *testing.T) {
+func TestListOutsideAProjectIsATitleUsageAndTheCLICommandsAndSaysProjectCommandsAppearInsideOne(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "list")
 
 	if code != 0 {
@@ -118,7 +118,7 @@ func TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppear
 	matchSnapshot(t, out)
 }
 
-func TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommands(t *testing.T) {
+func TestListInsideAProjectIsTheCLICommandsThenTheProjectCommandsUnderTheirOwnHeading(t *testing.T) {
 	project, _ := createdProject(t)
 
 	out, code := operatorIn(t, project, nil, "list")

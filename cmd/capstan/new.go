@@ -30,6 +30,8 @@ import (
 	"github.com/capstan-operator/capstan/scaffold"
 )
 
+const exitCancelled = 130
+
 const sourceEnv = "OPERATOR_CLI_SOURCE"
 
 var skipped = map[string]bool{".git": true, "bin": true, "deploy": true}
@@ -53,9 +55,17 @@ func newProject(args []string, flags newFlags, c *console.Console, interactive b
 		fail(err)
 		return 1
 	}
-	printBanner(c.Stdout())
+	rail := ui.StartRail(c)
+	defer rail.Close()
+	abort := func(err error) int {
+		rail.Close()
+		fail(err)
+
+		return 1
+	}
+	playBanner(rail, installedVersion())
 	if offerUpdate(c, interactive, updateNow) {
-		c.Linef("Run \"capstan new %s\" again to use the updated capstan.", name)
+		ui.Infof(c, "Run \"capstan new %s\" again to use the updated capstan.", name)
 		return 0
 	}
 	source := ""
@@ -67,22 +77,21 @@ func newProject(args []string, flags newFlags, c *console.Console, interactive b
 		}
 	}
 	if err := checkTarget(name); err != nil {
-		fail(err)
-		return 1
+		return abort(err)
 	}
 	answers, err := flags.resolve(context.Background(), c, name, interactive)
+	if errors.Is(err, ui.ErrCancelled) {
+		return exitCancelled
+	}
 	if err != nil {
-		fail(err)
-		return 1
+		return abort(err)
 	}
 	if err := fillProject(c, name, source); err != nil {
-		fail(err)
-		return 1
+		return abort(err)
 	}
 	plan, err := configureProject(c, name, answers)
 	if err != nil {
-		fail(err)
-		return 1
+		return abort(err)
 	}
 	steps := []struct {
 		label string
@@ -460,7 +469,7 @@ func goStep(c *console.Console, label, dir string, args ...string) error {
 		return err
 	})
 	if err != nil {
-		c.Errorf("go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
+		ui.Errorf(c, "go %s failed:\n%s", strings.Join(args, " "), strings.TrimRight(string(out), "\n"))
 	}
 
 	return err

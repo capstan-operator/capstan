@@ -9,26 +9,25 @@ import (
 )
 
 var commandRows = [][]string{
-	{"CLI", "dev", "Run the operator against a cluster"},
-	{"CLI", "self-update", "Update capstan to the latest release"},
+	{"new <name>", "Create a project"},
+	{"self-update", "Update capstan to the latest release"},
 }
 
-func TestCommandsBelowFortyColumnsArePlainLines(t *testing.T) {
-	want := "dev          Run the operator against a cluster\nself-update  Update capstan to the latest release\n"
-	if got := ui.RenderCommands(commandRows, terminal.Plain, 39); got != want {
-		t.Errorf("got %q", got)
+func TestCommandsAreAHeadingThenNameAndDescriptionColumnsWithoutABox(t *testing.T) {
+	want := "Commands:\n  new <name>   Create a project\n  self-update  Update capstan to the latest release\n"
+
+	if got := ui.RenderCommands("Commands:", commandRows, false); got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
-func TestCommandsFromFortyColumnsAreATable(t *testing.T) {
-	got := ui.RenderCommands(commandRows, terminal.Plain, 40)
-	if !strings.Contains(got, "┌") || !strings.Contains(got, "Description") {
+func TestCommandsInColorPaintTheNameAccentAndItsArgumentDim(t *testing.T) {
+	got := ui.RenderCommands("Commands:", commandRows, true)
+
+	if !strings.Contains(got, "\x1b[36mnew\x1b[0m \x1b[2m<name>\x1b[0m") {
 		t.Errorf("got %q", got)
 	}
-}
-
-func TestCommandsOffATerminalKeepTheNaturalTable(t *testing.T) {
-	if got := ui.RenderCommands(commandRows, terminal.Plain, 0); got != ui.Render([]string{"Group", "Command", "Description"}, commandRows, terminal.Plain, 0) {
-		t.Errorf("got %q", got)
+	if terminal.StripEscapes(got) != ui.RenderCommands("Commands:", commandRows, false) {
+		t.Errorf("colors change the text: %q", got)
 	}
 }

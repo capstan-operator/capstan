@@ -1,0 +1,46 @@
+
+[TestAnAnsweredTextPromptKeepsTheAnswerInsideItsBox - 1]
+✔  Go module path ────────────────────────────────────────────────╮
+│  example.com/demo                                               │
+├─────────────────────────────────────────────────────────────────╯
+
+---
+
+[TestAnInvalidAnswerShowsAWarningAndAnErrorUnderTheBoxThenKeepsTheInput - 1]
+▲  Go module path ────────────────────────────────────────────────╮
+│  my module                                                      │
+├─────────────────────────────────────────────────────────────────╯
+│  a module path has no space
+
+---
+
+[TestCtrlCCancelsTheTextPromptWithACrossAndCanceled - 1]
+✘  Go module path ────────────────────────────────────────────────╮
+│  exa                                                            │
+├─────────────────────────────────────────────────────────────────╯
+│  Canceled.
+
+---
+
+[TestAConfirmShowsBothAnswersMovesWithTheKeysAndKeepsTheAnswer - 1]
+✔  Create the cluster? ───────────────────────────────────────────╮
+│  No                                                             │
+├─────────────────────────────────────────────────────────────────╯
+
+---
+
+[TestASelectMarksTheHighlightedOptionWithItsHintAtTheRightAndKeepsOnlyTheChoice - 1]
+◆  Which frontend stack do you want to build on? ─────────────────╮
+│  › ● Blade                  No additional frontend scaffolding  │
+│    ○ React                                                      │
+│    ○ Vue                                                        │
+├─────────────────────────────────────────────────────────────────╯
+
+---
+
+[TestASelectMarksTheHighlightedOptionWithItsHintAtTheRightAndKeepsOnlyTheChoice - 2]
+✔  Which frontend stack do you want to build on? ─────────────────╮
+│  React                                                          │
+├─────────────────────────────────────────────────────────────────╯
+
+---

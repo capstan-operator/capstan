@@ -90,9 +90,9 @@ func exitCode(stderr io.Writer, err error) int {
 func listCommands(c *console.Console, commands []Command) {
 	rows := make([][]string, len(commands))
 	for i, cmd := range commands {
-		rows[i] = []string{"Project", cmd.Name(), cmd.Description()}
+		rows[i] = []string{cmd.Name(), cmd.Description()}
 	}
-	ui.Commands(c, rows)
+	ui.Commands(c, "Project commands:", rows)
 }
 
 func find(commands []Command, name string) (Command, bool) {

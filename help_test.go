@@ -57,7 +57,7 @@ func TestHelpOfACommandIsTheSameWhetherAskedWithHelpOrWithTheFlag(t *testing.T) 
 	}
 }
 
-func TestTheListOfTheBinaryHasAGroupColumn(t *testing.T) {
+func TestTheListOfTheBinaryIsAHeadingOverNameAndDescriptionColumns(t *testing.T) {
 	_, stdout, _ := execute(t, operator.Options{Name: "demo"}, "list")
 
 	matchSnapshot(t, stdout)

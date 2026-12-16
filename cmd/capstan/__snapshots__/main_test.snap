@@ -641,73 +641,11 @@ Flags:
 
 ---
 
-[TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppearInsideOne - 1]
-┌───────┬─────────────┬──────────────────────────────────────┐
-│ Group │ Command     │ Description                          │
-├───────┼─────────────┼──────────────────────────────────────┤
-│ CLI   │ dev         │ Run the operator against a cluster   │
-│ CLI   │ fmt         │ Fix and format the project           │
-│ CLI   │ list        │ List the commands                    │
-│ CLI   │ new         │ Create a project                     │
-│ CLI   │ self-update │ Update capstan to the latest release │
-│ CLI   │ test        │ Run the tests                        │
-│ CLI   │ version     │ Print the version                    │
-└───────┴─────────────┴──────────────────────────────────────┘
-
-The commands of your project, including your own, appear when you run capstan inside a project.
-
----
-
-[TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommands - 1]
-┌───────┬─────────────┬──────────────────────────────────────┐
-│ Group │ Command     │ Description                          │
-├───────┼─────────────┼──────────────────────────────────────┤
-│ CLI   │ dev         │ Run the operator against a cluster   │
-│ CLI   │ fmt         │ Fix and format the project           │
-│ CLI   │ list        │ List the commands                    │
-│ CLI   │ new         │ Create a project                     │
-│ CLI   │ self-update │ Update capstan to the latest release │
-│ CLI   │ test        │ Run the tests                        │
-│ CLI   │ version     │ Print the version                    │
-└───────┴─────────────┴──────────────────────────────────────┘
-
-┌─────────┬───────────────┬──────────────────────────────────────────────┐
-│ Group   │ Command       │ Description                                  │
-├─────────┼───────────────┼──────────────────────────────────────────────┤
-│ Project │ about         │ Show the operator name, group and kinds      │
-│ Project │ build         │ Write the CRDs, RBAC and Deployment          │
-│ Project │ explain       │ Explain why an object is in its state        │
-│ Project │ install       │ Apply the CRDs to the current cluster        │
-│ Project │ make:resource │ Create a resource                            │
-│ Project │ make:settings │ Create a settings kind                       │
-│ Project │ make:version  │ Add a version of a kind                      │
-│ Project │ migrate       │ Rewrite stored objects in the stored version │
-│ Project │ run           │ Run the controllers                          │
-│ Project │ schedule:list │ List the scheduled tasks                     │
-└─────────┴───────────────┴──────────────────────────────────────────────┘
-
----
-
 [TestTheBannerShowsTheWordmarkAndTheVersion - 1]
 ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
 │  ├─┤├─┘└─┐ │ ├─┤│││
 └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
 v1.2.3
-
----
-
-[TestTheNextStepsInATerminalAreBoxed - 1]
-╭──────────────────────────────────────────────────────────╮
-│ Next steps                                               │
-│                                                          │
-│ cd tunnels                                               │
-│ Set Name and Group in bootstrap/app.go                   │
-│ capstan make:resource Widget --group=tunnels.example.com │
-│ kind create cluster --name tunnels --config kind.yaml \  │
-│   --kubeconfig bin/kubeconfig                            │
-│ KUBECONFIG=bin/kubeconfig capstan dev                    │
-│ capstan test                                             │
-╰──────────────────────────────────────────────────────────╯
 
 ---
 
@@ -844,23 +782,6 @@ Next steps:
 
 ---
 
-[TestTheNextStepsBoxOfALongNameFitsEightyColumnsAndBreaksTheKindCommand - 1]
-╭──────────────────────────────────────────────────────────────────────────╮
-│ Next steps                                                               │
-│                                                                          │
-│ cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                    │
-│ Set Name and Group in bootstrap/app.go                                   │
-│ capstan make:resource Widget \                                           │
-│   --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com │
-│ kind create cluster \                                                    │
-│   --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \            │
-│   --config kind.yaml --kubeconfig bin/kubeconfig                         │
-│ KUBECONFIG=bin/kubeconfig capstan dev                                    │
-│ capstan test                                                             │
-╰──────────────────────────────────────────────────────────────────────────╯
-
----
-
 [TestImportsOfTheStarterModuleMoveToTheNewModuleAndOthersStay - 1]
 package demo
 
@@ -931,5 +852,79 @@ Run "capstan new demo" again to use the updated capstan.
 stderr:
 Update available: v0.1.0 -> v0.2.0. Run "capstan self-update".
 Update now? [y/N] 
+
+---
+
+[TestTheBannerIsDrawnOnTheRailAfterTheCap - 1]
+
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  v1.2.3
+
+---
+
+[TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes - 1]
+
+╭
+✔  Created aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+│
+●  Next steps
+│  cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+│  Set Name and Group in bootstrap/app.go
+│  capstan make:resource Widget \
+│    --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com
+│  kind create cluster \
+│    --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+│    --config kind.yaml --kubeconfig bin/kubeconfig
+│  KUBECONFIG=bin/kubeconfig capstan dev
+│  capstan test
+
+---
+
+[TestListOutsideAProjectIsATitleUsageAndTheCLICommandsAndSaysProjectCommandsAppearInsideOne - 1]
+Capstan CLI v0.1.10+dirty
+
+Usage: capstan <COMMAND> [ARGS]...
+
+Commands:
+  dev          Run the operator against a cluster
+  fmt          Fix and format the project
+  list         List the commands
+  new <name>   Create a project
+  self-update  Update capstan to the latest release
+  test         Run the tests
+  version      Print the version
+
+The commands of your project, including your own, appear when you run capstan inside a project.
+
+---
+
+[TestListInsideAProjectIsTheCLICommandsThenTheProjectCommandsUnderTheirOwnHeading - 1]
+Capstan CLI v0.1.10+dirty
+
+Usage: capstan <COMMAND> [ARGS]...
+
+Commands:
+  dev          Run the operator against a cluster
+  fmt          Fix and format the project
+  list         List the commands
+  new <name>   Create a project
+  self-update  Update capstan to the latest release
+  test         Run the tests
+  version      Print the version
+
+Project commands:
+  about          Show the operator name, group and kinds
+  build          Write the CRDs, RBAC and Deployment
+  explain        Explain why an object is in its state
+  install        Apply the CRDs to the current cluster
+  make:resource  Create a resource
+  make:settings  Create a settings kind
+  make:version   Add a version of a kind
+  migrate        Rewrite stored objects in the stored version
+  run            Run the controllers
+  schedule:list  List the scheduled tasks
 
 ---

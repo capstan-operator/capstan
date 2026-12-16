@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +16,10 @@ import (
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/terminal"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
-var stepTimes = regexp.MustCompile(`(?m) +\d+(ms|(\.\d+)?s|m\d+s)$`)
+var stepTimes = regexp.MustCompile(`(?m) +(\d+(\.\d+)?(ms|s)|\d+m \d+s)$`)
 
 func withoutTimes(out string) string {
 	return stepTimes.ReplaceAllString(out, " <time>")
@@ -294,16 +296,54 @@ func TestNextStepsAskForTheNameAndTheGroupThatTheStarterBootstrapDidNotTake(t *t
 	}
 }
 
-func TestTheNextStepsBoxOfALongNameFitsEightyColumnsAndBreaksTheKindCommand(t *testing.T) {
-	name := strings.Repeat("a", 50)
-	steps := nextSteps(nextPlan{name: name, group: name + ".example.com"})
+func nextStepsOnARail(plan nextPlan, columns int) string {
+	var out bytes.Buffer
+	defer ui.Activate(ui.NewRail(&out, columns))()
 
-	box := boxSteps("Next steps", wrapSteps(steps, maxBoxWidth-boxFrame), terminal.Plain)
+	printNextSteps(console.New(strings.NewReader(""), io.Discard, io.Discard), plan)
 
-	if width := lipgloss.Width(box); width > maxBoxWidth {
-		t.Errorf("the box is %d columns wide", width)
+	return out.String()
+}
+
+func TestEachNextStepIsAPlainRailLineThatPastesIntoAShellWithoutBordersOrPadding(t *testing.T) {
+	plan := nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true, resource: "Widget", cluster: true}
+
+	lines := strings.Split(strings.TrimSuffix(terminal.StripEscapes(nextStepsOnARail(plan, 80)), "\n"), "\n")
+
+	for _, command := range nextSteps(plan) {
+		want := "│  " + command
+		if !slices.Contains(lines, want) {
+			t.Errorf("no line %q in:\n%s", want, strings.Join(lines, "\n"))
+		}
 	}
-	matchSnapshot(t, box+"\n")
+	for _, line := range lines {
+		if strings.HasSuffix(line, " ") || (line != "│" && strings.HasSuffix(line, "│")) || strings.ContainsAny(line, "╮╯├") {
+			t.Errorf("line %q has padding or a box border", line)
+		}
+	}
+}
+
+func TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes(t *testing.T) {
+	name := strings.Repeat("a", 50)
+
+	got := terminal.StripEscapes(nextStepsOnARail(nextPlan{name: name, group: name + ".example.com"}, 80))
+
+	for line := range strings.SplitSeq(got, "\n") {
+		if width := lipgloss.Width(line); width > 79 {
+			t.Errorf("%q is %d columns wide", line, width)
+		}
+	}
+	matchSnapshot(t, got)
+}
+
+func TestWithoutARailTheNextStepsAreIndentedPlainLines(t *testing.T) {
+	var out bytes.Buffer
+
+	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true, resource: "Widget", cluster: true})
+
+	if want := "Created demo.\n\nNext steps:\n  cd demo\n  KUBECONFIG=bin/kubeconfig capstan dev\n  capstan test\n"; out.String() != want {
+		t.Errorf("got %q, want %q", out.String(), want)
+	}
 }
 
 func TestARunOfAnyWidthBreaksOnlyBeforeAFlagAndEndsEveryBrokenLineWithABackslash(t *testing.T) {

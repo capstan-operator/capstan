@@ -577,7 +577,7 @@ func withoutLine(text, containing string) string {
 	return strings.Join(kept, "")
 }
 
-func TestTheListCommandRendersItsTable(t *testing.T) {
+func TestTheListCommandRendersItsRowsUnderAHeading(t *testing.T) {
 	_, stdout, _ := execute(t, operator.Options{Commands: []operator.Command{reading{}}}, "list")
 
 	snaps.MatchSnapshot(t, stdout)
