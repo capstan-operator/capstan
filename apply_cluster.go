@@ -22,7 +22,9 @@ const applyFieldManager = "capstan"
 type applyCluster struct{ client.Client }
 
 func newApplyCluster(cfg *rest.Config) (applyCluster, error) {
-	cl, err := client.New(cfg, client.Options{})
+	unthrottled := rest.CopyConfig(cfg)
+	unthrottled.QPS = -1
+	cl, err := client.New(unthrottled, client.Options{})
 	if err != nil {
 		return applyCluster{}, err
 	}
