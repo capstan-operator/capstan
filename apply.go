@@ -341,6 +341,8 @@ func (r *applyRun) edit(ctx context.Context, t applyTarget, spec map[string]any)
 		if len(errs) == 0 {
 			return spec, nil
 		}
+		errs = slices.Clone(errs)
+		slices.SortStableFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
 		for _, e := range errs {
 			ui.Warnf(r.c, "%s", describeFailure(e))
 		}
@@ -366,6 +368,8 @@ func (r *applyRun) settle(ctx context.Context, t applyTarget, spec map[string]an
 		if !r.interactive {
 			return nil, invalidError(t, errs)
 		}
+		errs = slices.Clone(errs)
+		slices.SortStableFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
 		for _, e := range errs {
 			ui.Warnf(r.c, "%s", describeFailure(e))
 			if spec, err = f.repair(ctx, t.kind.spec(), spec, e); err != nil {
