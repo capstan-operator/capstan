@@ -7,10 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/capstan-operator/capstan/console"
-	"github.com/capstan-operator/capstan/internal/terminal"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
-
-const maxBoxWidth = 80
 
 type nextPlan struct {
 	name, group, resource string
@@ -19,20 +17,17 @@ type nextPlan struct {
 }
 
 func printNextSteps(c *console.Console, plan nextPlan) {
-	out := c.Stdout()
 	steps := nextSteps(plan)
+	if r := ui.Current(); r != nil {
+		r.Success("Created " + plan.name)
+		r.Finish("Next steps", wrapSteps(steps, r.Width()))
+		return
+	}
 	c.Linef("Created %s.", plan.name)
 	c.NewLine()
-	if columns := terminal.Columns(out); columns > 0 {
-		wrapped := wrapSteps(steps, min(columns, maxBoxWidth)-boxFrame)
-		if box := boxSteps("Next steps", wrapped, terminal.Detect(out)); columns >= lipgloss.Width(box) {
-			c.Line(box)
-			return
-		}
-	}
 	c.Line("Next steps:")
 	for _, step := range steps {
-		c.Linef("  %s", step)
+		c.Line(step)
 	}
 }
 

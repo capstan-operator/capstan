@@ -17,6 +17,7 @@ import (
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/internal/envtest"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 const operatortestImport = `"github.com/capstan-operator/capstan/operatortest"`
@@ -122,8 +123,11 @@ func runTestCommand(opts testOptions) int {
 		return 1
 	}
 	deps := testDeps{assets: envtest.Assets, goTest: execGoTest, out: stdio(), env: os.Environ()}
+	rail := ui.StartRail(deps.out)
+	defer rail.Close()
 	code, err := runTests(context.Background(), opts, dir, deps)
 	if err != nil {
+		rail.Close()
 		fail(err)
 		return 1
 	}
@@ -135,7 +139,7 @@ func runTests(ctx context.Context, opts testOptions, dir string, deps testDeps) 
 	env := deps.env
 	if usesOperatortest(dir) {
 		assets, err := deps.assets(ctx, envtest.Options{OnDownload: func(version string) {
-			deps.out.Infof("Downloading Kubernetes %s test binaries (once)", version)
+			ui.Infof(deps.out, "Downloading Kubernetes %s test binaries (once)", version)
 		}})
 		if err != nil {
 			return 0, err

@@ -29,18 +29,23 @@ const (
 
 type Task struct {
 	c     *console.Console
+	rail  *Rail
 	label string
 	start time.Time
 	timer *time.Timer
 
 	mu      sync.Mutex
 	spinner *console.Progress
+	railed  *spinner
 	ended   bool
 }
 
 func Begin(c *console.Console, label string) *Task {
-	t := &Task{c: c, label: label, start: time.Now()}
+	t := &Task{c: c, rail: active.Load(), label: label, start: time.Now()}
 	t.timer = time.AfterFunc(spinnerDelay, t.spin)
+	if t.rail == nil && !Styled(c.Stderr()) {
+		t.timer.Stop()
+	}
 
 	return t
 }
@@ -68,7 +73,11 @@ func (t *Task) Fail() { t.end(failed, t.label+" failed") }
 func (t *Task) spin() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.ended {
+	switch {
+	case t.ended:
+	case t.rail != nil:
+		t.railed = t.rail.startSpinner(t.label)
+	default:
 		t.spinner = t.c.Spinner(t.label)
 	}
 }
@@ -81,9 +90,21 @@ func (t *Task) end(result outcome, text string) {
 		return
 	}
 	t.ended = true
+	if t.rail != nil {
+		t.endOnRail(result, text)
+		return
+	}
+	styled := Styled(t.c.Stderr())
 	if result != failed {
-		colors := terminal.Detect(t.c.Stderr())
-		text += "  " + terminal.Muted.Paint(Duration(time.Since(t.start)), colors)
+		colors := terminal.Plain
+		if styled {
+			colors = terminal.Detect(t.c.Stderr())
+		}
+		text += "  " + terminal.Muted.Paint(terminal.Elapsed(time.Since(t.start)), colors)
+	}
+	if !styled {
+		_, _ = fmt.Fprintln(t.c.Stderr(), text)
+		return
 	}
 	switch {
 	case t.spinner != nil:
@@ -106,4 +127,39 @@ func finish(p *console.Progress, result outcome, text string) {
 	default:
 		p.Fail(text)
 	}
+}
+
+var railMarks = map[outcome]struct {
+	symbol string
+	tone   Tone
+}{
+	done:   {"✔", Success},
+	warned: {"▲", Warning},
+	failed: {"✘", Error},
+}
+
+func (t *Task) endOnRail(result outcome, text string) {
+	mark := railMarks[result]
+	colors := t.rail.colors
+	line := mark.tone.Paint(mark.symbol, colors) + "  " + mark.tone.Paint(text, colors)
+	if result != failed {
+		line += "  " + Dim.Paint(terminal.Elapsed(time.Since(t.start)), colors)
+	}
+	if t.railed != nil {
+		t.railed.finish(line)
+		return
+	}
+	t.rail.Block(line)
+}
+
+func Errorf(c *console.Console, format string, args ...any) {
+	if r := active.Load(); r != nil {
+		r.Lines(paintLines(Error, fmt.Sprintf(format, args...), r.colors)...)
+		return
+	}
+	if !Styled(c.Stderr()) {
+		_, _ = fmt.Fprintf(c.Stderr(), format+"\n", args...)
+		return
+	}
+	c.Errorf(format, args...)
 }

@@ -86,6 +86,7 @@ func runFmtCommand(opts fmtOptions) int {
 		runner = runner.Env("GOWORK", "off")
 	}
 	f := formatter{root: root, check: opts.check, runner: runner, lookPath: exec.LookPath, out: stdio()}
+	defer ui.StartRail(f.out).Close()
 
 	return f.run(context.Background())
 }
@@ -112,10 +113,10 @@ func (f formatter) run(ctx context.Context) int {
 	lint, err := f.detectLint(ctx)
 	switch {
 	case errors.Is(err, errLintOld):
-		f.out.Errorf("%s", err)
+		ui.Errorf(f.out, "%s", err)
 		return 1
 	case err != nil:
-		f.out.Warnf("%s", err)
+		ui.Warnf(f.out, "%s", err)
 		return f.withoutLint(ctx)
 	case lint:
 		return f.withLint(ctx)
@@ -172,10 +173,10 @@ func (f formatter) checkWithLint(ctx context.Context) int {
 }
 
 func (f formatter) withoutLint(ctx context.Context) int {
-	defer f.out.Linef("install golangci-lint for the full run: %s", lintInstall)
+	defer ui.Linef(f.out, "install golangci-lint for the full run: %s", lintInstall)
 	files, err := goFiles(f.root)
 	if err != nil {
-		f.out.Errorf("cannot list the Go files: %s", err)
+		ui.Errorf(f.out, "cannot list the Go files: %s", err)
 		return 1
 	}
 	if f.check {
@@ -184,13 +185,13 @@ func (f formatter) withoutLint(ctx context.Context) int {
 		listed, err := f.run1(ctx, "gofmt", append([]string{"-l"}, files...)...)
 		if err != nil {
 			task.Fail()
-			f.out.Errorf("%s", firstLine(err.Error()))
+			ui.Errorf(f.out, "%s", firstLine(err.Error()))
 			return 1
 		}
 		unformatted := strings.Fields(listed)
 		if len(unformatted) > 0 {
 			task.Warn(fmt.Sprintf("gofmt: %d %s would change", len(unformatted), plural(len(unformatted), "file")))
-			f.out.Line(strings.Join(unformatted, "\n"))
+			ui.Line(f.out, strings.Join(unformatted, "\n"))
 		} else {
 			task.DoneAs("gofmt: nothing would change")
 		}
@@ -228,7 +229,7 @@ func (f formatter) step(ctx context.Context, label, program string, args ...stri
 	res, err := f.runner.Run(ctx, program, args...)
 	if err != nil || res.Failed() {
 		task.Fail()
-		f.out.Errorf("%s", output(res, err))
+		ui.Errorf(f.out, "%s", output(res, err))
 		return true
 	}
 	task.Done()
@@ -242,7 +243,7 @@ func (f formatter) fixStep(ctx context.Context) bool {
 	res, err := f.runner.Run(ctx, golangciLint, "run", "--fix", "--output.text.path=", "--show-stats=false")
 	if err != nil || res.ExitCode > 1 {
 		task.Fail()
-		f.out.Errorf("%s", output(res, err))
+		ui.Errorf(f.out, "%s", output(res, err))
 		return true
 	}
 	task.Done()
@@ -255,13 +256,13 @@ func (f formatter) diffStep(ctx context.Context, label, program string, args ...
 	res, err := f.runner.Run(ctx, program, args...)
 	if err != nil {
 		task.Fail()
-		f.out.Errorf("%s", err)
+		ui.Errorf(f.out, "%s", err)
 		return true
 	}
 	diff := strings.TrimSpace(res.Output)
 	if diff == "" && res.Failed() {
 		task.Fail()
-		f.out.Errorf("%s", output(res, nil))
+		ui.Errorf(f.out, "%s", output(res, nil))
 		return true
 	}
 	if diff == "" {
@@ -270,7 +271,7 @@ func (f formatter) diffStep(ctx context.Context, label, program string, args ...
 	}
 	n := strings.Count(res.Output, "\n--- ") + btoi(strings.HasPrefix(res.Output, "--- "))
 	task.Warn(fmt.Sprintf("%s: %d %s would change", label, n, plural(n, "file")))
-	f.out.Line(f.pathHeaders(diff))
+	ui.Line(f.out, f.pathHeaders(diff))
 
 	return true
 }
@@ -307,13 +308,13 @@ func (f formatter) report(ctx context.Context) int {
 	res, err := f.runner.Run(ctx, golangciLint, "run", "--output.json.path=stdout", "--output.text.path=", "--show-stats=false")
 	if err != nil {
 		task.Fail()
-		f.out.Errorf("%s", err)
+		ui.Errorf(f.out, "%s", err)
 		return 1
 	}
 	var doc struct{ Issues []lintIssue }
 	if err := json.Unmarshal([]byte(res.Output), &doc); err != nil {
 		task.Fail()
-		f.out.Errorf("%s", output(res, nil))
+		ui.Errorf(f.out, "%s", output(res, nil))
 		return 1
 	}
 	if len(doc.Issues) == 0 {
@@ -338,14 +339,14 @@ func (f formatter) printFindings(issues []lintIssue) {
 	}
 	slices.Sort(files)
 	for _, name := range files {
-		f.out.NewLine()
-		f.out.Line(f.out.Paint(console.Accent, name))
+		ui.Line(f.out, "")
+		ui.Line(f.out, f.out.Paint(console.Accent, name))
 		found := byFile[name]
 		slices.SortStableFunc(found, func(a, b lintIssue) int {
 			return cmp.Or(cmp.Compare(a.Pos.Line, b.Pos.Line), cmp.Compare(a.Pos.Column, b.Pos.Column))
 		})
 		for _, issue := range found {
-			f.out.Linef("  %d:%d %s (%s)", issue.Pos.Line, issue.Pos.Column, issue.Text, issue.FromLinter)
+			ui.Linef(f.out, "  %d:%d %s (%s)", issue.Pos.Line, issue.Pos.Column, issue.Text, issue.FromLinter)
 		}
 	}
 }

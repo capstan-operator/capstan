@@ -18,6 +18,11 @@ import (
 	"github.com/capstan-operator/capstan/scaffold"
 )
 
+const (
+	moduleHint = "github.com/capstan-operator/"
+	groupHint  = ".capstan-operator.github.io"
+)
+
 type newFlags struct {
 	module, group, resource *string
 	cluster                 *bool
@@ -60,13 +65,17 @@ func interactiveTerminal() bool {
 	return !automated(os.Getenv) && terminal.IsTerminal(os.Stdin) && terminal.IsTerminal(os.Stdout)
 }
 
+type question struct {
+	title, placeholder, fallback string
+}
+
 func (f newFlags) resolve(ctx context.Context, c *console.Console, name string, interactive bool) (newAnswers, error) {
 	var a newAnswers
 	var err error
-	if a.module, err = textAnswer(ctx, c, f.module, interactive, "Go module path", name, checkModule); err != nil {
+	if a.module, err = textAnswer(ctx, c, f.module, interactive, question{"Go module path", moduleHint + name, name}, checkModule); err != nil {
 		return a, err
 	}
-	if a.group, err = textAnswer(ctx, c, f.group, interactive, "API group", name+".example.com", checkGroup); err != nil {
+	if a.group, err = textAnswer(ctx, c, f.group, interactive, question{"API group", name + groupHint, name + ".example.com"}, checkGroup); err != nil {
 		return a, err
 	}
 	checkKind := func(kind string) error {
@@ -76,7 +85,7 @@ func (f newFlags) resolve(ctx context.Context, c *console.Console, name string, 
 
 		return checkResource(kind, a.group)
 	}
-	if a.resource, err = textAnswer(ctx, c, f.resource, interactive, "First resource kind, empty to skip", "", checkKind); err != nil {
+	if a.resource, err = textAnswer(ctx, c, f.resource, interactive, question{"First resource kind, empty to skip", "Widget", ""}, checkKind); err != nil {
 		return a, err
 	}
 	if a.cluster, err = clusterAnswer(ctx, c, f.cluster, interactive, name); err != nil {
@@ -86,15 +95,18 @@ func (f newFlags) resolve(ctx context.Context, c *console.Console, name string, 
 	return a, nil
 }
 
-func textAnswer(ctx context.Context, c *console.Console, flag *string, interactive bool, question, fallback string, check func(string) error) (string, error) {
+func textAnswer(ctx context.Context, c *console.Console, flag *string, interactive bool, q question, check func(string) error) (string, error) {
 	if flag != nil {
 		return *flag, check(*flag)
 	}
 	if !interactive {
-		return fallback, nil
+		return q.fallback, nil
+	}
+	if r := ui.Current(); r != nil {
+		return r.Ask(ctx, q.title, q.placeholder, q.fallback, func(answer string) error { return explain(check(answer)) })
 	}
 
-	return c.Ask(ctx, question, console.Default(fallback), console.Validate(func(answer string) error {
+	return c.Ask(ctx, q.title, console.Default(q.fallback), console.Validate(func(answer string) error {
 		return explain(check(answer))
 	}))
 }
@@ -125,7 +137,7 @@ func clusterAnswer(ctx context.Context, c *console.Console, flag *bool, interact
 		create = *flag
 	case interactive:
 		var err error
-		if create, err = c.Confirm(ctx, "Create the kind cluster "+name+" now?", false); err != nil {
+		if create, err = ui.Confirm(ctx, c, "Create the kind cluster "+name+" now?", false); err != nil {
 			return false, err
 		}
 	}

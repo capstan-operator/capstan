@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ type ttyAnswer struct {
 }
 
 type ttyRun struct {
+	exit    int
 	cols    uint16
 	env     []string
 	answers []ttyAnswer
@@ -31,7 +33,7 @@ type ttyRun struct {
 
 var (
 	ttyTimes   = regexp.MustCompile(`\d+(\.\d+)?(ms|s|m\d+s)\b`)
-	ttyVersion = regexp.MustCompile(`(?m)^(v\S+|dev)$`)
+	ttyVersion = regexp.MustCompile(`(?m)(^│  |CLI )(v\S+|dev)$`)
 )
 
 func ttyEnv(extra ...string) []string {
@@ -96,6 +98,11 @@ func (s *screen) csi(params string, final rune) {
 		s.col = max(0, s.col-n)
 	case 'G':
 		s.col = max(0, n-1)
+	case 'X':
+		for i := 0; i < n; i++ {
+			s.put(' ')
+		}
+		s.col -= n
 	case 'K':
 		s.erase(mode, true)
 	case 'J':
@@ -123,6 +130,9 @@ func (s *screen) escape(in []rune, i int) int {
 		if j < len(in) && in[j] == 0x1b {
 			j++
 		}
+	case 'M':
+		s.row = max(0, s.row-1)
+		return i + 1
 	default:
 		return i + 1
 	}
@@ -227,8 +237,8 @@ func runInTerminalRaw(t *testing.T, dir string, run ttyRun, args ...string) (scr
 
 	select {
 	case err := <-exited:
-		if err != nil {
-			t.Fatalf("capstan failed: %v\n%s", err, finalScreen(out.String()))
+		if code := exitCodeOf(err); code != run.exit {
+			t.Fatalf("capstan exited with %d, want %d: %v\n%s", code, run.exit, err, finalScreen(out.String()))
 		}
 	case <-deadline:
 		fail("capstan did not exit")
@@ -238,37 +248,39 @@ func runInTerminalRaw(t *testing.T, dir string, run ttyRun, args ...string) (scr
 	return finalScreen(out.String()), out.String()
 }
 
+func exitCodeOf(err error) int {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		return -1
+	}
+
+	return 0
+}
+
 func matchScreen(t *testing.T, screen string) {
 	t.Helper()
 	screen = ttyTimes.ReplaceAllString(screen, "<time>")
-	snaps.WithConfig(snaps.Raw(), snaps.Filename("tty_test")).MatchSnapshot(t, ttyVersion.ReplaceAllString(screen, "<version>"))
+	snaps.WithConfig(snaps.Raw(), snaps.Filename("tty_test")).MatchSnapshot(t, ttyVersion.ReplaceAllString(screen, "${1}<version>"))
 }
 
-func TestTTYBareCapstanShowsTheBannerThenTheCommands(t *testing.T) {
+func TestTTYBareCapstanPrintsPlainHelpWithATitleUsageAndCommandColumns(t *testing.T) {
 	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 100, env: ttyEnv()})
 
 	matchScreen(t, screen)
 }
 
-func TestTTYANarrowTerminalHidesTheBanner(t *testing.T) {
-	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 20, env: ttyEnv()}, "list")
+func TestTTYListAtAnyWidthPrintsTheSameCommandColumnsWithoutABox(t *testing.T) {
+	wide := runInTerminal(t, t.TempDir(), ttyRun{cols: 100, env: ttyEnv()}, "list")
+	narrow := runInTerminal(t, t.TempDir(), ttyRun{cols: 40, env: ttyEnv()}, "list")
 
-	matchScreen(t, screen)
+	if wide != narrow || strings.ContainsAny(wide, "┌│└╭") {
+		t.Errorf("list changes with the width or has a box:\n%s\n%s", wide, narrow)
+	}
 }
 
-func TestTTYListAtFiftyColumnsWrapsTheDescriptionInsideTheTable(t *testing.T) {
-	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 50, env: ttyEnv()}, "list")
-
-	matchScreen(t, screen)
-}
-
-func TestTTYListAtThirtyColumnsPrintsPlainLines(t *testing.T) {
-	screen := runInTerminal(t, t.TempDir(), ttyRun{cols: 30, env: ttyEnv()}, "list")
-
-	matchScreen(t, screen)
-}
-
-func TestTTYNewShowsTheBannerTheTimedStepsAndTheBoxedNextSteps(t *testing.T) {
+func TestTTYNewShowsTheBannerOnTheRailTheTimedStepsAndTheNextStepsOnTheRail(t *testing.T) {
 	t.Parallel()
 	run := ttyRun{cols: 80, env: ttyEnv("OPERATOR_CLI_SOURCE=" + fakeSource(t))}
 
@@ -278,7 +290,7 @@ func TestTTYNewShowsTheBannerTheTimedStepsAndTheBoxedNextSteps(t *testing.T) {
 	matchScreen(t, screen)
 }
 
-func TestTTYNewAsksEachQuestionAndTakesTheKeystrokes(t *testing.T) {
+func TestTTYNewAsksEachQuestionInABoxAndTakesTheKeystrokes(t *testing.T) {
 	t.Parallel()
 	run := ttyRun{
 		cols: 80,
@@ -294,6 +306,75 @@ func TestTTYNewAsksEachQuestionAndTakesTheKeystrokes(t *testing.T) {
 	screen := runInTerminal(t, t.TempDir(), run, "new", "demo")
 
 	matchScreen(t, screen)
+}
+
+func TestTTYNewShowsThePlaceholdersOfTheModuleAndTheGroupAndEmptyAnswersKeepTheDefaults(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	run := ttyRun{
+		cols: 100,
+		env:  ttyEnv("OPERATOR_CLI_SOURCE=" + fakeSource(t)),
+		answers: []ttyAnswer{
+			{"Go module path", "\r"},
+			{"API group", "\r"},
+			{"First resource kind", "\r"},
+			{"Create the kind cluster", "\r"},
+		},
+	}
+
+	screen, raw := runInTerminalRaw(t, dir, run, "new", "demo")
+
+	for _, want := range []string{"ithub.com/capstan-operator/demo", "emo.capstan-operator.github.io"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("no placeholder %q", want)
+		}
+	}
+	if gomod, err := os.ReadFile(filepath.Join(dir, "demo", "go.mod")); err != nil || !strings.HasPrefix(string(gomod), "module demo\n") {
+		t.Errorf("go.mod %q, %v\n%s", gomod, err, screen)
+	}
+}
+
+func TestTTYCtrlCAtAPromptShowsCanceledShowsTheCursorAgainAndExits130(t *testing.T) {
+	t.Parallel()
+	run := ttyRun{
+		cols:    80,
+		exit:    130,
+		env:     ttyEnv("OPERATOR_CLI_SOURCE=" + fakeSource(t)),
+		answers: []ttyAnswer{{"Go module path", "exa\x03"}},
+	}
+	dir := t.TempDir()
+
+	screen, raw := runInTerminalRaw(t, dir, run, "new", "demo")
+
+	matchScreen(t, screen)
+	if hide, show := strings.LastIndex(raw, "\x1b[?25l"), strings.LastIndex(raw, "\x1b[?25h"); show < hide {
+		t.Error("the cursor stays hidden")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demo")); err == nil {
+		t.Error("a cancelled new created the project")
+	}
+}
+
+func TestTTYNewIsPlainLinesWithoutARailASpinnerOrColorWhenTheEnvironmentAsksForIt(t *testing.T) {
+	for name, env := range map[string]string{"CI": "CI=true", "NO_COLOR": "NO_COLOR=1", "TERM=dumb": "TERM=dumb"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			run := ttyRun{cols: 80, env: append(ttyEnv("OPERATOR_CLI_SOURCE="+fakeSource(t)), env)}
+
+			screen, raw := runInTerminalRaw(t, t.TempDir(), run, "new", "demo",
+				"--module=example.com/demo", "--group=demo.acme.io", "--resource=", "--kind=false")
+
+			if strings.Contains(raw, "\x1b") {
+				t.Errorf("escape sequences in plain output: %q", raw)
+			}
+			if strings.ContainsAny(raw, "│╭╰⠂⠒⠐⠰⠠⠤⠄⠆") {
+				t.Errorf("rail or spinner in plain output:\n%s", screen)
+			}
+			if !strings.Contains(screen, "Next steps:\ncd demo\n") {
+				t.Errorf("no plain next steps:\n%s", screen)
+			}
+		})
+	}
 }
 
 func TestTTYASlowStepShowsASpinnerThenItsFinalLine(t *testing.T) {
@@ -317,10 +398,34 @@ func TestTTYASlowStepShowsASpinnerThenItsFinalLine(t *testing.T) {
 	screen, raw := runInTerminalRaw(t, t.TempDir(), ttyRun{cols: 80, env: env}, "new", "demo",
 		"--module=example.com/demo", "--group=demo.acme.io", "--resource=", "--kind=false")
 
-	if !regexp.MustCompile(`[◒◐◓◑]\x1b\[0m Resolving modules`).MatchString(raw) {
+	if !regexp.MustCompile(`\x1b\[36m[⠂⠒⠐⠰⠠⠤⠄⠆]\x1b\[0m  Resolving modules`).MatchString(raw) {
 		t.Errorf("the slow step shows no spinner:\n%s", screen)
 	}
-	if !regexp.MustCompile(`(?m)^◆ Resolving modules  <time>$`).MatchString(ttyTimes.ReplaceAllString(screen, "<time>")) {
+	if !regexp.MustCompile(`(?m)^✔  Resolving modules  <time>$`).MatchString(ttyTimes.ReplaceAllString(screen, "<time>")) {
 		t.Errorf("the slow step has no final line:\n%s", screen)
+	}
+}
+
+func TestTTYTestDrawsEachPackageOnTheRailAndPrintsTheSummaryBelowItsCap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":    "module example.com/t\n\ngo 1.22\n",
+		"a_test.go": "package t\n\nimport \"testing\"\n\nfunc TestOk(t *testing.T) {}\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	screen := runInTerminal(t, dir, ttyRun{cols: 80, env: ttyEnv()}, "test")
+
+	capLine, table := strings.Index(screen, "╰"), strings.Index(screen, "Package")
+	if !strings.HasPrefix(ttyTimes.ReplaceAllString(screen, "<time>"), "\n╭\n✔  example.com/t  <time>") {
+		t.Errorf("the package line is not on the rail:\n%s", screen)
+	}
+	if capLine < 0 || table < capLine {
+		t.Errorf("the summary is not below the cap:\n%s", screen)
 	}
 }

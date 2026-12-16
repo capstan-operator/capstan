@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -109,16 +110,18 @@ func TestHelpOfAProjectCommandInsideAProjectIsTheHelpOutsideOneAndNamesCapstan(t
 	}
 }
 
-func TestListOutsideAProjectIsATableOfTheCLICommandsAndSaysProjectCommandsAppearInsideOne(t *testing.T) {
+var titleVersion = regexp.MustCompile(`(?m)^Capstan CLI \S+$`)
+
+func TestListOutsideAProjectIsATitleUsageAndTheCLICommandsAndSaysProjectCommandsAppearInsideOne(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "list")
 
 	if code != 0 {
 		t.Fatalf("code=%d out=%s", code, out)
 	}
-	matchSnapshot(t, out)
+	matchSnapshot(t, titleVersion.ReplaceAllString(out, "Capstan CLI <version>"))
 }
 
-func TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommands(t *testing.T) {
+func TestListInsideAProjectIsTheCLICommandsThenTheProjectCommandsUnderTheirOwnHeading(t *testing.T) {
 	project, _ := createdProject(t)
 
 	out, code := operatorIn(t, project, nil, "list")
@@ -126,7 +129,7 @@ func TestListInsideAProjectIsATableOfTheCLICommandsThenATableOfTheProjectCommand
 	if code != 0 {
 		t.Fatalf("code=%d out=%s", code, out)
 	}
-	matchSnapshot(t, out)
+	matchSnapshot(t, titleVersion.ReplaceAllString(out, "Capstan CLI <version>"))
 }
 
 func TestListWritesNoEscapeSequenceWhenOutputIsNotATerminal(t *testing.T) {

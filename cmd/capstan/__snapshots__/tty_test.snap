@@ -1,100 +1,4 @@
 
-[TestTTYBareCapstanShowsTheBannerThenTheCommands - 1]
-┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  ├─┤├─┘└─┐ │ ├─┤│││
-└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-<version>
-
-┌───────┬─────────────┬──────────────────────────────────────┐
-│ Group │ Command     │ Description                          │
-├───────┼─────────────┼──────────────────────────────────────┤
-│ CLI   │ dev         │ Run the operator against a cluster   │
-│ CLI   │ fmt         │ Fix and format the project           │
-│ CLI   │ list        │ List the commands                    │
-│ CLI   │ new         │ Create a project                     │
-│ CLI   │ self-update │ Update capstan to the latest release │
-│ CLI   │ test        │ Run the tests                        │
-│ CLI   │ version     │ Print the version                    │
-└───────┴─────────────┴──────────────────────────────────────┘
-
-The commands of your project, including your own, appear when you run capstan inside a project.
-
----
-
-[TestTTYANarrowTerminalHidesTheBanner - 1]
-dev          Run the operator against a cluster
-fmt          Fix and format the project
-list         List the commands
-new          Create a project
-self-update  Update capstan to the latest release
-test         Run the tests
-version      Print the version
-
-The commands of your project, including your own, appear when you run capstan inside a project.
-
----
-
-[TestTTYNewShowsTheBannerTheTimedStepsAndTheBoxedNextSteps - 1]
-┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  ├─┤├─┘└─┐ │ ├─┤│││
-└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-<version>
-
-◆ Copying starter  <time>
-◆ Setting the module path  <time>
-◆ Resolving modules  <time>
-◆ Building  <time>
-Created demo.
-
-╭──────────────────────────────────────────────────────╮
-│ Next steps                                           │
-│                                                      │
-│ cd demo                                              │
-│ capstan make:resource Widget --group=demo.acme.io    │
-│ kind create cluster --name demo --config kind.yaml \ │
-│   --kubeconfig bin/kubeconfig                        │
-│ KUBECONFIG=bin/kubeconfig capstan dev                │
-│ capstan test                                         │
-╰──────────────────────────────────────────────────────╯
-
----
-
-[TestTTYNewAsksEachQuestionAndTakesTheKeystrokes - 1]
-┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  ├─┤├─┘└─┐ │ ├─┤│││
-└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-<version>
-
-› Go module path
-  example.com/demo
-
-› API group
-  demo.acme.io
-
-› First resource kind, empty to skip
-
-› Create the kind cluster demo now?
-  No
-
-◆ Copying starter  <time>
-◆ Setting the module path  <time>
-◆ Resolving modules  <time>
-◆ Building  <time>
-Created demo.
-
-╭──────────────────────────────────────────────────────╮
-│ Next steps                                           │
-│                                                      │
-│ cd demo                                              │
-│ capstan make:resource Widget --group=demo.acme.io    │
-│ kind create cluster --name demo --config kind.yaml \ │
-│   --kubeconfig bin/kubeconfig                        │
-│ KUBECONFIG=bin/kubeconfig capstan dev                │
-│ capstan test                                         │
-╰──────────────────────────────────────────────────────╯
-
----
-
 [TestTTYASlowStepShowsASpinnerThenItsFinalLine - 1]
 ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
 │  ├─┤├─┘└─┐ │ ├─┤│││
@@ -120,45 +24,108 @@ Created demo.
 
 ---
 
-[TestTTYListAtFiftyColumnsWrapsTheDescriptionInsideTheTable - 1]
-┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  ├─┤├─┘└─┐ │ ├─┤│││
-└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-<version>
+[TestTTYBareCapstanPrintsPlainHelpWithATitleUsageAndCommandColumns - 1]
+Capstan CLI <version>
 
-┌───────┬─────────────┬──────────────────────────┐
-│ Group │ Command     │ Description              │
-├───────┼─────────────┼──────────────────────────┤
-│ CLI   │ dev         │ Run the operator against │
-│       │             │ a cluster                │
-│ CLI   │ fmt         │ Fix and format the       │
-│       │             │ project                  │
-│ CLI   │ list        │ List the commands        │
-│ CLI   │ new         │ Create a project         │
-│ CLI   │ self-update │ Update capstan to the    │
-│       │             │ latest release           │
-│ CLI   │ test        │ Run the tests            │
-│ CLI   │ version     │ Print the version        │
-└───────┴─────────────┴──────────────────────────┘
+Usage: capstan <COMMAND> [ARGS]...
+
+Commands:
+  dev          Run the operator against a cluster
+  fmt          Fix and format the project
+  list         List the commands
+  new <name>   Create a project
+  self-update  Update capstan to the latest release
+  test         Run the tests
+  version      Print the version
 
 The commands of your project, including your own, appear when you run capstan inside a project.
 
 ---
 
-[TestTTYListAtThirtyColumnsPrintsPlainLines - 1]
-┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  ├─┤├─┘└─┐ │ ├─┤│││
-└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-<version>
+[TestTTYCtrlCAtAPromptShowsCanceledShowsTheCursorAgainAndExits130 - 1]
 
-dev          Run the operator against a cluster
-fmt          Fix and format the project
-list         List the commands
-new          Create a project
-self-update  Update capstan to the latest release
-test         Run the tests
-version      Print the version
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  <version>
+│
+✘  Go module path ────────────────────────────────────────────────╮
+│  exa                                                            │
+├─────────────────────────────────────────────────────────────────╯
+│  Canceled.
+╰
 
-The commands of your project, including your own, appear when you run capstan inside a project.
+---
+
+[TestTTYNewShowsTheBannerOnTheRailTheTimedStepsAndTheNextStepsOnTheRail - 1]
+
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  <version>
+│
+✔  Copying starter  <time>
+│
+✔  Setting the module path  <time>
+│
+✔  Resolving modules  <time>
+│
+✔  Building  <time>
+│
+✔  Created demo
+╰
+
+Next steps
+cd demo
+capstan make:resource Widget --group=demo.acme.io
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
+
+---
+
+[TestTTYNewAsksEachQuestionInABoxAndTakesTheKeystrokes - 1]
+
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  <version>
+│
+✔  Go module path ────────────────────────────────────────────────╮
+│  example.com/demo                                               │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  API group ─────────────────────────────────────────────────────╮
+│  demo.acme.io                                                   │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  First resource kind, empty to skip ────────────────────────────╮
+│  Skipped                                                        │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  Create the kind cluster demo now? ─────────────────────────────╮
+│  No                                                             │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  Copying starter  <time>
+│
+✔  Setting the module path  <time>
+│
+✔  Resolving modules  <time>
+│
+✔  Building  <time>
+│
+✔  Created demo
+╰
+
+Next steps
+cd demo
+capstan make:resource Widget --group=demo.acme.io
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---

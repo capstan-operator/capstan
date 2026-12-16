@@ -14,6 +14,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/capstan-operator/capstan/console"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 const (
@@ -42,11 +43,17 @@ func offerUpdate(c *console.Console, interactive bool, update func() int) bool {
 	if !ok || semver.Compare(latest, current) <= 0 {
 		return false
 	}
-	c.Warnf("Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
+	var own *ui.Rail
+	if ui.Current() == nil {
+		own = ui.StartRail(c)
+	}
+	ui.Warnf(c, "Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
 	if !interactive {
+		own.Close()
 		return false
 	}
-	yes, err := c.Confirm(context.Background(), "Update now?", false)
+	yes, err := ui.Confirm(context.Background(), c, "Update now?", false)
+	own.Close()
 
 	return err == nil && yes && update() == 0
 }

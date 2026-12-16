@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 const airPackage = "github.com/air-verse/air@v1.67.5"
@@ -108,7 +110,10 @@ func parseDevFlags(args []string) (devOptions, error) {
 }
 
 func runDevCommand(opts devOptions) int {
+	rail := ui.StartRail(stdio())
+	defer rail.Close()
 	if err := runDev(opts); err != nil {
+		rail.Close()
 		fail(err)
 		return 1
 	}
@@ -129,8 +134,8 @@ func runDev(opts devOptions) error {
 	if err != nil {
 		return err
 	}
-	stdio().Linef("cluster: %s (%s)", target.context, target.server)
-	if err := confirmCluster(target, opts.yes, os.Stdin, os.Stdout, isTerminal(os.Stdin)); err != nil {
+	ui.Infof(stdio(), "cluster: %s (%s)", target.context, target.server)
+	if err := confirmTarget(target, opts.yes); err != nil {
 		return err
 	}
 	kubeconfig := filepath.Join(root, "bin", "dev", "kubeconfig")
@@ -148,7 +153,7 @@ func runDev(opts devOptions) error {
 	}
 	defer func() { _ = os.Remove(debugFile) }()
 	binary := filepath.Join(root, "bin", "app")
-	if err := goBuild(root, binary); err != nil {
+	if err := ui.Step(stdio(), "Building", func() error { return goBuild(root, binary) }); err != nil {
 		return &diag.Diagnostic{
 			Message: "build failed",
 			Helps:   []string{"fix the compile errors above and run `capstan dev` again"},
@@ -174,7 +179,25 @@ func runDev(opts devOptions) error {
 		env = append(env, "GOWORK=off")
 	}
 
+	ui.Current().Close()
+
 	return runAir(root, env, airArgs(opts))
+}
+
+func confirmTarget(target cluster, yes bool) error {
+	rail := ui.Current()
+	if rail == nil || yes || target.isLocal() {
+		return confirmCluster(target, yes, os.Stdin, os.Stdout, isTerminal(os.Stdin))
+	}
+	ok, err := rail.Confirm(context.Background(), fmt.Sprintf("Apply CRDs to %s (%s)?", target.context, target.server), false)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("cancelled")
+	}
+
+	return nil
 }
 
 type devPort struct {
@@ -208,7 +231,7 @@ func setUpWebhooks(opts *devOptions, target cluster, binary, root string) error 
 	}
 	node, ok := kindNodeOf(target.context)
 	if !ok {
-		stdio().Linef("webhooks: off, %s is not a kind cluster", target.context)
+		ui.Infof(stdio(), "webhooks: off, %s is not a kind cluster", target.context)
 		return nil
 	}
 	host, err := detectWebhookHost(runIn(root), node, opts.webhookPort)
@@ -217,7 +240,7 @@ func setUpWebhooks(opts *devOptions, target cluster, binary, root string) error 
 	}
 	opts.webhookURL = webhookURL(host, opts.webhookPort)
 	opts.webhookDir = filepath.Join("bin", "dev", "webhooks")
-	stdio().Linef("webhooks: %s (reached from %s)", opts.webhookURL, node)
+	ui.Infof(stdio(), "webhooks: %s (reached from %s)", opts.webhookURL, node)
 
 	return nil
 }

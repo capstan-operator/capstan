@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/capstan-operator/capstan/internal/terminal"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 func TestTheBannerShowsOnlyInAWideEnoughTerminalWithoutAnOptOut(t *testing.T) {
@@ -49,6 +51,29 @@ func TestTheBannerPaintsTheWordmarkInTheAccentColorWhenTheTerminalShowsColors(t 
 	}
 }
 
-func TestTheNextStepsInATerminalAreBoxed(t *testing.T) {
-	matchSnapshot(t, boxSteps("Next steps", wrapSteps(nextSteps(nextPlan{name: "tunnels", group: "tunnels.example.com"}), maxBoxWidth-boxFrame), terminal.Plain)+"\n")
+func TestTheBannerIsDrawnOnTheRailAfterTheCap(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
+	t.Setenv(skipBannerEnv, "")
+	var out bytes.Buffer
+	r := ui.NewRail(&out, 100)
+
+	playBanner(r, "v1.2.3")
+
+	matchSnapshot(t, terminal.StripEscapes(out.String()))
+}
+
+func TestNoBannerIsDrawnOnARailThatIsTooNarrowForIt(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
+	t.Setenv(skipBannerEnv, "")
+	var out bytes.Buffer
+
+	playBanner(ui.NewRail(&out, bannerWidth()-1), "v1.2.3")
+
+	if out.Len() != 0 {
+		t.Errorf("got %q", out.String())
+	}
 }

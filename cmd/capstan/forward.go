@@ -12,6 +12,7 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 const frameworkModule = "github.com/capstan-operator/capstan"
@@ -84,7 +85,7 @@ func goBuild(root, binary string) error {
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		stdio().Errorf("build failed:\n%s", strings.TrimRight(string(out), "\n"))
+		ui.Errorf(stdio(), "build failed:\n%s", strings.TrimRight(string(out), "\n"))
 	}
 	return err
 }

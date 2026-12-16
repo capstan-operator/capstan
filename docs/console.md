@@ -16,7 +16,20 @@
 
 Some jobs do not belong in a reconcile. You may want to list the members of a team, check a connection before a deploy, or report over-quota teams every week. Console commands do these jobs from the binary of your operator, with the same [services](services.md) and settings as the controllers.
 
-Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, or with `list`, it prints a table of the commands of the CLI, then a table of every command of the project, including your own. Outside a project, it prints only the table of the CLI and says that project commands appear inside a project. `capstan --help` prints the usage of the CLI, and `capstan <command> --help` prints the flags and examples of one command:
+Run a command with the `capstan` command in your project. It builds your operator, then runs the command you name. With no name, or with `list`, it prints a title, the usage and the commands of the CLI as a name column and a description column, then the project commands under their own heading, including your own. Outside a project, it prints only the commands of the CLI and says that project commands appear inside a project:
+
+```text
+Capstan CLI v0.1.10
+
+Usage: capstan <COMMAND> [ARGS]...
+
+Commands:
+  dev          Run the operator against a cluster
+  new <name>   Create a project
+  self-update  Update capstan to the latest release
+```
+
+`capstan --help` prints the usage of the CLI, and `capstan <command> --help` prints the flags and examples of one command:
 
 ```shell
 capstan
