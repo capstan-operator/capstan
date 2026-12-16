@@ -74,7 +74,7 @@ func TestEverySizeShowsAtLeastTheVersionLineAndTheLargestEveryTagline(t *testing
 			if d.Cols == drawings[len(drawings)-1].Cols && !fits {
 				t.Errorf("%dx%d cannot show %v", d.Cols, d.Rows, lines)
 			}
-			shown := strings.Contains(strings.Join(Rows(d, 0, lines, "1.0.0"), "\n"), lines[0])
+			shown := strings.Contains(strings.Join(Rows(d, len(d.Frames)-1, lines, "1.0.0"), "\n"), lines[0])
 			if shown != fits {
 				t.Errorf("%dx%d tagline %v: Fits is %v but shown is %v", d.Cols, d.Rows, lines, fits, shown)
 			}
@@ -114,12 +114,11 @@ func TestTheVersionLineAndTheTaglineNeverShareARow(t *testing.T) {
 
 func TestTheTaglineWordsAreAirPaddedAndTheRestOfTheArtIsKept(t *testing.T) {
 	d := Drawing{Rows: 4, Cols: 30, Tagline: Anchor{Row: 0, Col: 10}, Version: Anchor{Row: 3, Col: 11}}
-	f := Frame{Kinds: repeatByte(120, KindBraille), Codes: repeatByte(120, 0xff)}
-	d.Frames = []Frame{f}
+	d.Frames = stillFrames(40, 120)
 
-	rows := Rows(d, 0, []string{"AB", "CDEF"}, "1")
+	rows := Rows(d, 39, []string{"AB", "CDEF"}, "1")
 
-	if want := "\x1b[90m│\x1b[0m  " + strings.Repeat("⣿", 9) + " AB " + strings.Repeat("⣿", 17) + "\x1b[K"; rows[0] != want {
+	if want := "\x1b[90m│\x1b[0m  " + strings.Repeat("⣿", 9) + " \x1b[2mAB\x1b[0m " + strings.Repeat("⣿", 17) + "\x1b[K"; rows[0] != want {
 		t.Errorf("row 0 = %q, want %q", rows[0], want)
 	}
 	if !strings.Contains(rows[1], strings.Repeat("⣿", 9)+" CDEF "+strings.Repeat("⣿", 15)) {
@@ -128,6 +127,15 @@ func TestTheTaglineWordsAreAirPaddedAndTheRestOfTheArtIsKept(t *testing.T) {
 	if strings.Contains(strings.TrimPrefix(rows[2], "\x1b[90m│\x1b[0m  "), " ") {
 		t.Errorf("row 2 has no word and must stay full art: %q", rows[2])
 	}
+}
+
+func stillFrames(count, cells int) []Frame {
+	frames := make([]Frame, count)
+	for i := range frames {
+		frames[i] = Frame{Kinds: repeatByte(cells, KindBraille), Codes: repeatByte(cells, 0xff)}
+	}
+
+	return frames
 }
 
 func repeatByte(n int, value byte) []byte {
@@ -183,9 +191,9 @@ func TestTheLastFrameAtSixtyFourColumnsWithATaglineAndTheVersion(t *testing.T) {
 
 func TestATaglineThatRunsPastTheRightEdgeIsLeftOutAndOnlyTheVersionLineShows(t *testing.T) {
 	d := Drawing{Rows: 4, Cols: 30, Tagline: Anchor{Row: 0, Col: 24}, Version: Anchor{Row: 3, Col: 11}}
-	d.Frames = []Frame{{Kinds: repeatByte(120, KindBraille), Codes: repeatByte(120, 0xff)}}
+	d.Frames = stillFrames(40, 120)
 
-	rows := strings.Join(Rows(d, 0, []string{"SELF-HEALING"}, "1.0"), "\n")
+	rows := strings.Join(Rows(d, 39, []string{"SELF-HEALING"}, "1.0"), "\n")
 
 	if strings.Contains(rows, "SELF") || !strings.Contains(terminalText(rows), "Capstan 1.0") {
 		t.Errorf("rows = %q", rows)
@@ -199,5 +207,101 @@ func TestAStandardEightyByTwentyFourTerminalGetsTheLargestDrawing(t *testing.T) 
 
 	if !ok || got.Cols != 64 || got.Rows != 16 {
 		t.Fatalf("Choose(80x24) = %dx%d, %v; want 64x16", got.Cols, got.Rows, ok)
+	}
+}
+
+const scrambleSet = "+-:~;=·*"
+
+func plain(rows []string) string {
+	return terminalText(strings.Join(rows, "\n"))
+}
+
+func TestNoTextShowsAtTheFirstFrameAndEverythingIsTypedByTheLast(t *testing.T) {
+	drawings, _ := Decode(data)
+	d := drawings[len(drawings)-1]
+
+	if first := plain(Rows(d, 0, Taglines[0], "1.2.3")); strings.ContainsAny(first, "BUILDCapstan") {
+		t.Errorf("text at frame 0: %q", first)
+	}
+	last := plain(Rows(d, len(d.Frames)-1, Taglines[0], "1.2.3"))
+	for _, want := range []string{"BUILD", "SELF-HEALING", "SYSTEMS", "Capstan 1.2.3"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("last frame lacks %q", want)
+		}
+	}
+}
+
+func TestEachLineTypesOneLetterPerFrameWithScrambleCellsAheadOfIt(t *testing.T) {
+	d := Drawing{Rows: 4, Cols: 40, Tagline: Anchor{Row: 0, Col: 10}, Version: Anchor{Row: 3, Col: 20}}
+	d.Frames = stillFrames(88, 160)
+	line := func(frame, r int) string {
+		return strings.Split(plain(Rows(d, frame, []string{"BUILD"}, "1")), "\n")[r]
+	}
+	if got := line(5, 0); strings.Contains(got, "B") || strings.ContainsAny(got, scrambleSet) {
+		t.Errorf("frame 5 already shows text: %q", got)
+	}
+	if got := line(6, 0); !strings.Contains(got, " B") {
+		t.Errorf("frame 6 = %q, want the first letter", got)
+	}
+	if got := line(8, 0); !strings.Contains(got, " BUI") || strings.Contains(got, "BUIL") {
+		t.Errorf("frame 8 = %q, want exactly three letters", got)
+	}
+	if line(8, 0) == line(9, 0) {
+		t.Error("the same frame twice")
+	}
+}
+
+func TestAFullyTypedLineNeverShowsAScrambleGlyphAgain(t *testing.T) {
+	drawings, _ := Decode(data)
+	d := drawings[len(drawings)-1]
+	for frame := 34; frame < len(d.Frames); frame++ {
+		text := plain(Rows(d, frame, Taglines[2], "0.1.0"))
+		for row := range strings.SplitSeq(text, "\n") {
+			if strings.ContainsAny(strings.Map(func(r rune) rune {
+				if r >= 0x2800 && r <= 0x28ff {
+					return -1
+				}
+				return r
+			}, row), scrambleSet) {
+				t.Fatalf("frame %d still scrambles: %q", frame, row)
+			}
+		}
+	}
+}
+
+func TestOnlyTheVisibleTextAndOneAirCellAroundItReplaceTheTexture(t *testing.T) {
+	drawings, _ := Decode(data)
+	d := drawings[len(drawings)-1]
+	for _, frame := range []int{8, 12, 20, 30, 60} {
+		kinds := append([]byte{}, d.Frames[frame].Kinds...)
+		codes := append([]byte{}, d.Frames[frame].Codes...)
+		stamp(d, frame, kinds, codes, Taglines[0], "0.1.0")
+
+		reach := map[int][2]int{}
+		for _, l := range lines(d, Taglines[0], "0.1.0") {
+			typed, scramble := l.cells(frame)
+			if typed > 0 {
+				reach[l.row] = [2]int{l.col - 1, l.col + typed + scramble}
+			}
+		}
+		for cell := range kinds {
+			row, col := cell/d.Cols, cell%d.Cols
+			if span, ok := reach[row]; ok && col >= span[0] && col <= span[1] {
+				continue
+			}
+			if kinds[cell] != d.Frames[frame].Kinds[cell] || codes[cell] != d.Frames[frame].Codes[cell] {
+				t.Fatalf("frame %d row %d col %d changed outside the text and its air", frame, row, col)
+			}
+		}
+	}
+}
+
+func TestTheScrambleChangesFromFrameToFrame(t *testing.T) {
+	seen := map[byte]bool{}
+	for frame := range 40 {
+		seen[glyph(frame, 7)] = true
+	}
+	if len(seen) < 4 {
+		t.Errorf("only %d distinct glyphs across 40 frames", len(seen))
 	}
 }

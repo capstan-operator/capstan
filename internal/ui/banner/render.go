@@ -45,7 +45,7 @@ func (p *player) firstFrame() string {
 func Rows(d Drawing, index int, tagline []string, version string) []string {
 	kinds := append([]byte{}, d.Frames[index].Kinds...)
 	codes := append([]byte{}, d.Frames[index].Codes...)
-	stamp(d, kinds, codes, tagline, version)
+	stamp(d, index, kinds, codes, tagline, version)
 
 	rows := make([]string, d.Rows)
 	for row := range d.Rows {
@@ -79,7 +79,7 @@ func renderRow(kinds, codes []byte) string {
 		case codes[i] == 0:
 			b.WriteByte(' ')
 		default:
-			b.WriteByte(codes[i])
+			b.WriteRune(rune(codes[i]))
 		}
 	}
 	if dim {
@@ -89,6 +89,13 @@ func renderRow(kinds, codes []byte) string {
 
 	return b.String()
 }
+
+const (
+	firstLineFrame = 6
+	lineGap        = 4
+	scrambleReach  = 3
+	scrambleGlyphs = "+-:~;=\xb7*"
+)
 
 func printable(text string, limit int) string {
 	var b strings.Builder
@@ -101,31 +108,67 @@ func printable(text string, limit int) string {
 	return b.String()
 }
 
-type textCells struct {
-	d     Drawing
-	kinds []byte
-	codes []byte
+type textLine struct {
+	row     int
+	col     int
+	text    string
+	start   int
+	dimFrom int
 }
 
-func (t textCells) put(row, col int, text string, dim bool) {
-	for i := range len(text) + 2 {
-		cell := row*t.d.Cols + col - 1 + i
-		t.kinds[cell], t.codes[cell] = 0, 0
+func (l textLine) typed(frame int) int {
+	return min(max(frame-l.start+1, 0), len(l.text))
+}
+
+func (l textLine) cells(frame int) (typed, scramble int) {
+	typed = l.typed(frame)
+	if typed > 0 && typed < len(l.text) {
+		scramble = min(scrambleReach, len(l.text)-typed)
 	}
-	for i := range len(text) {
-		cell := row*t.d.Cols + col + i
-		t.codes[cell] = text[i]
-		if dim {
-			t.kinds[cell] = KindDim
+
+	return typed, scramble
+}
+
+func glyph(frame, cell int) byte {
+	h := uint32(frame)*2654435761 ^ uint32(cell)*40503
+	h ^= h >> 15
+
+	return scrambleGlyphs[int(h)%len(scrambleGlyphs)]
+}
+
+func (l textLine) put(d Drawing, frame int, kinds, codes []byte) {
+	typed, scramble := l.cells(frame)
+	if typed == 0 {
+		return
+	}
+	for i := -1; i <= typed+scramble; i++ {
+		cell := l.row*d.Cols + l.col + i
+		kinds[cell], codes[cell] = 0, 0
+	}
+	for i := range typed + scramble {
+		cell := l.row*d.Cols + l.col + i
+		if i < typed {
+			codes[cell] = l.text[i]
+		} else {
+			codes[cell] = glyph(frame, cell)
+		}
+		if i >= l.dimFrom {
+			kinds[cell] = KindDim
 		}
 	}
 }
 
-func stamp(d Drawing, kinds, codes []byte, tagline []string, version string) {
-	t := textCells{d: d, kinds: kinds, codes: codes}
+func lines(d Drawing, tagline []string, version string) []textLine {
+	var out []textLine
+	start := firstLineFrame
 	if d.Fits(tagline) {
-		for i, line := range tagline {
-			t.put(d.Tagline.Row+i, d.Tagline.Col, line, false)
+		for i, word := range tagline {
+			dimFrom := len(word)
+			if i == 0 {
+				dimFrom = 0
+			}
+			out = append(out, textLine{row: d.Tagline.Row + i, col: d.Tagline.Col, text: word, start: start, dimFrom: dimFrom})
+			start += lineGap
 		}
 	}
 	text := Name
@@ -133,8 +176,12 @@ func stamp(d Drawing, kinds, codes []byte, tagline []string, version string) {
 	if version != "" {
 		text += " " + version
 	}
-	t.put(d.Version.Row, d.Version.Col, text, false)
-	for i := range len(version) {
-		t.kinds[d.Version.Row*d.Cols+d.Version.Col+len(Name)+1+i] = KindDim
+
+	return append(out, textLine{row: d.Version.Row, col: d.Version.Col, text: text, start: start, dimFrom: len(Name) + 1})
+}
+
+func stamp(d Drawing, frame int, kinds, codes []byte, tagline []string, version string) {
+	for _, line := range lines(d, tagline, version) {
+		line.put(d, frame, kinds, codes)
 	}
 }
