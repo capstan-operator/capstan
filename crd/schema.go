@@ -51,7 +51,7 @@ func (b *builder) schemaOf(t reflect.Type) (props, error) {
 	case slices.Contains(timeTypes, t):
 		return props{Type: "string", Format: "date-time"}, nil
 	case slices.Contains(durationTypes, t):
-		return props{Type: "string"}, nil
+		return props{Type: "string", Format: "duration"}, nil
 	}
 
 	switch t.Kind() {

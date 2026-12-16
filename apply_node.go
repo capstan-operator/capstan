@@ -3,8 +3,10 @@ package operator
 import (
 	"slices"
 	"strings"
+	"time"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
 type nodeKind int
@@ -121,4 +123,34 @@ func normalizeNumbers(n *node, value any) any {
 	}
 
 	return value
+}
+
+func durationErrors(n *node, value any, path *field.Path) field.ErrorList {
+	var errs field.ErrorList
+	kind := kindOfNode(n)
+	switch v := value.(type) {
+	case string:
+		if _, err := time.ParseDuration(v); kind == kindDuration && err != nil {
+			errs = append(errs, field.Invalid(path, v, "must be a duration such as 30s or 5m"))
+		}
+	case map[string]any:
+		for key, item := range v {
+			switch kind {
+			case kindObject:
+				if child, ok := n.Properties[key]; ok {
+					errs = append(errs, durationErrors(&child, item, path.Child(key))...)
+				}
+			case kindMap:
+				errs = append(errs, durationErrors(valuesOf(n), item, path.Key(key))...)
+			}
+		}
+	case []any:
+		if kind == kindList {
+			for i, item := range v {
+				errs = append(errs, durationErrors(itemsOf(n), item, path.Index(i))...)
+			}
+		}
+	}
+
+	return errs
 }

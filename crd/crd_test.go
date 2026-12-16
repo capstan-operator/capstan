@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -425,5 +426,32 @@ func TestADefaultOnAnObjectWhoseChildrenHaveDefaultsTellsToDefaultTheChildren(t 
 
 	if err == nil || !strings.Contains(err.Error(), "disk") || !strings.Contains(err.Error(), "put the defaults on its fields") {
 		t.Fatalf("err = %v, want it to name disk and say where the defaults go", err)
+	}
+}
+
+type timerSpec struct {
+	Every metav1.Duration `json:"every"`
+	Grace *time.Duration  `json:"grace,omitempty"`
+	Name  string          `json:"name"`
+}
+
+type timer struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              timerSpec `json:"spec"`
+}
+
+func (t *timer) DeepCopyObject() runtime.Object { return t }
+
+func TestDurationFieldsGetTheDurationFormatAndOtherStringsDoNot(t *testing.T) {
+	def, err := crd.For(group, &timer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties
+
+	if spec["every"].Format != "duration" || spec["grace"].Format != "duration" || spec["name"].Format != "" {
+		t.Errorf("formats = %q, %q, %q", spec["every"].Format, spec["grace"].Format, spec["name"].Format)
 	}
 }

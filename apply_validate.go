@@ -65,6 +65,7 @@ func (s *objectSchema) prune(obj map[string]any) {
 func (s *objectSchema) validate(ctx context.Context, obj map[string]any) field.ErrorList {
 	full := s.defaulted(normalizeNumbers(s.root, runtime.DeepCopyJSON(obj)).(map[string]any))
 	errs := validation.ValidateCustomResource(nil, full, s.openapi)
+	errs = append(errs, durationErrors(s.root, full, nil)...)
 	if len(errs) > 0 {
 		return errs
 	}

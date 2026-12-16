@@ -101,6 +101,7 @@ Flags:
 │ Beacon   │ light.example.com/v1 │             │ Namespaced │
 │ Database │ apply.example.com/v1 │             │ Namespaced │
 │ Lantern  │ light.example.com/v1 │ ln          │ Namespaced │
+│ Timer    │ apply.example.com/v1 │             │ Namespaced │
 └──────────┴──────────────────────┴─────────────┴────────────┘
 
 ---

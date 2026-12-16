@@ -294,3 +294,18 @@ func TestAFileIsValidatedThenAppliedWithItsOwnNamespace(t *testing.T) {
 	}
 	a.object(t, "fromfile")
 }
+
+func TestADurationThatIsNotADurationIsRefusedBeforeItReachesTheCluster(t *testing.T) {
+	a := newClusterApply(t)
+	file := filepath.Join(a.dir, "timer.yaml")
+	body := "apiVersion: apply.example.com/v1\nkind: Timer\nmetadata:\n  name: bad\n  namespace: db\nspec:\n  every: 5 minutes\n"
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.run(t, "", "-f", file)
+
+	if err == nil || !strings.Contains(err.Error(), "is not valid") {
+		t.Fatalf("error %v", err)
+	}
+}

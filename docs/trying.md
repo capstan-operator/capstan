@@ -50,6 +50,7 @@ The form follows the schema of the kind:
 | A bool | Yes or no. |
 | A field with `In(...)` | A choice between the values. |
 | A quantity such as `20Gi` | A text, parsed as a Kubernetes quantity. |
+| A duration such as `5m` | A text, parsed like a Go duration. `5 minutes` is refused. |
 | A struct | A section on the rail, titled with the path, such as `storage › size`. |
 | A struct that is optional | "Configure backup?" first. No skips the section. |
 | A list of strings | One value for each line. An empty line ends the list. |

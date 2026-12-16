@@ -159,3 +159,16 @@ func writeSaved(t *testing.T, dir, name, spec string) {
 		t.Fatal(err)
 	}
 }
+
+func TestADurationFieldRefusesFiveMinutesAndAcceptsFiveM(t *testing.T) {
+	a := newApplyTest(t)
+
+	err := a.run(t, answers("5 minutes", "5m"), "Timer", "tick", "--dry-run", "-n", "db")
+
+	if err != nil {
+		t.Fatalf("%v\n%s", err, a.stderr.String())
+	}
+	if !strings.Contains(a.stderr.String(), `"5 minutes" is not a duration`) || !strings.Contains(a.stdout.String(), "  every: 5m\n") {
+		t.Errorf("stdout:\n%s\nstderr:\n%s", a.stdout.String(), a.stderr.String())
+	}
+}

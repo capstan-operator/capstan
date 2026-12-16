@@ -79,8 +79,20 @@ type SchemaSpec struct {
 	Owner string `json:"owner,omitempty"`
 }
 
+type Timer struct {
+	Resource
+	Spec   TimerSpec `json:"spec"`
+	Status Status    `json:"status,omitempty"`
+}
+
+func (t *Timer) DeepCopyObject() runtime.Object { return Copy(t) }
+
+type TimerSpec struct {
+	Every metav1.Duration `json:"every"`
+}
+
 func init() {
-	Register(schema.GroupVersion{Group: "apply.example.com", Version: "v1"}, &Database{})
+	Register(schema.GroupVersion{Group: "apply.example.com", Version: "v1"}, &Database{}, &Timer{})
 }
 
 type applyTest struct {
@@ -108,5 +120,3 @@ func (a *applyTest) runWithoutTerminal(t *testing.T, args ...string) error {
 
 	return apply{}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
 }
-
-var _ = metav1.Duration{}
