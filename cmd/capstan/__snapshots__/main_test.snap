@@ -970,3 +970,9 @@ Flags:
       --timeout duration    how long to wait for the Ready condition (default 2m0s)
 
 ---
+
+[TestNewWithGoMissingStopsBeforeCopyingAnythingAndLinksTheInstallDocs - 1]
+error: Go is not installed
+   = help: see https://capstan-operator.github.io/docs/0.x/installation/#before-you-start
+
+---

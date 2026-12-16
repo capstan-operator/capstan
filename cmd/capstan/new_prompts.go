@@ -148,6 +148,19 @@ func clusterAnswer(ctx context.Context, c *console.Console, flag *bool, interact
 	return false, nil
 }
 
+const beforeYouStartURL = "https://capstan-operator.github.io/docs/0.x/installation/#before-you-start"
+
+func requireGo() error {
+	if _, err := exec.LookPath("go"); err != nil {
+		return &diag.Diagnostic{
+			Message: "Go is not installed",
+			Helps:   []string{"see " + beforeYouStartURL},
+		}
+	}
+
+	return nil
+}
+
 func requireKind() error {
 	if _, err := exec.LookPath("kind"); err != nil {
 		return &diag.Diagnostic{
