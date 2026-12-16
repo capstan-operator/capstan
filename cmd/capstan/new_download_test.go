@@ -122,7 +122,7 @@ func TestNewStopsWhenTheStarterCannotBeDownloaded(t *testing.T) {
 func TestTheNextStepsAfterNewAreOneLinePerStep(t *testing.T) {
 	var out bytes.Buffer
 
-	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "tunnels", group: "tunnels.example.com"})
+	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "tunnels", group: "tunnels.capstan-operator.github.io"})
 
 	matchSnapshot(t, out.String())
 }

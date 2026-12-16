@@ -127,7 +127,7 @@ capstan new hello-world
 cd hello-world
 ```
 
-The CLI checks the name and the folder first. The name is the folder, the kind cluster name and the default module path, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions. Each question is a box on a gray rail. The box is `◆` while you answer, `▲` when the answer is invalid, and `✔` when it is done, with the answer kept inside. `Ctrl+C` shows `✘` and `Canceled.`, shows the cursor again and exits with 130. The module path and the API group show a dim placeholder until you type:
+The CLI checks the name and the folder first. The name is the folder, the kind cluster name and part of the default module path and group, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions. Each question is a box on a gray rail. The box is `◆` while you answer, `▲` when the answer is invalid, and `✔` when it is done, with the answer kept inside. `Ctrl+C` shows `✘` and `Canceled.`, shows the cursor again and exits with 130. The module path and the API group show a dim placeholder until you type:
 
 ```text
 ◆  Go module path ────────────────────────────────────────────────╮
@@ -143,8 +143,8 @@ The placeholder is a hint. An empty answer takes the default of the table below.
 
 | Question | Flag | Default | What it does |
 | --- | --- | --- | --- |
-| Go module path | `--module` | the project name | Sets the `module` line in `go.mod` and every import of the starter module `app` in the `.go` files. |
-| API group | `--group` | `<name>.example.com` | Sets `Group` in `bootstrap/app.go`. It is a lowercase DNS domain with at least one dot. |
+| Go module path | `--module` | `github.com/capstan-operator/<name>` | Sets the `module` line in `go.mod` and every import of the starter module `app` in the `.go` files. |
+| API group | `--group` | `<name>.capstan-operator.github.io` | Sets `Group` in `bootstrap/app.go`. It is a lowercase DNS domain with at least one dot. |
 | First resource kind | `--resource` | none | Runs [`capstan make:resource`](#adding-your-first-resource) for the kind with the group. An empty answer skips it, and the box shows a dim `Skipped`. |
 | Create the kind cluster | `--kind` | no | Runs `kind create cluster --name <name> --config kind.yaml --kubeconfig bin/kubeconfig`. It needs `kind` on your `PATH`. |
 
@@ -175,7 +175,7 @@ In a terminal, `capstan new` draws one gray rail down the left edge. It opens wi
 
 Next steps
 cd hello-world
-capstan make:resource Widget --group=hello-world.example.com
+capstan make:resource Widget --group=hello-world.capstan-operator.github.io
 kind create cluster --name hello-world --config kind.yaml \
   --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
@@ -189,7 +189,7 @@ Created hello-world.
 
 Next steps:
 cd hello-world
-capstan make:resource Widget --group=hello-world.example.com
+capstan make:resource Widget --group=hello-world.capstan-operator.github.io
 ```
 
 The banner shows on the rail in `capstan new` only. It does not show when `CAPSTAN_NO_BANNER` is set, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.
@@ -199,7 +199,7 @@ Your own packages import from the module path you chose. If the group is not one
 ```go
 // bootstrap/app.go
 Name:  "hello-world",
-Group: "hello-world.example.com",
+Group: "hello-world.capstan-operator.github.io",
 ```
 
 The starter has no resource, but its tests pass. Run them to check your setup:

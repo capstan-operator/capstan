@@ -329,7 +329,7 @@ func TestTTYNewShowsThePlaceholdersOfTheModuleAndTheGroupAndEmptyAnswersKeepTheD
 			t.Errorf("no placeholder %q", want)
 		}
 	}
-	if gomod, err := os.ReadFile(filepath.Join(dir, "demo", "go.mod")); err != nil || !strings.HasPrefix(string(gomod), "module demo\n") {
+	if gomod, err := os.ReadFile(filepath.Join(dir, "demo", "go.mod")); err != nil || !strings.HasPrefix(string(gomod), "module github.com/capstan-operator/demo\n") {
 		t.Errorf("go.mod %q, %v\n%s", gomod, err, screen)
 	}
 }
