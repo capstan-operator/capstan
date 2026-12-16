@@ -54,6 +54,7 @@ func TestTheBannerPaintsTheWordmarkInTheAccentColorWhenTheTerminalShowsColors(t 
 func TestTheBannerIsDrawnOnTheRailAfterTheCap(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
 	t.Setenv(skipBannerEnv, "")
 	var out bytes.Buffer
 	r := ui.NewRail(&out, 100)
@@ -66,6 +67,7 @@ func TestTheBannerIsDrawnOnTheRailAfterTheCap(t *testing.T) {
 func TestNoBannerIsDrawnOnARailThatIsTooNarrowForIt(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
 	t.Setenv(skipBannerEnv, "")
 	var out bytes.Buffer
 

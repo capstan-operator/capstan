@@ -884,7 +884,7 @@ Update now? [y/N]
 ---
 
 [TestListOutsideAProjectIsATitleUsageAndTheCLICommandsAndSaysProjectCommandsAppearInsideOne - 1]
-Capstan CLI v0.1.10+dirty
+Capstan CLI <version>
 
 Usage: capstan <COMMAND> [ARGS]...
 
@@ -902,7 +902,7 @@ The commands of your project, including your own, appear when you run capstan in
 ---
 
 [TestListInsideAProjectIsTheCLICommandsThenTheProjectCommandsUnderTheirOwnHeading - 1]
-Capstan CLI v0.1.10+dirty
+Capstan CLI <version>
 
 Usage: capstan <COMMAND> [ARGS]...
 
