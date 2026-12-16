@@ -928,3 +928,15 @@ Project commands:
   schedule:list  List the scheduled tasks
 
 ---
+
+[TestWhenTheAnimationIsOffTheStaticWordmarkIsDrawnOnTheRailAfterTheCap - 1]
+
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  v1.2.3
+│
+●  next
+
+---

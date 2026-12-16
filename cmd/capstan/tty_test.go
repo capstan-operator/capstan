@@ -37,7 +37,7 @@ var (
 )
 
 func ttyEnv(extra ...string) []string {
-	env := []string{"TERM=xterm-256color", "GOWORK=off", skipUpdateCheckEnv + "=1"}
+	env := []string{"TERM=xterm-256color", "GOWORK=off", "CAPSTAN_NO_BANNER=1", skipUpdateCheckEnv + "=1"}
 	for _, name := range []string{"PATH", "HOME", "TMPDIR", "GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS", "GOPROXY", "XDG_CACHE_HOME"} {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
