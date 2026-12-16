@@ -99,6 +99,7 @@ type fakeKeys struct {
 	waits  int
 	closed bool
 	slept  time.Duration
+	row    int
 }
 
 func (k *fakeKeys) pressed(wait time.Duration) bool {
@@ -109,10 +110,12 @@ func (k *fakeKeys) pressed(wait time.Duration) bool {
 	return k.press != nil && k.press(k.waits)
 }
 
+func (k *fakeKeys) cursorRow() (int, bool) { return k.row, k.row > 0 }
+
 func (k *fakeKeys) close() { k.closed = true }
 
 func fixtureDrawing(frames int) Drawing {
-	d := Drawing{Rows: 2, Cols: 40}
+	d := Drawing{Rows: 2, Cols: 40, Tagline: Anchor{Row: 0, Col: 24}, Version: Anchor{Row: 1, Col: 21}}
 	for range frames {
 		d.Frames = append(d.Frames, Frame{Kinds: make([]byte, 80), Codes: make([]byte, 80)})
 	}
@@ -129,13 +132,14 @@ func newPlayer(frames int, press func(int) bool) (*player, *bytes.Buffer, *fakeK
 		out:       out,
 		drawing:   fixtureDrawing(frames),
 		version:   "1.0.0",
+		tagline:   Taglines[1],
 		keys:      keys,
 		now:       func() time.Time { return clock },
 		interrupt: func(os.Signal) {},
 	}, out, keys
 }
 
-func redraws(out string) int { return strings.Count(out, "\x1b[2A") }
+func redraws(out string) int { return strings.Count(out, syncEnd) }
 
 func TestWithoutAKeyEveryFrameIsDrawnAndTheCursorComesBack(t *testing.T) {
 	p, out, keys := newPlayer(10, nil)
@@ -265,10 +269,10 @@ func TestOnATerminalTheBannerPlaysWithTheNameAndTheVersion(t *testing.T) {
 	quietEnv(t)
 	slave, got := openTerminal(t, 100, 40)
 
-	if !Play(context.Background(), slave, "9.8.7") {
+	if !play(context.Background(), slave, "9.8.7", func(int) int { return 1 }) {
 		t.Fatal("Play did not draw on a 100x40 terminal")
 	}
-	for _, want := range []string{"Capstan", "9.8.7", Tagline, "\x1b[?25h"} {
+	for _, want := range []string{"Capstan", "9.8.7", "RECONCILE", "ANYTHING", "\x1b[?25h"} {
 		got.await(t, want)
 	}
 }
@@ -301,5 +305,56 @@ func TestOnATerminalTheOffSwitchesStopTheBanner(t *testing.T) {
 				t.Fatalf("wrote %q", got.String())
 			}
 		})
+	}
+}
+
+type countingWriter struct{ writes []string }
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	c.writes = append(c.writes, string(p))
+
+	return len(p), nil
+}
+
+func TestEachFrameIsOneSynchronizedWriteAtAbsoluteRowsWhenTheCursorRowIsKnown(t *testing.T) {
+	p, _, keys := newPlayer(4, nil)
+	keys.row = 10
+	w := &countingWriter{}
+	p.out = w
+
+	p.run(context.Background())
+
+	if len(w.writes) != 1+3+1 {
+		t.Fatalf("%d writes, want the first frame, 3 redraws and the cursor show: %q", len(w.writes), w.writes)
+	}
+	for _, frame := range w.writes[1:4] {
+		if !strings.HasPrefix(frame, "\x1b[?2026h\x1b7\x1b[8;1H") || !strings.HasSuffix(frame, "\x1b8\x1b[?2026l") {
+			t.Errorf("frame not saved, positioned at row 8 and synchronized: %q", frame)
+		}
+		if !strings.Contains(frame, "\x1b[9;1H") || strings.Contains(frame, "\x1b[2A") {
+			t.Errorf("frame does not use absolute rows: %q", frame)
+		}
+	}
+}
+
+func TestWithoutACursorRowFramesGoBackUpTheRowsInsteadOfPositioning(t *testing.T) {
+	p, out, _ := newPlayer(3, nil)
+
+	p.run(context.Background())
+
+	if strings.Contains(out.String(), ";1H") || strings.Count(out.String(), "\x1b[2A") != 2 {
+		t.Errorf("want two relative redraws and no absolute rows: %q", out.String())
+	}
+}
+
+func TestTheFirstFramePrintsLineByLineSoItScrollsAtTheBottomOfTheScreen(t *testing.T) {
+	p, _, _ := newPlayer(3, nil)
+	w := &countingWriter{}
+	p.out = w
+
+	p.run(context.Background())
+
+	if first := w.writes[0]; !strings.HasPrefix(first, "\x1b[?25l") || strings.Count(first, "\n") != 2 || strings.Contains(first, ";1H") {
+		t.Errorf("first frame is %q, want hidden cursor and one newline per row", first)
 	}
 }

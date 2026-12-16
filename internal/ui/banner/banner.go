@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"io"
 	"math"
+	"math/rand/v2"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,9 +16,6 @@ import (
 )
 
 const (
-	Name    = "Capstan"
-	Tagline = "OPERATORS IN GO"
-
 	Duration  = 3 * time.Second
 	railWidth = 3
 	roomBelow = 8
@@ -31,6 +29,7 @@ var data []byte
 
 type keys interface {
 	pressed(wait time.Duration) bool
+	cursorRow() (int, bool)
 	close()
 }
 
@@ -60,6 +59,10 @@ func Choose(drawings []Drawing, cols, rows int) (Drawing, bool) {
 }
 
 func Play(ctx context.Context, out io.Writer, version string) bool {
+	return play(ctx, out, version, rand.IntN)
+}
+
+func play(ctx context.Context, out io.Writer, version string, pick func(int) int) bool {
 	if Disabled(os.Getenv) {
 		return false
 	}
@@ -90,6 +93,7 @@ func Play(ctx context.Context, out io.Writer, version string) bool {
 		out:       out,
 		drawing:   d,
 		version:   version,
+		tagline:   Taglines[pick(len(Taglines))],
 		keys:      watchKeys(),
 		now:       time.Now,
 		signals:   signals,
@@ -104,6 +108,8 @@ type player struct {
 	out       io.Writer
 	drawing   Drawing
 	version   string
+	tagline   []string
+	top       int
 	keys      keys
 	now       func() time.Time
 	signals   <-chan os.Signal
@@ -112,7 +118,10 @@ type player struct {
 
 func (p *player) run(ctx context.Context) {
 	last := len(p.drawing.Frames) - 1
-	p.write("\x1b[?25l" + p.frame(0, false))
+	p.write("\x1b[?25l" + p.firstFrame())
+	if row, ok := p.keys.cursorRow(); ok && row > p.drawing.Rows {
+		p.top = row - p.drawing.Rows
+	}
 	start := p.now()
 	var caught os.Signal
 	for shown := 0; shown < last && caught == nil; {
@@ -125,7 +134,7 @@ func (p *player) run(ctx context.Context) {
 		if skip {
 			next = last
 		}
-		p.write(p.frame(next, true))
+		p.write(p.frame(next))
 		shown = next
 	}
 	p.keys.close()

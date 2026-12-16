@@ -3,11 +3,18 @@
 package banner
 
 import (
+	"bytes"
 	"os"
+	"regexp"
+	"strconv"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+var cursorReply = regexp.MustCompile(`\x1b\[(\d+);(\d+)R`)
+
+const cursorTimeout = 300 * time.Millisecond
 
 type ttyKeys struct {
 	file     *os.File
@@ -15,7 +22,7 @@ type ttyKeys struct {
 }
 
 func watchKeys() keys {
-	file, err := os.OpenFile("/dev/tty", os.O_RDONLY, 0)
+	file, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return sleepKeys{}
 	}
@@ -45,6 +52,32 @@ func (k *ttyKeys) pressed(wait time.Duration) bool {
 	k.drain()
 
 	return true
+}
+
+func (k *ttyKeys) cursorRow() (int, bool) {
+	k.drain()
+	if _, err := k.file.WriteString("\x1b[6n"); err != nil {
+		return 0, false
+	}
+	var reply []byte
+	buf := make([]byte, 32)
+	for len(reply) < 32 && k.readable(cursorTimeout) {
+		n, err := k.file.Read(buf)
+		if err != nil || n == 0 {
+			break
+		}
+		reply = append(reply, buf[:n]...)
+		if bytes.IndexByte(reply, 'R') >= 0 {
+			break
+		}
+	}
+	match := cursorReply.FindSubmatch(reply)
+	if match == nil {
+		return 0, false
+	}
+	row, err := strconv.Atoi(string(match[1]))
+
+	return row, err == nil
 }
 
 func (k *ttyKeys) readable(wait time.Duration) bool {

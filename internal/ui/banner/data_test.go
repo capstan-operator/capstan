@@ -51,25 +51,79 @@ func TestEverySizeMovesAndEndsOnAStillWithBothClassesOfCells(t *testing.T) {
 	}
 }
 
-func TestTheTextBoxIsLeftEmptyInTheArtSoTheNameAndTaglineFit(t *testing.T) {
+func TestTheArtFillsEveryCellOfEveryFrame(t *testing.T) {
 	drawings, _ := Decode(data)
 	for _, d := range drawings {
-		box := Text(d.Rows, d.Cols)
-		if box.Width < len(Name)+1+len("0.0.0") || box.Width < len(Tagline) {
-			t.Errorf("%dx%d: text box is %d wide", d.Cols, d.Rows, box.Width)
-		}
 		for i, f := range d.Frames {
-			for cell, kind := range f.Kinds {
-				if row, col := cell/d.Cols, cell%d.Cols; kind != 0 && box.Blank(row, col) {
-					t.Fatalf("%dx%d frame %d: art drawn at row %d col %d inside the text box", d.Cols, d.Rows, i, row, col)
-				}
+			if empty := slices.Index(f.Kinds, 0); empty >= 0 {
+				t.Fatalf("%dx%d frame %d: cell %d has no texture", d.Cols, d.Rows, i, empty)
 			}
 		}
 	}
 }
 
+func TestEverySizeShowsAtLeastTheVersionLineAndTheLargeOnesEveryTagline(t *testing.T) {
+	drawings, _ := Decode(data)
+	for _, d := range drawings {
+		rows := strings.Join(Rows(d, len(d.Frames)-1, nil, "0.12.3-rc1"), "\n")
+		if !strings.Contains(terminalText(rows), "Capstan 0.12.3-rc1") {
+			t.Errorf("%dx%d does not show the version line with a long version", d.Cols, d.Rows)
+		}
+		for _, lines := range Taglines {
+			fits := d.Fits(lines)
+			if d.Cols >= 96 && !fits {
+				t.Errorf("%dx%d cannot show %v", d.Cols, d.Rows, lines)
+			}
+			shown := strings.Contains(strings.Join(Rows(d, 0, lines, "1.0.0"), "\n"), lines[0])
+			if shown != fits {
+				t.Errorf("%dx%d tagline %v: Fits is %v but shown is %v", d.Cols, d.Rows, lines, fits, shown)
+			}
+		}
+	}
+}
+
+func terminalText(rows string) string {
+	return strings.NewReplacer("\x1b[2m", "", "\x1b[0m", "", "\x1b[K", "", "\x1b[90m", "").Replace(rows)
+}
+
+func TestTheVersionLineAndTheTaglineNeverShareARow(t *testing.T) {
+	drawings, _ := Decode(data)
+	for _, d := range drawings {
+		if d.Tagline.Row+TaglineRows > d.Version.Row {
+			t.Errorf("%dx%d: tagline rows %d-%d reach the version row %d", d.Cols, d.Rows, d.Tagline.Row, d.Tagline.Row+TaglineRows-1, d.Version.Row)
+		}
+	}
+}
+
+func TestTheTaglineWordsAreAirPaddedAndTheRestOfTheArtIsKept(t *testing.T) {
+	d := Drawing{Rows: 4, Cols: 30, Tagline: Anchor{Row: 0, Col: 10}, Version: Anchor{Row: 3, Col: 11}}
+	f := Frame{Kinds: repeatByte(120, KindBraille), Codes: repeatByte(120, 0xff)}
+	d.Frames = []Frame{f}
+
+	rows := Rows(d, 0, []string{"AB", "CDEF"}, "1")
+
+	if want := "\x1b[90m│\x1b[0m  " + strings.Repeat("⣿", 9) + " AB " + strings.Repeat("⣿", 17) + "\x1b[K"; rows[0] != want {
+		t.Errorf("row 0 = %q, want %q", rows[0], want)
+	}
+	if !strings.Contains(rows[1], strings.Repeat("⣿", 9)+" CDEF "+strings.Repeat("⣿", 15)) {
+		t.Errorf("row 1 = %q: one cell of air must surround the word", rows[1])
+	}
+	if strings.Contains(strings.TrimPrefix(rows[2], "\x1b[90m│\x1b[0m  "), " ") {
+		t.Errorf("row 2 has no word and must stay full art: %q", rows[2])
+	}
+}
+
+func repeatByte(n int, value byte) []byte {
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = value
+	}
+
+	return out
+}
+
 func TestEncodingThenDecodingGivesTheSameDrawing(t *testing.T) {
-	d := Drawing{Rows: 2, Cols: 3, Frames: []Frame{
+	d := Drawing{Rows: 2, Cols: 3, Tagline: Anchor{Row: 1, Col: 2}, Version: Anchor{Row: 0, Col: 1}, Frames: []Frame{
 		{Kinds: []byte{0, 2, 3, 2, 2, 0}, Codes: []byte{0, 0xff, 0x01, 0x80, 0x24, 0}},
 		{Kinds: []byte{0, 2, 3, 3, 2, 2}, Codes: []byte{0, 0xf0, 0x01, 0x81, 0x24, 0x02}},
 	}}
@@ -83,7 +137,7 @@ func TestEncodingThenDecodingGivesTheSameDrawing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(got) != 1 || got[0].Rows != 2 || got[0].Cols != 3 || len(got[0].Frames) != 2 {
+	if len(got) != 1 || got[0].Rows != 2 || got[0].Cols != 3 || got[0].Tagline != d.Tagline || got[0].Version != d.Version || len(got[0].Frames) != 2 {
 		t.Fatalf("decoded %+v", got)
 	}
 	for i, want := range d.Frames {
@@ -101,11 +155,22 @@ func TestACellWithAnUnknownKindIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheLastFrameAtFiftySixColumnsWithTheNameAndVersion(t *testing.T) {
+func TestTheLastFrameAtNinetySixColumnsWithATaglineAndTheVersion(t *testing.T) {
 	drawings, _ := Decode(data)
-	d := drawings[1]
+	d := drawings[len(drawings)-2]
 
-	rows := Rows(d, len(d.Frames)-1, "1.2.3")
+	rows := Rows(d, len(d.Frames)-1, Taglines[0], "1.2.3")
 
 	snaps.MatchSnapshot(t, strings.Join(rows, "\n"))
+}
+
+func TestATaglineThatRunsPastTheRightEdgeIsLeftOutAndOnlyTheVersionLineShows(t *testing.T) {
+	d := Drawing{Rows: 4, Cols: 30, Tagline: Anchor{Row: 0, Col: 24}, Version: Anchor{Row: 3, Col: 11}}
+	d.Frames = []Frame{{Kinds: repeatByte(120, KindBraille), Codes: repeatByte(120, 0xff)}}
+
+	rows := strings.Join(Rows(d, 0, []string{"SELF-HEALING"}, "1.0"), "\n")
+
+	if strings.Contains(rows, "SELF") || !strings.Contains(terminalText(rows), "Capstan 1.0") {
+		t.Errorf("rows = %q", rows)
+	}
 }

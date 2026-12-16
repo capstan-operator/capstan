@@ -11,3 +11,5 @@ func (sleepKeys) pressed(wait time.Duration) bool {
 }
 
 func (sleepKeys) close() {}
+
+func (sleepKeys) cursorRow() (int, bool) { return 0, false }

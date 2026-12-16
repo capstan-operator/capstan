@@ -1,24 +1,27 @@
 package banner
 
 const (
-	textRows    = 2
-	textMargin  = 1
-	textColumn  = 56
-	textPercent = 100
+	Name         = "Capstan"
+	TaglineRows  = 3
+	VersionWidth = 18
 )
 
-type TextBox struct {
-	Row   int
-	Col   int
-	Width int
+var Taglines = [][]string{
+	{"BUILD", "SELF-HEALING", "SYSTEMS"},
+	{"RECONCILE", "ANYTHING"},
+	{"AUTOMATE", "YOUR", "CLUSTER"},
+	{"SHIP", "RELIABLE", "OPERATORS"},
 }
 
-func Text(rows, cols int) TextBox {
-	col := cols * textColumn / textPercent
+func (d Drawing) Fits(lines []string) bool {
+	if len(lines) > TaglineRows {
+		return false
+	}
+	for _, line := range lines {
+		if d.Tagline.Col+len(line)+1 > d.Cols {
+			return false
+		}
+	}
 
-	return TextBox{Row: rows/2 - textRows/2, Col: col, Width: cols - col}
-}
-
-func (t TextBox) Blank(row, col int) bool {
-	return col >= t.Col && row >= t.Row-textMargin && row < t.Row+textRows+textMargin
+	return true
 }

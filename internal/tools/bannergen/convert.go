@@ -18,6 +18,7 @@ const (
 	backgroundGain  = 1.0
 	bayerBias       = 0.46875
 	backgroundPower = 4.0
+	backgroundFloor = 0.1
 )
 
 var bayer = [16]float64{
@@ -75,7 +76,7 @@ func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pat
 			if isObject {
 				level = math.Pow(level, objectPower) * limits.object
 			} else {
-				level = math.Pow(level, backgroundPower) * limits.background
+				level = max(math.Pow(level, backgroundPower)*limits.background, backgroundFloor)
 			}
 			if !lit(level, x, y) {
 				continue
@@ -101,12 +102,8 @@ func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pat
 func convertFrame(scene, mask *image.Gray, rows, cols int, limits gains) banner.Frame {
 	size := rows * cols
 	out := banner.Frame{Kinds: make([]byte, size), Codes: make([]byte, size)}
-	text := banner.Text(rows, cols)
 	for row := range rows {
 		for col := range cols {
-			if text.Blank(row, col) {
-				continue
-			}
 			out.Kinds[row*cols+col], out.Codes[row*cols+col] = convertCell(scene, mask, row, col, limits)
 		}
 	}
@@ -117,6 +114,7 @@ func convertFrame(scene, mask *image.Gray, rows, cols int, limits gains) banner.
 func convertSize(dir string, size renderSize, frames int, limits gains) (banner.Drawing, error) {
 	d := banner.Drawing{Rows: size.Rows, Cols: size.Cols}
 	folder := filepath.Join(dir, fmt.Sprint(size.Cols))
+	taken := make([]bool, size.Rows*size.Cols)
 	for i := range frames {
 		scene, err := loadGray(filepath.Join(folder, fmt.Sprintf("scene-%02d.png", i)))
 		if err != nil {
@@ -129,7 +127,13 @@ func convertSize(dir string, size renderSize, frames int, limits gains) (banner.
 		if scene.Bounds() != image.Rect(0, 0, size.Cols*2, size.Rows*4) || mask.Bounds() != scene.Bounds() {
 			return d, fmt.Errorf("frame %d: image is %v, want %dx%d", i, scene.Bounds(), size.Cols*2, size.Rows*4)
 		}
+		markObject(taken, mask, size.Rows, size.Cols)
 		d.Frames = append(d.Frames, convertFrame(scene, mask, size.Rows, size.Cols, limits))
+	}
+	var err error
+	d.Tagline, d.Version, err = placeText(taken, size.Rows, size.Cols)
+	if err != nil {
+		return d, fmt.Errorf("%dx%d: %w", size.Cols, size.Rows, err)
 	}
 
 	return d, nil

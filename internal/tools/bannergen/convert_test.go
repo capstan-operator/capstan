@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"math/bits"
 	"testing"
 
 	"github.com/capstan-operator/capstan/internal/ui/banner"
@@ -31,13 +32,13 @@ func TestABrightObjectCellBecomesAFullBrailleCellInTheForegroundClass(t *testing
 		t.Fatalf("cell kind %d code %#x, want foreground braille 0xff", f.Kinds[at], f.Codes[at])
 	}
 	for i, kind := range f.Kinds {
-		if i != at && kind != 0 {
-			t.Fatalf("cell %d is drawn, only %d should be", i, at)
+		if i != at && kind == banner.KindBraille {
+			t.Fatalf("cell %d is foreground, only %d should be", i, at)
 		}
 	}
 }
 
-func TestABrightBackgroundCellIsDimAndADarkOneIsEmpty(t *testing.T) {
+func TestABrightBackgroundCellIsDimAndEvenADarkOneKeepsASingleDotOfTexture(t *testing.T) {
 	const rows, cols = 10, 40
 	scene := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
 	mask := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
@@ -48,24 +49,21 @@ func TestABrightBackgroundCellIsDimAndADarkOneIsEmpty(t *testing.T) {
 	if got := f.Kinds[1*cols+1]; got != banner.KindBraille|banner.KindDim {
 		t.Fatalf("bright background kind %d, want dim braille", got)
 	}
-	if got := f.Kinds[0]; got != 0 {
-		t.Fatalf("dark cell kind %d, want empty", got)
+	if kind, code := f.Kinds[0], f.Codes[0]; kind != banner.KindBraille|banner.KindDim || bits.OnesCount8(code) != 1 {
+		t.Fatalf("dark cell kind %d code %#x, want one dim dot", kind, code)
 	}
 }
 
-func TestNothingIsDrawnInsideTheTextBox(t *testing.T) {
+func TestAPitchBlackSceneStillFillsEveryCell(t *testing.T) {
 	const rows, cols = 10, 40
 	scene := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
 	mask := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
-	fill(scene, scene.Bounds(), 255)
-	fill(mask, mask.Bounds(), 255)
 
 	f := convertFrame(scene, mask, rows, cols, gains{object: objectGain, background: backgroundGain})
 
-	box := banner.Text(rows, cols)
 	for cell, kind := range f.Kinds {
-		if row, col := cell/cols, cell%cols; kind == 0 != box.Blank(row, col) {
-			t.Fatalf("row %d col %d: kind %d, text box blank is %v", row, col, kind, box.Blank(row, col))
+		if kind == 0 {
+			t.Fatalf("cell %d is empty", cell)
 		}
 	}
 }
