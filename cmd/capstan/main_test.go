@@ -162,7 +162,7 @@ func TestNewNamesTheOperatorAfterTheProjectAndTheGroupAfterTheName(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(app), `Name:        "demo",`) || !strings.Contains(string(app), `Group:       "demo.example.com",`) {
+	if !strings.Contains(string(app), `Name:        "demo",`) || !strings.Contains(string(app), `Group:       "demo.capstan-operator.github.io",`) {
 		t.Fatalf("bootstrap/app.go:\n%s", app)
 	}
 }

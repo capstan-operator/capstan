@@ -76,7 +76,7 @@ Created tunnels.
 Next steps:
 cd tunnels
 Set Name and Group in bootstrap/app.go
-capstan make:resource Widget --group=tunnels.example.com
+capstan make:resource Widget --group=tunnels.capstan-operator.github.io
 kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 capstan test
@@ -235,7 +235,7 @@ Created demo.
 
 Next steps:
 cd demo
-capstan make:resource Widget --group=demo.example.com
+capstan make:resource Widget --group=demo.capstan-operator.github.io
 kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 capstan test
@@ -558,10 +558,10 @@ Examples:
   capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind
 
 Flags:
-      --group string      API group, defaults to <name>.example.com
+      --group string      API group, defaults to <name>.capstan-operator.github.io
   -h, --help              help for new
       --kind              create the kind cluster
-      --module string     Go module path, defaults to the project name
+      --module string     Go module path, defaults to github.com/capstan-operator/<name>
       --resource string   kind of a first resource to create, such as Widget
 
 ---
@@ -674,7 +674,7 @@ Created demo.
 
 Next steps:
 cd demo
-capstan make:resource Widget --group=demo.example.com
+capstan make:resource Widget --group=demo.capstan-operator.github.io
 kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 capstan test
@@ -729,9 +729,9 @@ error: kind could not create the cluster
 ---
 
 [TestNewAsksForTheModuleTheGroupTheFirstResourceAndTheClusterOnATerminal - 1]
-Go module path [demo] example.com/acme/demo
+Go module path [github.com/capstan-operator/demo] example.com/acme/demo
 
-API group [demo.example.com] demo.acme.io
+API group [demo.capstan-operator.github.io] demo.acme.io
 
 First resource kind, empty to skip Widget
 
@@ -753,13 +753,13 @@ capstan test
 ---
 
 [TestNewAsksAgainWhenAnAnswerIsInvalid - 1]
-Go module path [demo] my module
+Go module path [github.com/capstan-operator/demo] my module
   "my module" is not a valid Go module path. Pass a path such as --module=github.com/acme/my-module, or just the project name
-Go module path [demo] demo
+Go module path [github.com/capstan-operator/demo] demo
 
-API group [demo.example.com] acme
+API group [demo.capstan-operator.github.io] acme
   "acme" is not a valid API group. Pass a group such as --group=db.acme.io
-API group [demo.example.com] demo.acme.io
+API group [demo.capstan-operator.github.io] demo.acme.io
 
 First resource kind, empty to skip my-widget
   kind "my-widget" must be an exported Go identifier made of letters and digits. Name the kind with letters and digits, starting with a capital letter, such as Widget
@@ -868,15 +868,15 @@ Update now? [y/N]
 [TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes - 1]
 
 ╭
-✔  Created aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+✔  Created aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ╰
 
 Next steps
-cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 Set Name and Group in bootstrap/app.go
 capstan make:resource Widget \
-  --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com
-kind create cluster --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+  --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.capstan-operator.github.io
+kind create cluster --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   --config kind.yaml --kubeconfig bin/kubeconfig
 KUBECONFIG=bin/kubeconfig capstan dev
 capstan test

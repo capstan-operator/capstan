@@ -55,8 +55,8 @@ func newFlagsOf(cmd *cobra.Command) newFlags {
 
 func declareNewFlags(cmd *cobra.Command) {
 	fs := cmd.Flags()
-	fs.String("module", "", "Go module path, defaults to the project name")
-	fs.String("group", "", "API group, defaults to <name>.example.com")
+	fs.String("module", "", "Go module path, defaults to github.com/capstan-operator/<name>")
+	fs.String("group", "", "API group, defaults to <name>.capstan-operator.github.io")
 	fs.String("resource", "", "kind of a first resource to create, such as Widget")
 	fs.Bool("kind", false, "create the kind cluster")
 }
@@ -72,10 +72,10 @@ type question struct {
 func (f newFlags) resolve(ctx context.Context, c *console.Console, name string, interactive bool) (newAnswers, error) {
 	var a newAnswers
 	var err error
-	if a.module, err = textAnswer(ctx, c, f.module, interactive, question{"Go module path", moduleHint + name, name}, checkModule); err != nil {
+	if a.module, err = textAnswer(ctx, c, f.module, interactive, question{"Go module path", moduleHint + name, moduleHint + name}, checkModule); err != nil {
 		return a, err
 	}
-	if a.group, err = textAnswer(ctx, c, f.group, interactive, question{"API group", name + groupHint, name + ".example.com"}, checkGroup); err != nil {
+	if a.group, err = textAnswer(ctx, c, f.group, interactive, question{"API group", name + groupHint, name + groupHint}, checkGroup); err != nil {
 		return a, err
 	}
 	checkKind := func(kind string) error {

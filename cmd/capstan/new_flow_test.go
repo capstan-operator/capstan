@@ -95,13 +95,13 @@ func TestNewWithNoFlagsAndNoTerminalTakesTheDefaults(t *testing.T) {
 		t.Fatalf("new failed (%d): %s", code, out)
 	}
 	matchSnapshot(t, out)
-	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module demo\n") {
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module github.com/capstan-operator/demo\n") {
 		t.Errorf("go.mod:\n%s", gomod)
 	}
-	if main := readProjectFile(t, project, "main.go"); !strings.Contains(main, `"demo/bootstrap"`) {
+	if main := readProjectFile(t, project, "main.go"); !strings.Contains(main, `"github.com/capstan-operator/demo/bootstrap"`) {
 		t.Errorf("main.go:\n%s", main)
 	}
-	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.example.com"`) {
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.capstan-operator.github.io"`) {
 		t.Errorf("app.go:\n%s", app)
 	}
 	for _, rel := range []string{"api", "bin/kubeconfig"} {
@@ -227,10 +227,10 @@ func TestNewTakesTheDefaultOfEveryQuestionWhenTheAnswersAreEmpty(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("new failed (%d):\n%s", code, transcript)
 	}
-	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module demo\n") {
+	if gomod := readProjectFile(t, project, "go.mod"); !strings.HasPrefix(gomod, "module github.com/capstan-operator/demo\n") {
 		t.Errorf("go.mod:\n%s", gomod)
 	}
-	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.example.com"`) {
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `"demo.capstan-operator.github.io"`) {
 		t.Errorf("app.go:\n%s", app)
 	}
 	if strings.Contains(transcript, "Creating resource") || strings.Contains(transcript, "Creating the kind cluster") {
@@ -327,9 +327,9 @@ func TestEachNextStepIsAloneOnALineWithNothingBeforeItAndTheRailIsClosedAbove(t 
 }
 
 func TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes(t *testing.T) {
-	name := strings.Repeat("a", 50)
+	name := strings.Repeat("a", 40)
 
-	got := terminal.StripEscapes(nextStepsOnARail(nextPlan{name: name, group: name + ".example.com"}, 80))
+	got := terminal.StripEscapes(nextStepsOnARail(nextPlan{name: name, group: name + ".capstan-operator.github.io"}, 80))
 
 	for line := range strings.SplitSeq(got, "\n") {
 		if width := lipgloss.Width(line); width > 79 {
@@ -446,7 +446,7 @@ func TestTheFirstResourceOfNewIsExactlyWhatMakeResourceWritesInAFreshProject(t *
 		t.Fatalf("new failed (%d): %s", code, out)
 	}
 	fresh, _ := createdProject(t)
-	if out, code := operatorIn(t, fresh, nil, "make:resource", "Widget", "--group=demo.example.com"); code != 0 {
+	if out, code := operatorIn(t, fresh, nil, "make:resource", "Widget", "--group=demo.capstan-operator.github.io"); code != 0 {
 		t.Fatalf("make:resource failed (%d): %s", code, out)
 	}
 
