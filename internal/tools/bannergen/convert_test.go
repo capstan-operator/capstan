@@ -38,32 +38,48 @@ func TestABrightObjectCellBecomesAFullBrailleCellInTheForegroundClass(t *testing
 	}
 }
 
-func TestABrightBackgroundCellIsDimAndEvenADarkOneKeepsASingleDotOfTexture(t *testing.T) {
+func dots(scene, mask *image.Gray, level uint8, rows, cols int) int {
+	fill(scene, scene.Bounds(), level)
+	f := convertFrame(scene, mask, rows, cols, gains{object: objectGain, background: backgroundGain})
+	total := 0
+	for _, code := range f.Codes {
+		total += bits.OnesCount8(code)
+	}
+
+	return total
+}
+
+func TestBackgroundTextureGetsDenserWithTheSceneBrightnessAndStaysDim(t *testing.T) {
 	const rows, cols = 10, 40
 	scene := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
 	mask := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
-	fill(scene, image.Rect(2, 4, 4, 8), 255)
 
-	f := convertFrame(scene, mask, rows, cols, gains{object: objectGain, background: backgroundGain})
+	black, dark, mid, bright := dots(scene, mask, 0, rows, cols), dots(scene, mask, 40, rows, cols), dots(scene, mask, 100, rows, cols), dots(scene, mask, 255, rows, cols)
 
-	if got := f.Kinds[1*cols+1]; got != banner.KindBraille|banner.KindDim {
-		t.Fatalf("bright background kind %d, want dim braille", got)
+	if black != 0 || dark <= black || mid <= dark || bright <= mid {
+		t.Fatalf("dot counts black %d dark %d mid %d bright %d are not increasing from zero", black, dark, mid, bright)
 	}
-	if kind, code := f.Kinds[0], f.Codes[0]; kind != banner.KindBraille|banner.KindDim || bits.OnesCount8(code) != 1 {
-		t.Fatalf("dark cell kind %d code %#x, want one dim dot", kind, code)
+	f := convertFrame(scene, mask, rows, cols, gains{object: objectGain, background: backgroundGain})
+	for cell, kind := range f.Kinds {
+		if kind != banner.KindBraille|banner.KindDim {
+			t.Fatalf("bright background cell %d has kind %d, want dim braille", cell, kind)
+		}
 	}
 }
 
-func TestAPitchBlackSceneStillFillsEveryCell(t *testing.T) {
+func TestBackgroundDotsAreNotAFixedPatternSoGlyphsVary(t *testing.T) {
 	const rows, cols = 10, 40
 	scene := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
 	mask := image.NewGray(image.Rect(0, 0, cols*2, rows*4))
+	fill(scene, scene.Bounds(), 60)
 
 	f := convertFrame(scene, mask, rows, cols, gains{object: objectGain, background: backgroundGain})
 
-	for cell, kind := range f.Kinds {
-		if kind == 0 {
-			t.Fatalf("cell %d is empty", cell)
-		}
+	distinct := map[byte]bool{}
+	for _, code := range f.Codes {
+		distinct[code] = true
+	}
+	if len(distinct) < 8 {
+		t.Fatalf("only %d distinct glyphs on a flat scene", len(distinct))
 	}
 }

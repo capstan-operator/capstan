@@ -15,10 +15,9 @@ import (
 const (
 	objectGain      = 1.1
 	objectPower     = 0.6
-	backgroundGain  = 1.0
+	backgroundGain  = 2.2
 	bayerBias       = 0.46875
-	backgroundPower = 4.0
-	backgroundFloor = 0.1
+	backgroundPower = 1.6
 )
 
 var bayer = [16]float64{
@@ -62,6 +61,14 @@ func loadGray(path string) (*image.Gray, error) {
 	return gray, nil
 }
 
+func noise(x, y int) float64 {
+	h := uint32(x)*374761393 + uint32(y)*668265263
+	h = (h ^ h>>13) * 1274126177
+	h ^= h >> 16
+
+	return float64(h&0xffff) / 0x10000
+}
+
 func lit(level float64, x, y int) bool {
 	return level+bayer[(y%4)*4+x%4]/16-bayerBias >= 0.5
 }
@@ -76,9 +83,9 @@ func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pat
 			if isObject {
 				level = math.Pow(level, objectPower) * limits.object
 			} else {
-				level = max(math.Pow(level, backgroundPower)*limits.background, backgroundFloor)
+				level = math.Pow(min(level*limits.background, 1), backgroundPower)
 			}
-			if !lit(level, x, y) {
+			if isObject && !lit(level, x, y) || !isObject && level <= noise(x, y) {
 				continue
 			}
 			pattern |= dotBits[dy][dx]

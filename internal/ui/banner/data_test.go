@@ -51,13 +51,43 @@ func TestEverySizeMovesAndEndsOnAStillWithBothClassesOfCells(t *testing.T) {
 	}
 }
 
-func TestTheArtFillsEveryCellOfEveryFrame(t *testing.T) {
+func TestNoSingleGlyphCoversMoreThanAQuarterOfTheBackgroundInTheLastFrame(t *testing.T) {
 	drawings, _ := Decode(data)
 	for _, d := range drawings {
-		for i, f := range d.Frames {
-			if empty := slices.Index(f.Kinds, 0); empty >= 0 {
-				t.Fatalf("%dx%d frame %d: cell %d has no texture", d.Cols, d.Rows, i, empty)
+		last := d.Frames[len(d.Frames)-1]
+		counts := map[byte]int{}
+		background := 0
+		for cell, kind := range last.Kinds {
+			if kind&KindBraille != 0 && kind&KindDim == 0 {
+				continue
 			}
+			counts[last.Codes[cell]]++
+			background++
+		}
+		for code, n := range counts {
+			if n*4 > background {
+				t.Errorf("%dx%d: glyph %q covers %d of %d background cells", d.Cols, d.Rows, rune(0x2800+int(code)), n, background)
+			}
+		}
+	}
+}
+
+func TestTheBackgroundMovesAtLeastAThirdBetweenTheFirstAndLastFrame(t *testing.T) {
+	drawings, _ := Decode(data)
+	for _, d := range drawings {
+		first, last := d.Frames[0], d.Frames[len(d.Frames)-1]
+		changed, background := 0, 0
+		for cell := range last.Kinds {
+			if (last.Kinds[cell]&KindBraille != 0 && last.Kinds[cell]&KindDim == 0) || (first.Kinds[cell]&KindBraille != 0 && first.Kinds[cell]&KindDim == 0) {
+				continue
+			}
+			background++
+			if first.Codes[cell] != last.Codes[cell] {
+				changed++
+			}
+		}
+		if changed*10 < background*3 {
+			t.Errorf("%dx%d: only %d of %d background cells differ", d.Cols, d.Rows, changed, background)
 		}
 	}
 }

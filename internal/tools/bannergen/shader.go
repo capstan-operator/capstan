@@ -21,7 +21,6 @@ var patches = []patch{
 		"vec2 center = uCenter;",
 	},
 	{"vec3 rd = normalize(vec3(p.x, p.y - 0.02, -2.65));", "vec3 rd = normalize(vec3(p.x, p.y - 0.02, -3.0));"},
-	{"if (st > 0.974 && y > m1 + 0.08) {", "if (st > 2.0 && y > m1 + 0.08) {"},
 	{
 		"col = pow(clamp(col, 0.0, 1.0), vec3(0.90));\n    fragColor = vec4(col, 1.0);",
 		"if (uMask > 0.5) {\n      float hit = (tHit < tWater && hitMat > 0.0) ? 1.0 : 0.0;\n      fragColor = vec4(vec3(hit), 1.0);\n      return;\n    }\n" +
