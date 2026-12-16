@@ -23,13 +23,15 @@ const (
 var active atomic.Pointer[Rail]
 
 type Rail struct {
-	mu      sync.Mutex
-	w       io.Writer
-	in      io.Reader
-	colors  bool
-	columns int
-	opened  bool
-	wrote   bool
+	mu       sync.Mutex
+	w        io.Writer
+	in       io.Reader
+	colors   bool
+	columns  int
+	opened   bool
+	wrote    bool
+	script   [][]string
+	scripted bool
 }
 
 func Styled(w io.Writer) bool {

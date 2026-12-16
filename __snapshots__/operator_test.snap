@@ -95,12 +95,14 @@ Flags:
 │ Tracing      │ off                  │
 └──────────────┴──────────────────────┘
 
-┌─────────┬──────────────────────┬─────────────┬────────────┐
-│ Kind    │ API version          │ Short names │ Scope      │
-├─────────┼──────────────────────┼─────────────┼────────────┤
-│ Beacon  │ light.example.com/v1 │             │ Namespaced │
-│ Lantern │ light.example.com/v1 │ ln          │ Namespaced │
-└─────────┴──────────────────────┴─────────────┴────────────┘
+┌──────────┬──────────────────────┬─────────────┬────────────┐
+│ Kind     │ API version          │ Short names │ Scope      │
+├──────────┼──────────────────────┼─────────────┼────────────┤
+│ Beacon   │ light.example.com/v1 │             │ Namespaced │
+│ Database │ apply.example.com/v1 │             │ Namespaced │
+│ Lantern  │ light.example.com/v1 │ ln          │ Namespaced │
+│ Timer    │ apply.example.com/v1 │             │ Namespaced │
+└──────────┴──────────────────────┴─────────────┴────────────┘
 
 ---
 
@@ -225,6 +227,7 @@ Flags:
 [TestTheListOfTheBinaryIsAHeadingOverNameAndDescriptionColumns - 1]
 Project commands:
   about          Show the operator name, group and kinds
+  apply          Create or update an object of one of your kinds
   build          Write the CRDs, RBAC and Deployment
   explain        Explain why an object is in its state
   install        Apply the CRDs to the current cluster
@@ -240,6 +243,7 @@ Project commands:
 [TestTheListCommandRendersItsRowsUnderAHeading - 1]
 Project commands:
   about          Show the operator name, group and kinds
+  apply          Create or update an object of one of your kinds
   build          Write the CRDs, RBAC and Deployment
   explain        Explain why an object is in its state
   install        Apply the CRDs to the current cluster
@@ -250,5 +254,36 @@ Project commands:
   run            Run the controllers
   schedule:list  List the scheduled tasks
   addr           Print the configured address
+
+---
+
+[TestHelpOfEachBuiltinMatchesItsSnapshot/apply - 1]
+Create or update an object from a form that follows the schema of its kind.
+The form asks the fields that have no default. Without a terminal, give every field with --set.
+A saved copy of each applied object lives in bin/apis, so you can apply it again.
+
+Usage:
+  capstan apply [<kind> [<name>]] [flags]
+
+Examples:
+  capstan apply
+  capstan apply Postgres orders --set replicas=3 --set storage.size=20Gi
+  capstan apply Postgres orders --edit
+  capstan apply -f orders.yaml
+  capstan apply --all
+
+Flags:
+      --all                 with a kind, ask the optional fields too, without one, apply every saved object
+      --context string      context of the kubeconfig
+      --dry-run             print the YAML and apply nothing
+      --edit                edit the YAML in $EDITOR, each field has a comment
+  -f, --filename string     apply the objects of a YAML file after validating them
+  -h, --help                help for apply
+      --kubeconfig string   kubeconfig file to read the cluster from
+  -n, --namespace string    namespace of the object, defaults to the one of the kubeconfig
+      --no-wait             do not wait for the Ready condition
+      --save string         also write the object under this folder, such as samples
+      --set stringArray     set a field, such as replicas=3, storage.size=20Gi, databases[0].name=orders or labels.team=db
+      --timeout duration    how long to wait for the Ready condition (default 2m0s)
 
 ---

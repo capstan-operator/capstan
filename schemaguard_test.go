@@ -165,3 +165,22 @@ func TestAnOpenObjectReplacedByAStructWithADefaultedFieldIsStillABreakingChange(
 		t.Fatalf("problems = %v, err = %v", got, err)
 	}
 }
+
+func withWindow(format string) *apiextensionsv1.CustomResourceDefinition {
+	def := backupDefinition("the backup")
+	spec := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"]
+	spec.Properties["window"] = apiextensionsv1.JSONSchemaProps{Type: "string", Format: format}
+	def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"] = spec
+
+	return def
+}
+
+func TestAddingTheDurationFormatToAReleasedStringFieldIsNotABreakingChange(t *testing.T) {
+	root := releasedRoot(t, withWindow(""))
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{withWindow("duration")})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %+v, err = %v", got, err)
+	}
+}

@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,10 +12,12 @@ import (
 func TestHistogramSinceObservesTheSecondsElapsedForTheLabels(t *testing.T) {
 	h := Histogram("operator_since_seconds", "Test.", "result")
 
-	h.Since(time.Now().Add(-3*time.Second), "ok")
+	result := "ok-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+
+	h.Since(time.Now().Add(-3*time.Second), result)
 
 	var m dto.Metric
-	if err := h.With("ok").(prometheus.Metric).Write(&m); err != nil {
+	if err := h.With(result).(prometheus.Metric).Write(&m); err != nil {
 		t.Fatal(err)
 	}
 	if m.GetHistogram().GetSampleCount() != 1 || m.GetHistogram().GetSampleSum() < 3 {

@@ -22,7 +22,7 @@ Two pieces work together:
 - **The upgrade log, `docs/upgrade.md`.** Each release lists its breaking changes there, oldest release first. An entry says what to search for, shows the code before and after, and names each changed default. The file ships inside the module, so your agent reads the notes of the release you install and not its training data.
 - **The `upgrading-go-operator` skill.** The starter holds it in `.agents/skills/upgrading-go-operator/SKILL.md`, and `AGENTS.md` lists it.
 
-There is no release yet, so `docs/upgrade.md` does not exist. The first release adds it. Until then, the skill tells your agent to rely on the compiler, `go vet` and your tests. They show each API that changed.
+The log lists only the changes that the compiler cannot show, such as a change in a generated CRD. For the rest, the skill tells your agent to rely on the compiler, `go vet` and your tests. They show each API that changed.
 
 Because the log is in order, you can jump over several releases in one pass. Your agent applies every section newer than your starting version, from oldest to newest.
 
