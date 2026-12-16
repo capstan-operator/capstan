@@ -62,7 +62,7 @@ func TestTheArtFillsEveryCellOfEveryFrame(t *testing.T) {
 	}
 }
 
-func TestEverySizeShowsAtLeastTheVersionLineAndTheLargeOnesEveryTagline(t *testing.T) {
+func TestEverySizeShowsAtLeastTheVersionLineAndTheLargestEveryTagline(t *testing.T) {
 	drawings, _ := Decode(data)
 	for _, d := range drawings {
 		rows := strings.Join(Rows(d, len(d.Frames)-1, nil, "0.12.3-rc1"), "\n")
@@ -71,7 +71,7 @@ func TestEverySizeShowsAtLeastTheVersionLineAndTheLargeOnesEveryTagline(t *testi
 		}
 		for _, lines := range Taglines {
 			fits := d.Fits(lines)
-			if d.Cols >= 96 && !fits {
+			if d.Cols == drawings[len(drawings)-1].Cols && !fits {
 				t.Errorf("%dx%d cannot show %v", d.Cols, d.Rows, lines)
 			}
 			shown := strings.Contains(strings.Join(Rows(d, 0, lines, "1.0.0"), "\n"), lines[0])
@@ -84,6 +84,23 @@ func TestEverySizeShowsAtLeastTheVersionLineAndTheLargeOnesEveryTagline(t *testi
 
 func terminalText(rows string) string {
 	return strings.NewReplacer("\x1b[2m", "", "\x1b[0m", "", "\x1b[K", "", "\x1b[90m", "").Replace(rows)
+}
+
+func TestTheLargestSizeIsNoBiggerThanLaravelsBannerAndNoRowIsBlank(t *testing.T) {
+	drawings, _ := Decode(data)
+	largest := drawings[len(drawings)-1]
+	if largest.Cols > 66 || largest.Rows > 16 {
+		t.Errorf("largest is %dx%d, want at most 66x16", largest.Cols, largest.Rows)
+	}
+	for _, d := range drawings {
+		for row := range d.Rows {
+			for i, f := range d.Frames {
+				if !slices.ContainsFunc(f.Kinds[row*d.Cols:(row+1)*d.Cols], func(k byte) bool { return k != 0 }) {
+					t.Fatalf("%dx%d frame %d: row %d is blank", d.Cols, d.Rows, i, row)
+				}
+			}
+		}
+	}
 }
 
 func TestTheVersionLineAndTheTaglineNeverShareARow(t *testing.T) {
@@ -155,9 +172,9 @@ func TestACellWithAnUnknownKindIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheLastFrameAtNinetySixColumnsWithATaglineAndTheVersion(t *testing.T) {
+func TestTheLastFrameAtSixtyFourColumnsWithATaglineAndTheVersion(t *testing.T) {
 	drawings, _ := Decode(data)
-	d := drawings[len(drawings)-2]
+	d := drawings[len(drawings)-1]
 
 	rows := Rows(d, len(d.Frames)-1, Taglines[0], "1.2.3")
 
@@ -172,5 +189,15 @@ func TestATaglineThatRunsPastTheRightEdgeIsLeftOutAndOnlyTheVersionLineShows(t *
 
 	if strings.Contains(rows, "SELF") || !strings.Contains(terminalText(rows), "Capstan 1.0") {
 		t.Errorf("rows = %q", rows)
+	}
+}
+
+func TestAStandardEightyByTwentyFourTerminalGetsTheLargestDrawing(t *testing.T) {
+	drawings, _ := Decode(data)
+
+	got, ok := Choose(drawings, 80, 24)
+
+	if !ok || got.Cols != 64 || got.Rows != 16 {
+		t.Fatalf("Choose(80x24) = %dx%d, %v; want 64x16", got.Cols, got.Rows, ok)
 	}
 }

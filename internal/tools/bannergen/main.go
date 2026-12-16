@@ -19,10 +19,8 @@ const (
 
 var sizes = []renderSize{
 	{Cols: 40, Rows: 10, CX: 0.27, CY: 0.57},
-	{Cols: 56, Rows: 14, CX: 0.27, CY: 0.57},
-	{Cols: 72, Rows: 18, CX: 0.27, CY: 0.57},
-	{Cols: 96, Rows: 24, CX: 0.27, CY: 0.57},
-	{Cols: 120, Rows: 30, CX: 0.27, CY: 0.57},
+	{Cols: 52, Rows: 13, CX: 0.27, CY: 0.57},
+	{Cols: 64, Rows: 16, CX: 0.27, CY: 0.57},
 }
 
 var chromePaths = []string{
