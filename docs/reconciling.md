@@ -231,7 +231,7 @@ for repository, err := range repositories(r, team) {
 }
 ```
 
-For a filter or a split over steps that cannot fail, the standard `slices` and `maps` packages cover most loops. [`github.com/mpyw/collect`](https://github.com/mpyw/collect) is an option.
+For a filter or a split over steps that cannot fail, the standard `slices` and `maps` packages cover most loops.
 
 <a name="applying-objects"></a>
 ## Applying objects
