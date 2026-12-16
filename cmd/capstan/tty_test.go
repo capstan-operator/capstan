@@ -147,6 +147,10 @@ func finalScreen(raw string) string {
 		switch r := in[i]; {
 		case r == '\r':
 			s.col = 0
+		case r == '\b':
+			s.col = max(0, s.col-1)
+		case r == '\t':
+			s.col = (s.col/8 + 1) * 8
 		case r == '\n':
 			s.row++
 		case r == 0x1b:
@@ -227,7 +231,6 @@ func runInTerminalRaw(t *testing.T, dir string, run ttyRun, args ...string) (scr
 
 	for _, answer := range run.answers {
 		waitFor("prompt "+answer.after+" never appeared", func() bool { return strings.Contains(out.String(), answer.after) })
-		time.Sleep(100 * time.Millisecond)
 		before := out.String()
 		if _, err := tty.WriteString(answer.keys); err != nil {
 			t.Fatalf("answer %q: %v", answer.keys, err)
@@ -263,6 +266,15 @@ func matchScreen(t *testing.T, screen string) {
 	t.Helper()
 	screen = ttyTimes.ReplaceAllString(screen, "<time>")
 	snaps.WithConfig(snaps.Raw(), snaps.Filename("tty_test")).MatchSnapshot(t, ttyVersion.ReplaceAllString(screen, "${1}<version>"))
+}
+
+func TestFinalScreenMovesTheCursorBackOnABackspaceAndForwardOnATab(t *testing.T) {
+	if got := finalScreen("exa\bmp\x1b[2Dle\n"); got != "exle\n" {
+		t.Errorf("backspace: %q", got)
+	}
+	if got := finalScreen("a\tb\n"); got != "a       b\n" {
+		t.Errorf("tab: %q", got)
+	}
 }
 
 func TestTTYBareCapstanPrintsPlainHelpWithATitleUsageAndCommandColumns(t *testing.T) {
