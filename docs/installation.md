@@ -45,13 +45,13 @@ Install these tools first. Capstan does not install them for you.
 On Linux, download the archive for your system from [go.dev/dl](https://go.dev/dl), then remove any old install and unpack the new one:
 
 ```shell
-rm -rf /usr/local/go && tar -C /usr/local -xzf go1.27.0.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.0.linux-amd64.tar.gz
 export PATH=$PATH:/usr/local/go/bin
 ```
 
 Put the `export` line in `$HOME/.profile` to keep it. Change the file name to the one you downloaded.
 
-Any Go release from 1.21 is enough. A new project says which Go it needs in its `go.mod`, and Go downloads that release by itself the first time you build.
+`go version` must show Go 1.27 or later.
 
 <a name="new-to-go"></a>
 ### New to Go?
@@ -276,7 +276,7 @@ func Reconcile(r *operator.Request, greeting *v1alpha1.Greeting) *operator.Resul
 }
 ```
 
-`r` is the request: it reads the cluster for you. `greeting` is a pointer (`*`) to the object being reconciled, so a change to it changes the object itself. The function returns a result that says what the framework must do next.
+`r` is the request: it reads the cluster for you. `greeting` is a pointer (`*`) to the object being reconciled, so the function reads it and sets its status. The framework writes the status back. The function returns a result that says what the framework must do next.
 
 The reconcile changes the status in memory. The framework writes it when it differs from what it read. `operator.Apply()` with no objects applies nothing, and `Ready` says the greeting is done.
 
