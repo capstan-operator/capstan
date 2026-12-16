@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<canvas id="c"></canvas>
+<script>
+const config = {{CONFIG}};
+const VS = `#version 300 es
+precision highp float;
+const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+void main() { gl_Position = vec4(POS[gl_VertexID], 0.0, 1.0); }`;
+const FS = {{SHADER}};
+
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', body });
+  if (!res.ok) throw new Error(path + ' ' + res.status);
+}
+
+function program(gl) {
+  const make = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+async function main() {
+  const canvas = document.getElementById('c');
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+  if (!gl) throw new Error('no webgl2');
+  const prog = program(gl);
+  gl.useProgram(prog);
+  gl.bindVertexArray(gl.createVertexArray());
+  const u = (name) => gl.getUniformLocation(prog, name);
+  for (const size of config.sizes) {
+    const w = size.cols * 2;
+    const h = size.rows * 4;
+    canvas.width = w;
+    canvas.height = h;
+    gl.viewport(0, 0, w, h);
+    gl.uniform2f(u('uBufSize'), w, h);
+    gl.uniform2f(u('uAspect'), w, h);
+    gl.uniform2f(u('uPointer'), 0, 0);
+    gl.uniform1f(u('uCompact'), 0);
+    gl.uniform1f(u('uDark'), 1);
+    gl.uniform2f(u('uCenter'), size.cx, size.cy);
+    for (let i = 0; i < config.frames; i++) {
+      gl.uniform1f(u('uTime'), config.start + i * config.step);
+      for (const mask of [0, 1]) {
+        gl.uniform1f(u('uMask'), mask);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const data = canvas.toDataURL('image/png').split(',')[1];
+        await post(`/frame?cols=${size.cols}&frame=${i}&kind=${mask ? 'mask' : 'scene'}`, data);
+      }
+    }
+  }
+  await post('/done', '');
+}
+main().catch((e) => post('/fail', String(e && e.stack || e)));
+</script>

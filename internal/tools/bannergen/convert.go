@@ -1,0 +1,136 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+
+	"github.com/capstan-operator/capstan/internal/ui/banner"
+)
+
+const (
+	objectGain      = 1.1
+	objectPower     = 0.6
+	backgroundGain  = 1.0
+	bayerBias       = 0.46875
+	backgroundPower = 4.0
+)
+
+var bayer = [16]float64{
+	0, 8, 2, 10,
+	12, 4, 14, 6,
+	3, 11, 1, 9,
+	15, 7, 13, 5,
+}
+
+var dotBits = [4][2]byte{
+	{0x01, 0x08},
+	{0x02, 0x10},
+	{0x04, 0x20},
+	{0x40, 0x80},
+}
+
+type gains struct {
+	object     float64
+	background float64
+}
+
+func loadGray(path string) (*image.Gray, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	img, err := png.Decode(file)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	bounds := img.Bounds()
+	gray := image.NewGray(bounds)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			r, _, _, _ := img.At(x, y).RGBA()
+			gray.SetGray(x, y, color.Gray{Y: uint8(r >> 8)})
+		}
+	}
+
+	return gray, nil
+}
+
+func lit(level float64, x, y int) bool {
+	return level+bayer[(y%4)*4+x%4]/16-bayerBias >= 0.5
+}
+
+func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pattern byte) {
+	object, background := 0, 0
+	for dy := range 4 {
+		for dx := range 2 {
+			x, y := col*2+dx, row*4+dy
+			level := float64(scene.GrayAt(x, y).Y) / 255
+			isObject := mask.GrayAt(x, y).Y > 127
+			if isObject {
+				level = math.Pow(level, objectPower) * limits.object
+			} else {
+				level = math.Pow(level, backgroundPower) * limits.background
+			}
+			if !lit(level, x, y) {
+				continue
+			}
+			pattern |= dotBits[dy][dx]
+			if isObject {
+				object++
+			} else {
+				background++
+			}
+		}
+	}
+	switch {
+	case pattern == 0:
+		return 0, 0
+	case object >= background:
+		return banner.KindBraille, pattern
+	default:
+		return banner.KindBraille | banner.KindDim, pattern
+	}
+}
+
+func convertFrame(scene, mask *image.Gray, rows, cols int, limits gains) banner.Frame {
+	size := rows * cols
+	out := banner.Frame{Kinds: make([]byte, size), Codes: make([]byte, size)}
+	text := banner.Text(rows, cols)
+	for row := range rows {
+		for col := range cols {
+			if text.Blank(row, col) {
+				continue
+			}
+			out.Kinds[row*cols+col], out.Codes[row*cols+col] = convertCell(scene, mask, row, col, limits)
+		}
+	}
+
+	return out
+}
+
+func convertSize(dir string, size renderSize, frames int, limits gains) (banner.Drawing, error) {
+	d := banner.Drawing{Rows: size.Rows, Cols: size.Cols}
+	folder := filepath.Join(dir, fmt.Sprint(size.Cols))
+	for i := range frames {
+		scene, err := loadGray(filepath.Join(folder, fmt.Sprintf("scene-%02d.png", i)))
+		if err != nil {
+			return d, err
+		}
+		mask, err := loadGray(filepath.Join(folder, fmt.Sprintf("mask-%02d.png", i)))
+		if err != nil {
+			return d, err
+		}
+		if scene.Bounds() != image.Rect(0, 0, size.Cols*2, size.Rows*4) || mask.Bounds() != scene.Bounds() {
+			return d, fmt.Errorf("frame %d: image is %v, want %dx%d", i, scene.Bounds(), size.Cols*2, size.Rows*4)
+		}
+		d.Frames = append(d.Frames, convertFrame(scene, mask, size.Rows, size.Cols, limits))
+	}
+
+	return d, nil
+}
