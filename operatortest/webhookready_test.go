@@ -1,0 +1,98 @@
+package operatortest
+
+import (
+	"context"
+	"net"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+
+	"github.com/capstan-operator/capstan"
+	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
+)
+
+type recordedFailure struct {
+	testing.TB
+	message chan string
+}
+
+func (r recordedFailure) Fatalf(format string, _ ...any) {
+	r.message <- strings.TrimSpace(format)
+	panic(r)
+}
+
+func webhookCluster(t *testing.T) (*Cluster, string, environment) {
+	t.Helper()
+	cluster := New(t, operator.Options{
+		Name:  "caches",
+		Group: fixture.GroupVersion.Group,
+		Controllers: func(c *operator.Router, _ *operator.Config) {
+			c.Validate(func(*operator.Request, *fixture.Cache, *fixture.Cache) error { return nil })
+		},
+	})
+	cluster.boot()
+	env, err := sharedEnvironment()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return cluster, "https://" + net.JoinHostPort(env.listener.Host, strconv.Itoa(env.listener.Port)), env
+}
+
+func waiterFor(cluster *Cluster, tb testing.TB, timeout time.Duration) *Cluster {
+	return &Cluster{t: tb, client: cluster.client, namespace: cluster.namespace, timeout: timeout, stopped: cluster.stopped}
+}
+
+func TestTheWebhookWaitFailsWhenTheAPIServerNeverCallsTheWebhook(t *testing.T) {
+	cluster, _, _ := webhookCluster(t)
+	failure := recordedFailure{TB: t, message: make(chan string, 1)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		waiterFor(cluster, failure, 300*time.Millisecond).waitWebhookRouted("never-applied")
+	}()
+
+	<-done
+
+	select {
+	case message := <-failure.message:
+		if !strings.Contains(message, "did not hold") {
+			t.Fatalf("message = %q", message)
+		}
+	default:
+		t.Fatal("the wait returned although no webhook was applied")
+	}
+}
+
+func TestTheWebhookWaitReturnsOnlyOnceTheAPIServerCallsTheWebhook(t *testing.T) {
+	cluster, base, env := webhookCluster(t)
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		waiterFor(cluster, t, 30*time.Second).waitWebhookRouted("delayed")
+	}()
+
+	select {
+	case <-returned:
+		t.Fatal("the wait returned before the webhook was applied")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	configuration := &admissionregistrationv1.ValidatingWebhookConfiguration{}
+	configuration.Name = "delayed-probe-" + cluster.namespace
+	configuration.Webhooks = []admissionregistrationv1.ValidatingWebhook{validatingProbe(base, env.caData, "delayed")}
+	if err := cluster.client.Create(t.Context(), configuration); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cluster.client.Delete(context.WithoutCancel(t.Context()), configuration) })
+
+	select {
+	case <-returned:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the wait did not return after the webhook was applied")
+	}
+}
