@@ -3,6 +3,7 @@ package banner
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -10,7 +11,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/creack/pty"
 )
 
@@ -356,5 +359,59 @@ func TestTheFirstFramePrintsLineByLineSoItScrollsAtTheBottomOfTheScreen(t *testi
 
 	if first := w.writes[0]; !strings.HasPrefix(first, "\x1b[?25l") || strings.Count(first, "\n") != 2 || strings.Contains(first, ";1H") {
 		t.Errorf("first frame is %q, want hidden cursor and one newline per row", first)
+	}
+}
+
+func lastFrameText(t *testing.T, d Drawing, version string) string {
+	t.Helper()
+	rows := Rows(d, len(d.Frames)-1, Taglines[0], version)
+
+	return terminal.StripEscapes(strings.Join(rows, "\n"))
+}
+
+func TestAVersionOfTwentyCharactersIsNeverCutAtAnySize(t *testing.T) {
+	drawings, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := "v1.22.333-rc.4444.55"
+	for _, d := range drawings {
+		t.Run(fmt.Sprintf("%dx%d", d.Cols, d.Rows), func(t *testing.T) {
+			text := lastFrameText(t, d, version)
+
+			if !strings.Contains(text, "Capstan "+version) {
+				t.Fatalf("version cut in\n%s", text)
+			}
+			for row := range strings.SplitSeq(text, "\n") {
+				row = strings.TrimPrefix(row, "│  ")
+				if i := strings.Index(row, "Capstan"); i >= 0 && (i < 1 || utf8.RuneCountInString(row[:i])+len("Capstan "+version)+1 > d.Cols) {
+					t.Fatalf("no air cell around %q in a %d wide drawing", row, d.Cols)
+				}
+			}
+		})
+	}
+}
+
+func TestAGoPseudoVersionShowsAsItsBaseWithDev(t *testing.T) {
+	drawings, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text := lastFrameText(t, drawings[0], "v0.1.11-0.20261216101112-abcdef123456")
+
+	if !strings.Contains(text, "Capstan v0.1.11-dev") || strings.Contains(text, "2026") {
+		t.Fatalf("got\n%s", text)
+	}
+}
+
+func TestAReleaseVersionIsShownAsItIs(t *testing.T) {
+	drawings, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if text := lastFrameText(t, drawings[0], "v0.1.11"); !strings.Contains(text, "Capstan v0.1.11") || strings.Contains(text, "-dev") {
+		t.Fatalf("got\n%s", text)
 	}
 }

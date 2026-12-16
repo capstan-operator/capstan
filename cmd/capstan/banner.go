@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"os"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -11,6 +12,8 @@ import (
 	"github.com/capstan-operator/capstan/internal/ui"
 	"github.com/capstan-operator/capstan/internal/ui/banner"
 )
+
+const skipBannerEnv = "CAPSTAN_NO_BANNER"
 
 var wordmark = []string{
 	"┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌",
@@ -36,6 +39,9 @@ func renderBanner(version string, colors terminal.Colors) string {
 
 func playBanner(r *ui.Rail, version string) {
 	if r == nil {
+		return
+	}
+	if os.Getenv(skipBannerEnv) != "" {
 		return
 	}
 	if version == "" {

@@ -855,16 +855,6 @@ Update now? [y/N]
 
 ---
 
-[TestTheBannerIsDrawnOnTheRailAfterTheCap - 1]
-
-╭
-│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  │  ├─┤├─┘└─┐ │ ├─┤│││
-│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-│  v1.2.3
-
----
-
 [TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes - 1]
 
 ╭
@@ -937,6 +927,13 @@ Project commands:
 │  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
 │  v1.2.3
 │
+●  next
+
+---
+
+[TestCapstanNoBannerDrawsNothingNotEvenTheStaticWordmark - 1]
+
+╭
 ●  next
 
 ---

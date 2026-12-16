@@ -280,7 +280,7 @@ func TestTTYListAtAnyWidthPrintsTheSameCommandColumnsWithoutABox(t *testing.T) {
 	}
 }
 
-func TestTTYNewShowsTheBannerOnTheRailTheTimedStepsAndTheNextStepsOnTheRail(t *testing.T) {
+func TestTTYNewShowsTheTimedStepsAndTheNextStepsOnTheRailWithoutABannerWhenItIsTurnedOff(t *testing.T) {
 	t.Parallel()
 	run := ttyRun{cols: 80, env: ttyEnv("OPERATOR_CLI_SOURCE=" + fakeSource(t))}
 

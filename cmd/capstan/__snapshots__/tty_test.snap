@@ -45,11 +45,6 @@ The commands of your project, including your own, appear when you run capstan in
 [TestTTYCtrlCAtAPromptShowsCanceledShowsTheCursorAgainAndExits130 - 1]
 
 ╭
-│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  │  ├─┤├─┘└─┐ │ ├─┤│││
-│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-│  <version>
-│
 ✘  Go module path ────────────────────────────────────────────────╮
 │  exa                                                            │
 ├─────────────────────────────────────────────────────────────────╯
@@ -58,13 +53,24 @@ The commands of your project, including your own, appear when you run capstan in
 
 ---
 
-[TestTTYNewShowsTheBannerOnTheRailTheTimedStepsAndTheNextStepsOnTheRail - 1]
+[TestTTYNewAsksEachQuestionInABoxAndTakesTheKeystrokes - 1]
 
 ╭
-│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  │  ├─┤├─┘└─┐ │ ├─┤│││
-│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-│  <version>
+✔  Go module path ────────────────────────────────────────────────╮
+│  example.com/demo                                               │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  API group ─────────────────────────────────────────────────────╮
+│  demo.acme.io                                                   │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  First resource kind, empty to skip ────────────────────────────╮
+│  Skipped                                                        │
+├─────────────────────────────────────────────────────────────────╯
+│
+✔  Create the kind cluster demo now? ─────────────────────────────╮
+│  No                                                             │
+├─────────────────────────────────────────────────────────────────╯
 │
 ✔  Copying starter  <time>
 │
@@ -86,30 +92,9 @@ capstan test
 
 ---
 
-[TestTTYNewAsksEachQuestionInABoxAndTakesTheKeystrokes - 1]
+[TestTTYNewShowsTheTimedStepsAndTheNextStepsOnTheRailWithoutABannerWhenItIsTurnedOff - 1]
 
 ╭
-│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  │  ├─┤├─┘└─┐ │ ├─┤│││
-│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-│  <version>
-│
-✔  Go module path ────────────────────────────────────────────────╮
-│  example.com/demo                                               │
-├─────────────────────────────────────────────────────────────────╯
-│
-✔  API group ─────────────────────────────────────────────────────╮
-│  demo.acme.io                                                   │
-├─────────────────────────────────────────────────────────────────╯
-│
-✔  First resource kind, empty to skip ────────────────────────────╮
-│  Skipped                                                        │
-├─────────────────────────────────────────────────────────────────╯
-│
-✔  Create the kind cluster demo now? ─────────────────────────────╮
-│  No                                                             │
-├─────────────────────────────────────────────────────────────────╯
-│
 ✔  Copying starter  <time>
 │
 ✔  Setting the module path  <time>
