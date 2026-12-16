@@ -145,3 +145,20 @@ func TestNewDoesNotRefuseInsideAGoModuleThatIsNotACapstanProject(t *testing.T) {
 		t.Errorf("checkOutsideProject = %v", err)
 	}
 }
+
+func TestRequireGoReportsAMissingGoWithALinkToTheInstallDocs(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	err := requireGo()
+
+	var d *diag.Diagnostic
+	if !errors.As(err, &d) {
+		t.Fatalf("requireGo() = %v, want a diagnostic", err)
+	}
+	if d.Message != "Go is not installed" {
+		t.Errorf("Message = %q", d.Message)
+	}
+	if len(d.Helps) != 1 || !strings.Contains(d.Helps[0], "https://capstan-operator.github.io/docs/0.x/installation/#before-you-start") {
+		t.Errorf("Helps = %q", d.Helps)
+	}
+}

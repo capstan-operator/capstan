@@ -133,7 +133,23 @@ func TestNewRefusesAnInvalidFlagBeforeCopyingAnything(t *testing.T) {
 }
 
 func TestNewWithKindMissingStopsBeforeCopyingAnything(t *testing.T) {
-	project, out, code := newDemo(t, []string{"PATH=" + t.TempDir()}, "demo", "--kind")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project, out, code := newDemo(t, []string{"PATH=" + bin}, "demo", "--kind")
+
+	if code != 1 {
+		t.Errorf("code = %d, want 1", code)
+	}
+	if _, err := os.Stat(project); err == nil {
+		t.Error("the project was created")
+	}
+	matchSnapshot(t, out)
+}
+
+func TestNewWithGoMissingStopsBeforeCopyingAnythingAndLinksTheInstallDocs(t *testing.T) {
+	project, out, code := newDemo(t, []string{"PATH=" + t.TempDir()}, "demo")
 
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)

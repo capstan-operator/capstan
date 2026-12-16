@@ -2,6 +2,8 @@
 
 - [Introduction](#introduction)
 - [Creating an operator](#creating-an-operator)
+    - [Before you start](#before-you-start)
+    - [New to Go?](#new-to-go)
     - [Installing the CLI](#installing-the-cli)
     - [Updating the CLI](#updating-the-cli)
     - [Creating your operator](#creating-your-operator)
@@ -23,12 +25,38 @@ An operator is a program that watches your own kinds of object and keeps the clu
 > [!WARNING]
 > The framework is in beta. A release before 1.0 may change an API or a default. Read [Upgrading](upgrading.md) before you move to a new release.
 
-The framework builds on `controller-runtime`, `k8s.io/api` and `kstatus`, and it uses the real Kubernetes types. You do not need to know kubebuilder. You do need Go and a working knowledge of Kubernetes objects.
+The framework builds on `controller-runtime`, `k8s.io/api` and `kstatus`, and it uses the real Kubernetes types. You do not need to know kubebuilder. Go must be installed, but you do not need to know Go well: see [New to Go?](#new-to-go). You do need a working knowledge of Kubernetes objects.
 
 <a name="creating-an-operator"></a>
 ## Creating an operator
 
-Before you start, install Go 1.27 or later, Git and Docker. Run `go version` to check your Go release. Docker is for [kind](https://kind.sigs.k8s.io), which makes a local cluster for `capstan dev`. Install `kind` too, for example with `brew install kind`.
+<a name="before-you-start"></a>
+### Before you start
+
+Install these tools first. Capstan does not install them for you.
+
+| Tool | Why | macOS | Linux | Check |
+| --- | --- | --- | --- | --- |
+| Go | Capstan operators are Go modules. | `brew install go`, or the installer from [go.dev/dl](https://go.dev/dl) | The steps from [go.dev/doc/install](https://go.dev/doc/install) (below) | `go version` |
+| Git | Go downloads modules with it. | `brew install git` | Your package manager, for example `sudo apt install git` | `git --version` |
+| Docker | [kind](https://kind.sigs.k8s.io) runs the local cluster in it. | [Docker Desktop](https://docs.docker.com/desktop/), or OrbStack | [Docker Engine](https://docs.docker.com/engine/install/) | `docker version` |
+| kind | It makes the local cluster for `capstan dev`. | `brew install kind` | The steps from [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) | `kind version` |
+
+On Linux, download the archive for your system from [go.dev/dl](https://go.dev/dl), then remove any old install and unpack the new one:
+
+```shell
+rm -rf /usr/local/go && tar -C /usr/local -xzf go1.27.0.linux-amd64.tar.gz
+export PATH=$PATH:/usr/local/go/bin
+```
+
+Put the `export` line in `$HOME/.profile` to keep it. Change the file name to the one you downloaded.
+
+Any Go release from 1.21 is enough. A new project says which Go it needs in its `go.mod`, and Go downloads that release by itself the first time you build.
+
+<a name="new-to-go"></a>
+### New to Go?
+
+You do not need to know Go before you start. If you know another language, you can follow these docs. The [Tour of Go](https://go.dev/tour) teaches what Capstan uses: packages and imports, structs, functions and methods, pointers (`*`) and errors. The examples in these docs are complete, so you can copy them as they are.
 
 <a name="installing-the-cli"></a>
 ### Installing the CLI
@@ -127,7 +155,7 @@ capstan new hello-world
 cd hello-world
 ```
 
-The CLI checks the name and the folder first. The name is the folder, the kind cluster name and part of the default module path and group, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions. Each question is a box on a gray rail. The box is `◆` while you answer, `▲` when the answer is invalid, and `✔` when it is done, with the answer kept inside. `Ctrl+C` shows `✘` and `Canceled.`, shows the cursor again and exits with 130. The module path and the API group show a dim placeholder until you type:
+The CLI checks the name and the folder first, then that `go` is on your `PATH`. If it is not, the command stops with `Go is not installed` and a link to [Before you start](#before-you-start). The name is the folder, the kind cluster name and part of the default module path and group, so it must be a DNS label: lowercase letters, digits and `-`, 63 characters at most. The folder must not exist, or it must be empty. The command refuses to run inside another capstan project, so run it from a folder outside one. In a terminal, it then asks four questions. Each question is a box on a gray rail. The box is `◆` while you answer, `▲` when the answer is invalid, and `✔` when it is done, with the answer kept inside. `Ctrl+C` shows `✘` and `Canceled.`, shows the cursor again and exits with 130. The module path and the API group show a dim placeholder until you type:
 
 ```text
 ◆  Go module path ────────────────────────────────────────────────╮
@@ -139,7 +167,7 @@ The CLI checks the name and the folder first. The name is the folder, the kind c
 ├─────────────────────────────────────────────────────────────────╯
 ```
 
-The placeholder is a hint. An empty answer takes the default of the table below.
+The placeholder is a hint. An empty answer takes the default of the table below. The module path is a name for your code. It is most often the URL of its Git repository, and the default is fine to start.
 
 | Question | Flag | Default | What it does |
 | --- | --- | --- | --- |
@@ -247,6 +275,8 @@ func Reconcile(r *operator.Request, greeting *v1alpha1.Greeting) *operator.Resul
 	return operator.Apply().Ready("Reconciled", "the message is in the status")
 }
 ```
+
+`r` is the request: it reads the cluster for you. `greeting` is a pointer (`*`) to the object being reconciled, so a change to it changes the object itself. The function returns a result that says what the framework must do next.
 
 The reconcile changes the status in memory. The framework writes it when it differs from what it read. `operator.Apply()` with no objects applies nothing, and `Ready` says the greeting is done.
 

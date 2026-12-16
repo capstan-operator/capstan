@@ -55,6 +55,10 @@ func newProject(args []string, flags newFlags, c *console.Console, interactive b
 		fail(err)
 		return 1
 	}
+	if err := requireGo(); err != nil {
+		fail(err)
+		return 1
+	}
 	rail := ui.StartRail(c)
 	defer rail.Close()
 	abort := func(err error) int {
