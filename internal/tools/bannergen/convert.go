@@ -8,16 +8,17 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/capstan-operator/capstan/internal/ui/banner"
 )
 
 const (
-	objectGain      = 1.1
-	objectPower     = 0.6
-	backgroundGain  = 2.2
+	objectGain      = 1.3
+	objectPower     = 0.55
+	backgroundGain  = 1.1
 	bayerBias       = 0.46875
-	backgroundPower = 1.6
+	backgroundPower = 2.2
 )
 
 var bayer = [16]float64{
@@ -73,33 +74,64 @@ func lit(level float64, x, y int) bool {
 	return level+bayer[(y%4)*4+x%4]/16-bayerBias >= 0.5
 }
 
-func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pattern byte) {
-	object, background := 0, 0
+type zone int
+
+const (
+	open zone = iota
+	halo
+	body
+)
+
+func zones(mask *image.Gray, rows, cols int) []zone {
+	out := make([]zone, rows*cols)
+	for y := range rows * 4 {
+		for x := range cols * 2 {
+			if mask.GrayAt(x, y).Y > 127 {
+				out[(y/4)*cols+x/2] = body
+			}
+		}
+	}
+	marked := slices.Clone(out)
+	for cell, z := range marked {
+		if z == body {
+			markHalo(out, cell/cols, cell%cols, rows, cols)
+		}
+	}
+
+	return out
+}
+
+func markHalo(out []zone, row, col, rows, cols int) {
+	for r := max(row-1, 0); r <= min(row+1, rows-1); r++ {
+		for c := max(col-1, 0); c <= min(col+1, cols-1); c++ {
+			if out[r*cols+c] == open {
+				out[r*cols+c] = halo
+			}
+		}
+	}
+}
+
+func convertCell(scene, mask *image.Gray, row, col int, z zone, limits gains) (kind, pattern byte) {
+	if z == halo {
+		return 0, 0
+	}
 	for dy := range 4 {
 		for dx := range 2 {
 			x, y := col*2+dx, row*4+dy
 			level := float64(scene.GrayAt(x, y).Y) / 255
-			isObject := mask.GrayAt(x, y).Y > 127
-			if isObject {
-				level = math.Pow(level, objectPower) * limits.object
-			} else {
-				level = math.Pow(min(level*limits.background, 1), backgroundPower)
-			}
-			if isObject && !lit(level, x, y) || !isObject && level <= noise(x, y) {
-				continue
-			}
-			pattern |= dotBits[dy][dx]
-			if isObject {
-				object++
-			} else {
-				background++
+			if z == body {
+				if mask.GrayAt(x, y).Y > 127 && lit(min(math.Pow(level, objectPower)*limits.object, 1), x, y) {
+					pattern |= dotBits[dy][dx]
+				}
+			} else if math.Pow(min(level*limits.background, 1), backgroundPower) > noise(x, y) {
+				pattern |= dotBits[dy][dx]
 			}
 		}
 	}
 	switch {
 	case pattern == 0:
 		return 0, 0
-	case object >= background:
+	case z == body:
 		return banner.KindBraille, pattern
 	default:
 		return banner.KindBraille | banner.KindDim, pattern
@@ -109,9 +141,10 @@ func convertCell(scene, mask *image.Gray, row, col int, limits gains) (kind, pat
 func convertFrame(scene, mask *image.Gray, rows, cols int, limits gains) banner.Frame {
 	size := rows * cols
 	out := banner.Frame{Kinds: make([]byte, size), Codes: make([]byte, size)}
+	cells := zones(mask, rows, cols)
 	for row := range rows {
 		for col := range cols {
-			out.Kinds[row*cols+col], out.Codes[row*cols+col] = convertCell(scene, mask, row, col, limits)
+			out.Kinds[row*cols+col], out.Codes[row*cols+col] = convertCell(scene, mask, row, col, cells[row*cols+col], limits)
 		}
 	}
 

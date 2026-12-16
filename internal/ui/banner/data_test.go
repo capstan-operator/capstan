@@ -1,6 +1,7 @@
 package banner
 
 import (
+	"math/bits"
 	"slices"
 	"strings"
 	"testing"
@@ -51,14 +52,14 @@ func TestEverySizeMovesAndEndsOnAStillWithBothClassesOfCells(t *testing.T) {
 	}
 }
 
-func TestNoSingleGlyphCoversMoreThanAQuarterOfTheBackgroundInTheLastFrame(t *testing.T) {
+func TestNoSingleGlyphCoversMoreThanAQuarterOfTheDrawnBackgroundInTheLastFrame(t *testing.T) {
 	drawings, _ := Decode(data)
 	for _, d := range drawings {
 		last := d.Frames[len(d.Frames)-1]
 		counts := map[byte]int{}
 		background := 0
 		for cell, kind := range last.Kinds {
-			if kind&KindBraille != 0 && kind&KindDim == 0 {
+			if kind != KindBraille|KindDim {
 				continue
 			}
 			counts[last.Codes[cell]]++
@@ -78,11 +79,11 @@ func TestTheBackgroundMovesAtLeastAThirdBetweenTheFirstAndLastFrame(t *testing.T
 		first, last := d.Frames[0], d.Frames[len(d.Frames)-1]
 		changed, background := 0, 0
 		for cell := range last.Kinds {
-			if (last.Kinds[cell]&KindBraille != 0 && last.Kinds[cell]&KindDim == 0) || (first.Kinds[cell]&KindBraille != 0 && first.Kinds[cell]&KindDim == 0) {
+			if last.Kinds[cell] != KindBraille|KindDim && first.Kinds[cell] != KindBraille|KindDim {
 				continue
 			}
 			background++
-			if first.Codes[cell] != last.Codes[cell] {
+			if first.Codes[cell] != last.Codes[cell] || first.Kinds[cell] != last.Kinds[cell] {
 				changed++
 			}
 		}
@@ -333,5 +334,64 @@ func TestTheScrambleChangesFromFrameToFrame(t *testing.T) {
 	}
 	if len(seen) < 4 {
 		t.Errorf("only %d distinct glyphs across 40 frames", len(seen))
+	}
+}
+
+func dotCount(code byte) int { return bits.OnesCount8(code) }
+
+func TestTheObjectIsAtLeastThreeTimesDenserThanTheBackgroundInTheLastFrame(t *testing.T) {
+	drawings, _ := Decode(data)
+	for _, d := range drawings {
+		last := d.Frames[len(d.Frames)-1]
+		var objectDots, objectCells, backgroundDots, backgroundCells int
+		for cell, kind := range last.Kinds {
+			switch kind {
+			case KindBraille:
+				objectDots += dotCount(last.Codes[cell])
+				objectCells++
+			case KindBraille | KindDim:
+				backgroundDots += dotCount(last.Codes[cell])
+				backgroundCells++
+			}
+		}
+		if objectCells == 0 || backgroundCells == 0 {
+			t.Fatalf("%dx%d: %d object and %d background cells", d.Cols, d.Rows, objectCells, backgroundCells)
+		}
+		if float64(objectDots)/float64(objectCells) < 3*float64(backgroundDots)/float64(backgroundCells) {
+			t.Errorf("%dx%d: %d dots over %d object cells against %d over %d background cells", d.Cols, d.Rows, objectDots, objectCells, backgroundDots, backgroundCells)
+		}
+	}
+}
+
+func nextToObject(d Drawing, f Frame, cell int) bool {
+	row, col := cell/d.Cols, cell%d.Cols
+	for r := max(row-1, 0); r <= min(row+1, d.Rows-1); r++ {
+		for c := max(col-1, 0); c <= min(col+1, d.Cols-1); c++ {
+			if f.Kinds[r*d.Cols+c] == KindBraille {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func TestTheCellsAroundTheObjectAreMostlyBlank(t *testing.T) {
+	drawings, _ := Decode(data)
+	for _, d := range drawings {
+		last := d.Frames[len(d.Frames)-1]
+		halo, blank := 0, 0
+		for cell, kind := range last.Kinds {
+			if kind == KindBraille || !nextToObject(d, last, cell) {
+				continue
+			}
+			halo++
+			if kind == 0 {
+				blank++
+			}
+		}
+		if halo == 0 || blank*10 < halo*8 {
+			t.Errorf("%dx%d: only %d of %d cells next to the object are blank", d.Cols, d.Rows, blank, halo)
+		}
 	}
 }
