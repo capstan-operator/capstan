@@ -113,8 +113,11 @@ func (r *testReport) packageLine(name string, pkg *testjson.Package) {
 }
 
 func (r *testReport) summarize(execution *testjson.Execution, coverage, failed bool) {
-	ui.Current().Close()
-	r.out.NewLine()
+	if rail := ui.Current(); rail != nil {
+		rail.Close()
+	} else {
+		r.out.NewLine()
+	}
 	r.table(execution, coverage)
 	r.slowest(execution)
 	if failed {
