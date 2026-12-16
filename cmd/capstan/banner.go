@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"io"
 	"os"
 	"strings"
 
@@ -8,6 +10,7 @@ import (
 
 	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
+	"github.com/capstan-operator/capstan/internal/ui/banner"
 )
 
 const skipBannerEnv = "CAPSTAN_NO_BANNER"
@@ -16,19 +19,6 @@ var wordmark = []string{
 	"┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌",
 	"│  ├─┤├─┘└─┐ │ ├─┤│││",
 	"└─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘",
-}
-
-func showBanner(getenv func(string) string, tty bool, width int) bool {
-	switch {
-	case !tty,
-		automated(getenv),
-		getenv("TERM") == "dumb",
-		getenv("NO_COLOR") != "",
-		getenv(skipBannerEnv) != "":
-		return false
-	}
-
-	return width >= bannerWidth()
 }
 
 func automated(getenv func(string) string) bool { return getenv("CI") != "" }
@@ -48,11 +38,19 @@ func renderBanner(version string, colors terminal.Colors) string {
 }
 
 func playBanner(r *ui.Rail, version string) {
-	if r == nil || !showBanner(os.Getenv, true, r.Columns()) {
+	if r == nil {
+		return
+	}
+	if os.Getenv(skipBannerEnv) != "" {
 		return
 	}
 	if version == "" {
 		version = "dev"
 	}
-	r.Lines(strings.Split(renderBanner(version, terminal.ANSI), "\n")...)
+	if r.Draw(func(out io.Writer) bool { return banner.Play(context.Background(), out, version) }) {
+		return
+	}
+	if r.Columns() >= bannerWidth() {
+		r.Lines(strings.Split(renderBanner(version, terminal.ANSI), "\n")...)
+	}
 }

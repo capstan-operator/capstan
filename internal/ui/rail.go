@@ -106,6 +106,19 @@ func (r *Rail) Block(lines ...string) {
 	_, _ = io.WriteString(r.w, r.begin()+strings.Join(lines, "\n")+"\n")
 }
 
+func (r *Rail) Draw(draw func(io.Writer) bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, _ = io.WriteString(r.w, r.begin())
+	r.wrote = false
+	if !draw(r.w) {
+		return false
+	}
+	r.wrote = true
+
+	return true
+}
+
 func (r *Rail) hang(symbol string, content []string) []string {
 	lines := make([]string, len(content))
 	for i, text := range content {

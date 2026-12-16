@@ -3,6 +3,8 @@ package banner
 import (
 	"fmt"
 	"strings"
+
+	"golang.org/x/mod/module"
 )
 
 const (
@@ -172,16 +174,26 @@ func lines(d Drawing, tagline []string, version string) []textLine {
 		}
 	}
 	text := Name
-	version = printable(version, VersionWidth-len(Name)-1)
+	version = printable(devVersion(version), d.Cols-2-len(Name)-1)
 	if version != "" {
 		text += " " + version
 	}
+	col := min(d.Version.Col, d.Cols-len(text)-1)
 
-	return append(out, textLine{row: d.Version.Row, col: d.Version.Col, text: text, start: start, dimFrom: len(Name) + 1})
+	return append(out, textLine{row: d.Version.Row, col: col, text: text, start: start, dimFrom: len(Name) + 1})
 }
 
 func stamp(d Drawing, frame int, kinds, codes []byte, tagline []string, version string) {
 	for _, line := range lines(d, tagline, version) {
 		line.put(d, frame, kinds, codes)
 	}
+}
+
+func devVersion(version string) string {
+	if !module.IsPseudoVersion(version) {
+		return version
+	}
+	base, _, _ := strings.Cut(version, "-")
+
+	return base + "-dev"
 }

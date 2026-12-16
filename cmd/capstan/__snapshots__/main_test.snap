@@ -855,16 +855,6 @@ Update now? [y/N]
 
 ---
 
-[TestTheBannerIsDrawnOnTheRailAfterTheCap - 1]
-
-╭
-│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
-│  │  ├─┤├─┘└─┐ │ ├─┤│││
-│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
-│  v1.2.3
-
----
-
 [TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWithBackslashes - 1]
 
 ╭
@@ -926,5 +916,24 @@ Project commands:
   migrate        Rewrite stored objects in the stored version
   run            Run the controllers
   schedule:list  List the scheduled tasks
+
+---
+
+[TestWhenTheAnimationIsOffTheStaticWordmarkIsDrawnOnTheRailAfterTheCap - 1]
+
+╭
+│  ┌─┐┌─┐┌─┐┌─┐┌┬┐┌─┐┌┐┌
+│  │  ├─┤├─┘└─┐ │ ├─┤│││
+│  └─┘┴ ┴┴  └─┘ ┴ ┴ ┴┘└┘
+│  v1.2.3
+│
+●  next
+
+---
+
+[TestCapstanNoBannerDrawsNothingNotEvenTheStaticWordmark - 1]
+
+╭
+●  next
 
 ---
