@@ -178,16 +178,6 @@ func (r *Rail) titledBox(symbol, title string, rows []string, footer string) []s
 	return lines
 }
 
-func splitLines(text string) func(yield func(string) bool) {
-	return func(yield func(string) bool) {
-		for line := range strings.SplitSeq(text, "\n") {
-			if !yield(line) {
-				return
-			}
-		}
-	}
-}
-
 func Activate(r *Rail) (restore func()) {
 	previous := active.Swap(r)
 

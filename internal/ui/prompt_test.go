@@ -164,3 +164,11 @@ func TestASelectWrapsAroundAtTheEnds(t *testing.T) {
 		t.Errorf("index %d", got)
 	}
 }
+
+func TestAnEmptyAnswerWithNoDefaultShowsADimSkippedInTheAnsweredBox(t *testing.T) {
+	m := press(newText("", nil), enter)
+
+	if !strings.Contains(m.View().Content, "\x1b[2mSkipped\x1b[0m") || !strings.Contains(screen(m), "│  Skipped ") {
+		t.Errorf("got %q", m.View().Content)
+	}
+}

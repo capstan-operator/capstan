@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -305,20 +304,24 @@ func nextStepsOnARail(plan nextPlan, columns int) string {
 	return out.String()
 }
 
-func TestEachNextStepIsAPlainRailLineThatPastesIntoAShellWithoutBordersOrPadding(t *testing.T) {
+func TestEachNextStepIsAloneOnALineWithNothingBeforeItAndTheRailIsClosedAbove(t *testing.T) {
 	plan := nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true, resource: "Widget", cluster: true}
 
-	lines := strings.Split(strings.TrimSuffix(terminal.StripEscapes(nextStepsOnARail(plan, 80)), "\n"), "\n")
+	out := terminal.StripEscapes(nextStepsOnARail(plan, 80))
 
-	for _, command := range nextSteps(plan) {
-		want := "│  " + command
-		if !slices.Contains(lines, want) {
-			t.Errorf("no line %q in:\n%s", want, strings.Join(lines, "\n"))
-		}
+	before, after, found := strings.Cut(out, "\n╰\n\nNext steps\n")
+	if !found {
+		t.Fatalf("the rail is not closed before the next steps:\n%s", out)
 	}
-	for _, line := range lines {
-		if strings.HasSuffix(line, " ") || (line != "│" && strings.HasSuffix(line, "│")) || strings.ContainsAny(line, "╮╯├") {
-			t.Errorf("line %q has padding or a box border", line)
+	if !strings.HasSuffix(before, "✔  Created demo") {
+		t.Errorf("before the cap: %q", before)
+	}
+	if want := strings.Join(nextSteps(plan), "\n") + "\n"; after != want {
+		t.Errorf("got %q, want %q", after, want)
+	}
+	for line := range strings.SplitSeq(after, "\n") {
+		if strings.HasSuffix(line, " ") || strings.ContainsAny(line, "│╭╰") {
+			t.Errorf("line %q has padding or a rail character", line)
 		}
 	}
 }
@@ -336,12 +339,12 @@ func TestTheNextStepsOfALongNameStayInsideEightyColumnsAndBreakTheKindCommandWit
 	matchSnapshot(t, got)
 }
 
-func TestWithoutARailTheNextStepsAreIndentedPlainLines(t *testing.T) {
+func TestWithoutARailTheNextStepsAreUnindentedPlainLines(t *testing.T) {
 	var out bytes.Buffer
 
 	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "demo", group: "demo.acme.io", named: true, grouped: true, resource: "Widget", cluster: true})
 
-	if want := "Created demo.\n\nNext steps:\n  cd demo\n  KUBECONFIG=bin/kubeconfig capstan dev\n  capstan test\n"; out.String() != want {
+	if want := "Created demo.\n\nNext steps:\ncd demo\nKUBECONFIG=bin/kubeconfig capstan dev\ncapstan test\n"; out.String() != want {
 		t.Errorf("got %q, want %q", out.String(), want)
 	}
 }

@@ -75,15 +75,14 @@ The commands of your project, including your own, appear when you run capstan in
 ✔  Building  <time>
 │
 ✔  Created demo
-│
-●  Next steps
-│  cd demo
-│  capstan make:resource Widget --group=demo.acme.io
-│  kind create cluster --name demo --config kind.yaml \
-│    --kubeconfig bin/kubeconfig
-│  KUBECONFIG=bin/kubeconfig capstan dev
-│  capstan test
 ╰
+
+Next steps
+cd demo
+capstan make:resource Widget --group=demo.acme.io
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -104,7 +103,7 @@ The commands of your project, including your own, appear when you run capstan in
 ├─────────────────────────────────────────────────────────────────╯
 │
 ✔  First resource kind, empty to skip ────────────────────────────╮
-│                                                                 │
+│  Skipped                                                        │
 ├─────────────────────────────────────────────────────────────────╯
 │
 ✔  Create the kind cluster demo now? ─────────────────────────────╮
@@ -120,14 +119,13 @@ The commands of your project, including your own, appear when you run capstan in
 ✔  Building  <time>
 │
 ✔  Created demo
-│
-●  Next steps
-│  cd demo
-│  capstan make:resource Widget --group=demo.acme.io
-│  kind create cluster --name demo --config kind.yaml \
-│    --kubeconfig bin/kubeconfig
-│  KUBECONFIG=bin/kubeconfig capstan dev
-│  capstan test
 ╰
+
+Next steps
+cd demo
+capstan make:resource Widget --group=demo.acme.io
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---

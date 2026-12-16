@@ -43,11 +43,17 @@ func offerUpdate(c *console.Console, interactive bool, update func() int) bool {
 	if !ok || semver.Compare(latest, current) <= 0 {
 		return false
 	}
+	var own *ui.Rail
+	if ui.Current() == nil {
+		own = ui.StartRail(c)
+	}
 	ui.Warnf(c, "Update available: %s -> %s. Run \"capstan self-update\".", current, latest)
 	if !interactive {
+		own.Close()
 		return false
 	}
 	yes, err := ui.Confirm(context.Background(), c, "Update now?", false)
+	own.Close()
 
 	return err == nil && yes && update() == 0
 }

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/capstan-operator/capstan/console"
 )
@@ -39,15 +40,37 @@ func Confirm(ctx context.Context, c *console.Console, question string, fallback 
 
 func (r *Rail) Columns() int { return r.columns }
 
-func (r *Rail) Width() int { return r.usable() - gutter }
+func (r *Rail) Width() int { return r.usable() }
 
-func (r *Rail) Steps(title string, steps []string) {
-	rows := make([]string, 0, len(steps)+1)
-	rows = append(rows, title)
-	for _, step := range steps {
-		for line := range splitLines(step) {
-			rows = append(rows, Accent.Paint(line, r.colors))
-		}
+func (r *Rail) Finish(title string, lines []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.opened {
+		_, _ = fmt.Fprintf(r.w, "%s\n", Gray.Paint("╰", r.colors))
+		r.opened, r.wrote = false, false
 	}
-	r.Block(r.hang(Accent.Paint("●", r.colors), rows)...)
+	_, _ = fmt.Fprintf(r.w, "\n%s\n%s\n", Dim.Paint(title, r.colors), strings.Join(lines, "\n"))
+	active.CompareAndSwap(r, nil)
+}
+
+func Line(c *console.Console, text string) {
+	if r := active.Load(); r != nil {
+		r.Lines(strings.Split(text, "\n")...)
+		return
+	}
+	c.Line(text)
+}
+
+func Linef(c *console.Console, format string, args ...any) { Line(c, fmt.Sprintf(format, args...)) }
+
+func (r *Rail) Mark(ok bool, label, detail string) {
+	tone, symbol := Success, "✔"
+	if !ok {
+		tone, symbol = Error, "✘"
+	}
+	text := tone.Paint(symbol, r.colors) + "  " + label
+	if detail != "" {
+		text += "  " + Dim.Paint(detail, r.colors)
+	}
+	r.Block(text)
 }

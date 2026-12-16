@@ -194,6 +194,9 @@ func (m *textPrompt) View() tea.View {
 	switch m.state {
 	case answered:
 		row = m.result
+		if row == "" {
+			row = Dim.Paint("Skipped", m.rail.colors)
+		}
 	case cancelled:
 		row = Struck(string(m.value), m.rail.colors)
 	default:

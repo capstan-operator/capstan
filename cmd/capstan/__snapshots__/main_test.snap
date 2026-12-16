@@ -74,12 +74,12 @@ Use "capstan [command] --help" for more information about a command.
 Created tunnels.
 
 Next steps:
-  cd tunnels
-  Set Name and Group in bootstrap/app.go
-  capstan make:resource Widget --group=tunnels.example.com
-  kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd tunnels
+Set Name and Group in bootstrap/app.go
+capstan make:resource Widget --group=tunnels.example.com
+kind create cluster --name tunnels --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -234,11 +234,11 @@ Building  <time>
 Created demo.
 
 Next steps:
-  cd demo
-  capstan make:resource Widget --group=demo.example.com
-  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd demo
+capstan make:resource Widget --group=demo.example.com
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -659,9 +659,9 @@ Creating the kind cluster demo <time>
 Created demo.
 
 Next steps:
-  cd demo
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd demo
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -673,11 +673,11 @@ Building <time>
 Created demo.
 
 Next steps:
-  cd demo
-  capstan make:resource Widget --group=demo.example.com
-  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd demo
+capstan make:resource Widget --group=demo.example.com
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -746,9 +746,9 @@ Creating the kind cluster demo <time>
 Created demo.
 
 Next steps:
-  cd demo
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd demo
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -775,10 +775,10 @@ Building <time>
 Created demo.
 
 Next steps:
-  cd demo
-  kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
-  KUBECONFIG=bin/kubeconfig capstan dev
-  capstan test
+cd demo
+kind create cluster --name demo --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 
@@ -869,17 +869,17 @@ Update now? [y/N]
 
 ╭
 ✔  Created aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-│
-●  Next steps
-│  cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-│  Set Name and Group in bootstrap/app.go
-│  capstan make:resource Widget \
-│    --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com
-│  kind create cluster \
-│    --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-│    --config kind.yaml --kubeconfig bin/kubeconfig
-│  KUBECONFIG=bin/kubeconfig capstan dev
-│  capstan test
+╰
+
+Next steps
+cd aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Set Name and Group in bootstrap/app.go
+capstan make:resource Widget \
+  --group=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com
+kind create cluster --name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+  --config kind.yaml --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 
 ---
 

@@ -145,7 +145,7 @@ The placeholder is a hint. An empty answer takes the default of the table below.
 | --- | --- | --- | --- |
 | Go module path | `--module` | the project name | Sets the `module` line in `go.mod` and every import of the starter module `app` in the `.go` files. |
 | API group | `--group` | `<name>.example.com` | Sets `Group` in `bootstrap/app.go`. It is a lowercase DNS domain with at least one dot. |
-| First resource kind | `--resource` | none | Runs [`capstan make:resource`](#adding-your-first-resource) for the kind with the group. An empty answer skips it. |
+| First resource kind | `--resource` | none | Runs [`capstan make:resource`](#adding-your-first-resource) for the kind with the group. An empty answer skips it, and the box shows a dim `Skipped`. |
 | Create the kind cluster | `--kind` | no | Runs `kind create cluster --name <name> --config kind.yaml --kubeconfig bin/kubeconfig`. It needs `kind` on your `PATH`. |
 
 An invalid answer shows what is wrong and how to fix it, and asks again. A flag skips its question. A flag with an invalid value stops the command before it copies anything.
@@ -167,29 +167,29 @@ Resolving modules  104.3ms
 Building  8.43s
 ```
 
-In a terminal, `capstan new` draws one gray rail down the left edge. It opens with `╭` and the banner, hangs every question and step off the rail, and closes with `╰`. A step that runs for more than a second shows a cyan spinner, then `✔`, the label and the time. The next steps are plain lines on the rail, with no box and no padding, and they leave out what the CLI already did. With the defaults, it did not create a resource or a cluster, so the list shows both:
+In a terminal, `capstan new` draws one gray rail down the left edge. It opens with `╭` and the banner, hangs every question and step off the rail, and closes with `╰`. A step that runs for more than a second shows a cyan spinner, then `✔`, the label and the time. The CLI closes the rail before the next steps, so each command is alone on its line with nothing before it. You can select it and paste it. The next steps leave out what the CLI already did. With the defaults, it did not create a resource or a cluster, so the list shows both:
 
 ```text
 ✔  Created hello-world
-│
-●  Next steps
-│  cd hello-world
-│  capstan make:resource Widget --group=hello-world.example.com
-│  kind create cluster --name hello-world --config kind.yaml \
-│    --kubeconfig bin/kubeconfig
-│  KUBECONFIG=bin/kubeconfig capstan dev
-│  capstan test
 ╰
+
+Next steps
+cd hello-world
+capstan make:resource Widget --group=hello-world.example.com
+kind create cluster --name hello-world --config kind.yaml \
+  --kubeconfig bin/kubeconfig
+KUBECONFIG=bin/kubeconfig capstan dev
+capstan test
 ```
 
-Each command is one line of text after the rail, so you can select it and paste it. A long command breaks before a flag, with a trailing `\`, so you can still paste it. The rail uses the 16 ANSI colors of your terminal theme. When the output is not a terminal, or when `CI` or `NO_COLOR` is set, or `TERM` is `dumb`, there is no rail, no spinner and no color, and the next steps are plain lines:
+A long command breaks before a flag, with a trailing `\`, so you can still paste it. The rail uses the 16 ANSI colors of your terminal theme. `capstan fmt`, `capstan dev` and `capstan test` draw the same rail in a terminal, and so does the update question of `capstan list`. When the output is not a terminal, or when `CI` or `NO_COLOR` is set, or `TERM` is `dumb`, there is no rail, no spinner and no color, and the next steps are plain lines:
 
 ```text
 Created hello-world.
 
 Next steps:
-  cd hello-world
-  capstan make:resource Widget --group=hello-world.example.com
+cd hello-world
+capstan make:resource Widget --group=hello-world.example.com
 ```
 
 The banner shows on the rail in `capstan new` only. It does not show when `CAPSTAN_NO_BANNER` is set, or when the terminal is too narrow. Set `CAPSTAN_NO_BANNER` to any value to turn it off.

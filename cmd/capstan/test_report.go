@@ -97,6 +97,14 @@ func (r *testReport) packageLine(name string, pkg *testjson.Package) {
 	if pkg.Result() == testjson.ActionFail {
 		status, tone = "FAIL", console.Error
 	}
+	if rail := ui.Current(); rail != nil {
+		detail := r.elapsed(name, pkg)
+		if cover, ok := r.coverage[name]; ok {
+			detail += "  " + cover
+		}
+		rail.Mark(pkg.Result() != testjson.ActionFail, name, detail)
+		return
+	}
 	line := fmt.Sprintf("%s  %s  %s", r.out.Paint(tone, status), name, r.out.Paint(console.Muted, r.elapsed(name, pkg)))
 	if cover, ok := r.coverage[name]; ok {
 		line += r.out.Paint(console.Muted, "  "+cover)
@@ -105,6 +113,7 @@ func (r *testReport) packageLine(name string, pkg *testjson.Package) {
 }
 
 func (r *testReport) summarize(execution *testjson.Execution, coverage, failed bool) {
+	ui.Current().Close()
 	r.out.NewLine()
 	r.table(execution, coverage)
 	r.slowest(execution)

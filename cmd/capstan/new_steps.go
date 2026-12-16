@@ -20,14 +20,14 @@ func printNextSteps(c *console.Console, plan nextPlan) {
 	steps := nextSteps(plan)
 	if r := ui.Current(); r != nil {
 		r.Success("Created " + plan.name)
-		r.Steps("Next steps", wrapSteps(steps, r.Width()))
+		r.Finish("Next steps", wrapSteps(steps, r.Width()))
 		return
 	}
 	c.Linef("Created %s.", plan.name)
 	c.NewLine()
 	c.Line("Next steps:")
 	for _, step := range steps {
-		c.Linef("  %s", step)
+		c.Line(step)
 	}
 }
 

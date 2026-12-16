@@ -370,7 +370,7 @@ func TestTTYNewIsPlainLinesWithoutARailASpinnerOrColorWhenTheEnvironmentAsksForI
 			if strings.ContainsAny(raw, "│╭╰⠂⠒⠐⠰⠠⠤⠄⠆") {
 				t.Errorf("rail or spinner in plain output:\n%s", screen)
 			}
-			if !strings.Contains(screen, "Next steps:\n  cd demo\n") {
+			if !strings.Contains(screen, "Next steps:\ncd demo\n") {
 				t.Errorf("no plain next steps:\n%s", screen)
 			}
 		})
@@ -403,5 +403,29 @@ func TestTTYASlowStepShowsASpinnerThenItsFinalLine(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^✔  Resolving modules  <time>$`).MatchString(ttyTimes.ReplaceAllString(screen, "<time>")) {
 		t.Errorf("the slow step has no final line:\n%s", screen)
+	}
+}
+
+func TestTTYTestDrawsEachPackageOnTheRailAndPrintsTheSummaryBelowItsCap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":    "module example.com/t\n\ngo 1.22\n",
+		"a_test.go": "package t\n\nimport \"testing\"\n\nfunc TestOk(t *testing.T) {}\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	screen := runInTerminal(t, dir, ttyRun{cols: 80, env: ttyEnv()}, "test")
+
+	capLine, table := strings.Index(screen, "╰"), strings.Index(screen, "Package")
+	if !strings.HasPrefix(ttyTimes.ReplaceAllString(screen, "<time>"), "\n╭\n✔  example.com/t  <time>") {
+		t.Errorf("the package line is not on the rail:\n%s", screen)
+	}
+	if capLine < 0 || table < capLine {
+		t.Errorf("the summary is not below the cap:\n%s", screen)
 	}
 }
