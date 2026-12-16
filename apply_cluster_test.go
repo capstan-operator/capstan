@@ -41,6 +41,19 @@ func newClusterApply(t *testing.T) *clusterApply {
 		}
 	})
 
+	clean := func() {
+		for _, kind := range []string{"Database", "Timer"} {
+			obj := &unstructured.Unstructured{}
+			obj.SetAPIVersion("apply.example.com/v1")
+			obj.SetKind(kind)
+			if err := cl.DeleteAllOf(context.Background(), obj, client.InNamespace("db")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	clean()
+	t.Cleanup(clean)
+
 	return &clusterApply{applyTest: newApplyTest(t), cfg: cfg, cl: cl}
 }
 
