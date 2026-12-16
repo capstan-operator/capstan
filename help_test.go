@@ -20,7 +20,7 @@ func TestEveryBuiltinShortIsOneLineUnderSixtyCharactersWithoutAFinalPeriod(t *te
 
 func TestEveryUsageLineOfTheBinaryNamesCapstanWhateverTheOperatorIsCalled(t *testing.T) {
 	opts := operator.Options{Name: "demo"}
-	for _, args := range [][]string{{"--help"}, {"list", "--help"}, {"help", "help"}, {"build", "--help"}, {"make:resource", "--help"}, {"explain", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"list", "--help"}, {"help", "help"}, {"build", "--help"}, {"make:resource", "--help"}, {"explain", "--help"}, {"apply", "--help"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			code, stdout, _ := execute(t, opts, args...)
 
@@ -32,7 +32,7 @@ func TestEveryUsageLineOfTheBinaryNamesCapstanWhateverTheOperatorIsCalled(t *tes
 }
 
 func TestHelpOfEachBuiltinMatchesItsSnapshot(t *testing.T) {
-	for _, name := range []string{"about", "build", "install", "make:resource", "make:settings", "make:version", "schedule:list"} {
+	for _, name := range []string{"about", "apply", "build", "install", "make:resource", "make:settings", "make:version", "schedule:list"} {
 		t.Run(name, func(t *testing.T) {
 			code, stdout, stderr := execute(t, operator.Options{Name: "demo"}, name, "--help")
 

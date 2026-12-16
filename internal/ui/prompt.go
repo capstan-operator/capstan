@@ -311,6 +311,9 @@ func (m *selectPrompt) rows() []string {
 func (m *selectPrompt) View() tea.View { return tea.NewView(m.render(m.rows())) }
 
 func (r *Rail) run(ctx context.Context, m tea.Model) (tea.Model, error) {
+	if r.scripted {
+		return r.replay(m)
+	}
 	r.mu.Lock()
 	_, _ = io.WriteString(r.w, r.begin())
 	r.mu.Unlock()

@@ -523,3 +523,16 @@ func TestBuildListsTheFilesItCreatedAndSaysWhenTheDeployFolderIsUpToDate(t *test
 
 	matchSnapshot(t, first+"--\n"+second+"--\n"+checked)
 }
+
+func TestCompletingAProjectCommandAsksTheProjectBinaryForItsKinds(t *testing.T) {
+	project, _ := createdProject(t)
+	if out, code := operatorIn(t, project, nil, "make:resource", "Widget", "--group=demo.acme.io"); code != 0 {
+		t.Fatalf("make:resource failed (%d): %s", code, out)
+	}
+
+	out, code := operatorIn(t, project, nil, "__complete", "apply", "")
+
+	if code != 0 || !strings.Contains(out, "Widget\tWidget is a widget") || !strings.Contains(out, "\n:4\n") {
+		t.Fatalf("completion (%d):\n%s", code, out)
+	}
+}

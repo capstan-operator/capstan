@@ -278,17 +278,16 @@ kind create cluster --name hello-world --config kind.yaml --kubeconfig bin/kubec
 KUBECONFIG=bin/kubeconfig capstan dev
 ```
 
-Open a second terminal and apply a greeting:
+Open a second terminal and apply a greeting. `capstan apply` checks the fields against the schema, applies the object and waits for `Ready`. See [Trying Your Operator](trying.md):
 
 ```shell
-kubectl --kubeconfig bin/kubeconfig apply -f - <<'YAML'
-apiVersion: hello.example.com/v1alpha1
-kind: Greeting
-metadata:
-  name: jing
-spec:
-  greet: Jing Yang
-YAML
+KUBECONFIG=bin/kubeconfig capstan apply Greeting jing --set greet="Jing Yang"
+```
+
+```text
+✔  Applied Greeting default/jing  18ms
+│
+✔  Ready  257ms
 ```
 
 ```shell
@@ -327,7 +326,7 @@ Status:
 Change `greet`. The operator runs again and updates the message:
 
 ```shell
-kubectl --kubeconfig bin/kubeconfig patch greeting jing --type=merge -p '{"spec":{"greet":"Ada Lovelace"}}'
+KUBECONFIG=bin/kubeconfig capstan apply Greeting jing --set greet="Ada Lovelace"
 kubectl --kubeconfig bin/kubeconfig get greetings
 ```
 

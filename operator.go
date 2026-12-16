@@ -107,7 +107,7 @@ func find(commands []Command, name string) (Command, bool) {
 
 func commandsOf(opts Options) []Command {
 	return append(
-		[]Command{about{opts}, build{opts}, explain{opts}, install{opts}, makeResource{}, makeSettings{}, makeVersion{}, migrateStorage{opts}, run{opts}, scheduleList{opts}},
+		[]Command{about{opts}, apply{opts}, build{opts}, explain{opts}, install{opts}, makeResource{}, makeSettings{}, makeVersion{}, migrateStorage{opts}, run{opts}, scheduleList{opts}},
 		opts.Commands...,
 	)
 }

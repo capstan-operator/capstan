@@ -37,6 +37,9 @@ func fail(err error) {
 func run(args []string) int {
 	var code int
 	root := newRoot(&code, args)
+	if completesProjectCommand(root, args) {
+		return forward(args)
+	}
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		if exit, ok := errors.AsType[*exitStatus](err); ok {
@@ -48,6 +51,18 @@ func run(args []string) int {
 	}
 
 	return code
+}
+
+func completesProjectCommand(root *cobra.Command, args []string) bool {
+	if len(args) < 2 || args[0] != cobra.ShellCompRequestCmd && args[0] != cobra.ShellCompNoDescRequestCmd {
+		return false
+	}
+	if _, err := findRoot(); err != nil {
+		return false
+	}
+	cmd, _, err := root.Find([]string{args[1]})
+
+	return err == nil && cmd.GroupID == projectGroup
 }
 
 func execute(cmd *cobra.Command, args []string) error {
