@@ -74,7 +74,7 @@ The `run` command, the entry point of the image, starts the controllers. It does
 
 1. It makes the webhook certificate when a handler needs one. See [Webhooks](webhooks.md).
 2. It checks that the metrics, health and webhook ports are free.
-3. It registers each controller of `Controllers(c, cfg)`, and the tasks of `Schedule`.
+3. It registers each controller of `All(c, cfg)`, and the tasks of `Schedule`.
 4. It adds the `/healthz` and `/readyz` probes.
 5. It takes the leader lease, then starts the reconcile loops.
 

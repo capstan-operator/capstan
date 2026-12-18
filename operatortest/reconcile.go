@@ -111,6 +111,9 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 	if result == nil {
 		result = operator.Fail(nil)
 	}
+	if misuse := result.Misuse(); misuse != "" {
+		t.Fatalf("%s", misuse)
+	}
 	if err := result.Complete(subject, namespaced); err != nil {
 		t.Fatalf("complete the result: %v", err)
 	}

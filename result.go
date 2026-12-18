@@ -51,6 +51,7 @@ type Result struct {
 	keep         bool
 	released     bool
 	retry        bool
+	misuse       string
 	err          error
 }
 
@@ -88,11 +89,16 @@ func Delete(objs ...client.Object) *Result {
 	return &Result{deleted: objs}
 }
 
-// NotReady returns a Result that changes nothing but writes Ready=False with the reason.
-// The message is an error, or a format and its arguments.
-// With an error, the subject also retries with backoff. With a format, it waits for a watch event.
-func NotReady(reason string, errOrFormat any, args ...any) *Result {
-	return (&Result{}).NotReady(reason, errOrFormat, args...)
+// NotReady returns a Result that changes nothing but writes Ready=False with the reason and the message of err.
+// The subject also retries with backoff.
+func NotReady(reason string, err error) *Result {
+	return (&Result{}).NotReady(reason, err)
+}
+
+// NotReadyf returns a Result that changes nothing but writes Ready=False with the reason and a formatted message.
+// The subject waits for a watch event.
+func NotReadyf(reason, format string, args ...any) *Result {
+	return (&Result{}).NotReadyf(reason, format, args...)
 }
 
 // Unknown returns a Result that changes nothing but writes Ready=Unknown with reason and formatted message.
@@ -253,6 +259,11 @@ func (r *Result) Patch(objs ...client.Object) *Result {
 
 // Ready overrides the computed Ready condition with a true one. NotReady wins over it, in any call order.
 func (r *Result) Ready(reason, format string, args ...any) *Result {
+	if r.readiness != nil && r.readiness.Status == metav1.ConditionFalse {
+		r.misuse = fmt.Sprintf("Ready(%q) after NotReady(%q) is ignored, NotReady wins: return early instead", reason, r.readiness.Reason)
+
+		return r
+	}
 	if r.readiness != nil && r.readiness.Status != metav1.ConditionTrue {
 		return r
 	}
@@ -266,30 +277,36 @@ func (r *Result) Ready(reason, format string, args ...any) *Result {
 	return r
 }
 
-// NotReady overrides the computed Ready condition with a false one.
-// The message is an error, or a format and its arguments.
-// With an error, the subject also retries with backoff, unless RequeueAfter is set. With a format, it waits for a watch event.
-func (r *Result) NotReady(reason string, errOrFormat any, args ...any) *Result {
-	_, r.retry = errOrFormat.(error)
+// NotReady overrides the computed Ready condition with a false one that carries the message of err.
+// The subject also retries with backoff, unless RequeueAfter is set.
+func (r *Result) NotReady(reason string, err error) *Result {
+	r.retry = true
+	if err == nil {
+		r.misuse = fmt.Sprintf("NotReady(%q, nil) has no error: pass the error, or use NotReadyf", reason)
+
+		return r.notReady(reason, "")
+	}
+
+	return r.notReady(reason, plain(err))
+}
+
+// NotReadyf overrides the computed Ready condition with a false one that carries a formatted message.
+// The subject waits for a watch event.
+func (r *Result) NotReadyf(reason, format string, args ...any) *Result {
+	r.retry = false
+
+	return r.notReady(reason, sprintf(format, args...))
+}
+
+func (r *Result) notReady(reason, message string) *Result {
 	r.readiness = &Readiness{
 		Status:  metav1.ConditionFalse,
 		Ready:   false,
 		Reason:  reason,
-		Message: messageOf(errOrFormat, args),
+		Message: message,
 	}
 
 	return r
-}
-
-func messageOf(errOrFormat any, args []any) string {
-	switch v := errOrFormat.(type) {
-	case error:
-		return plain(v)
-	case string:
-		return sprintf(v, args...)
-	}
-
-	return fmt.Sprint(errOrFormat)
 }
 
 // Unknown overrides the computed Ready condition with an unknown one.
@@ -388,6 +405,9 @@ func (r *Result) Patched() []client.Object { return r.patched }
 
 // Deleted returns the objects recorded by Delete.
 func (r *Result) Deleted() []client.Object { return r.deleted }
+
+// Misuse describes a call chain that the Result ignored, or an empty string when there is none.
+func (r *Result) Misuse() string { return r.misuse }
 
 // Readiness returns the explicit Ready condition, or nil when none was set.
 func (r *Result) Readiness() *Readiness { return r.readiness }

@@ -11,9 +11,9 @@ error: api/v1/database.go already exists, nothing was written
 
 ---
 
-[TestMakeResourceRefusesBadInputWithAHelpLine/a_controllers_file_without_a_Controllers_function - 1]
-error: controllers/controllers.go has no Controllers function
-   = help: declare func Controllers(c *operator.Router, cfg *operator.Config) in controllers/controllers.go
+[TestMakeResourceRefusesBadInputWithAHelpLine/a_controllers_file_without_an_All_function - 1]
+error: controllers/controllers.go has no All function
+   = help: declare func All(c *operator.Router, cfg *operator.Config) in controllers/controllers.go
 
 ---
 

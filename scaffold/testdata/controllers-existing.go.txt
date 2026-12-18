@@ -8,7 +8,7 @@ import (
 	"app/controllers/cache"
 )
 
-// Controllers lists the controllers.
-func Controllers(c *operator.Router, cfg *operator.Config) {
+// All lists the controllers.
+func All(c *operator.Router, cfg *operator.Config) {
 	c.Reconcile(cache.Reconcile).Owns[corev1.Service]()
 }

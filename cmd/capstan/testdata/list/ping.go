@@ -15,5 +15,5 @@ func (ping) Description() string                         { return "Answer pong" 
 func (ping) Run(context.Context, *console.Console) error { return nil }
 
 func Options() operator.Options {
-	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{ping{}}}
+	return operator.Options{Controllers: controllers.All, Commands: []operator.Command{ping{}}}
 }

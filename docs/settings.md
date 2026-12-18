@@ -111,12 +111,12 @@ func Options() operator.Options {
 			cfg.Controllers.Concurrency = 4
 		},
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }
 ```
 
-The `Config` that the controllers receive in `Controllers(c, cfg)` is the same value, after `Configure` ran. To learn about concurrency, read [Controllers](controllers.md#setting-concurrency).
+The `Config` that the controllers receive in `All(c, cfg)` is the same value, after `Configure` ran. To learn about concurrency, read [Controllers](controllers.md#setting-concurrency).
 
 <a name="your-own-settings"></a>
 ## Your own settings
@@ -177,7 +177,7 @@ if err != nil {
 	return operator.Fail(err)
 }
 if team.Spec.Quota.CPU.Cmp(settings.Spec.MaxCPU) > 0 {
-	return operator.NotReady("QuotaTooLarge", "quota.cpu %s is above the limit of %s", team.Spec.Quota.CPU.String(), settings.Spec.MaxCPU.String())
+	return operator.NotReadyf("QuotaTooLarge", "quota.cpu %s is above the limit of %s", team.Spec.Quota.CPU.String(), settings.Spec.MaxCPU.String())
 }
 ```
 

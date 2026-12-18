@@ -1,11 +1,14 @@
 package scaffold
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -44,7 +47,7 @@ func TestAddControllerKeepsExistingEntriesAndImports(t *testing.T) {
 		`"app/controllers/database"`,
 		"c.Reconcile(cache.Reconcile).Owns[corev1.Service]()",
 		"c.Reconcile(database.Reconcile)\n",
-		"// Controllers lists the controllers.",
+		"// All lists the controllers.",
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("AddController() lacks %q:\n%s", want, got)
@@ -56,7 +59,7 @@ func TestAddControllerKeepsExistingEntriesAndImports(t *testing.T) {
 }
 
 func TestAddControllerAddsAnImportBlockWhenThereIsNone(t *testing.T) {
-	src := "package controllers\n\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n"
+	src := "package controllers\n\nfunc All(c *operator.Router, cfg *operator.Config) {}\n"
 
 	got, err := AddController([]byte(src), database(t))
 	if err != nil {
@@ -70,20 +73,32 @@ func TestAddControllerAddsAnImportBlockWhenThereIsNone(t *testing.T) {
 	}
 }
 
-func TestAddControllerRefusesWithoutAControllersFunction(t *testing.T) {
+func TestAddControllerRefusesWithoutAnAllFunction(t *testing.T) {
 	for name, src := range map[string]string{
 		"no func":        "package controllers\n",
-		"a var":          "package controllers\n\nvar Controllers = 3\n",
-		"a method":       "package controllers\n\nfunc (x T) Controllers() {}\n",
+		"a var":          "package controllers\n\nvar All = 3\n",
+		"a method":       "package controllers\n\nfunc (x T) All() {}\n",
 		"different name": "package controllers\n\nfunc Other() {}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := AddController([]byte(src), database(t))
 
-			if err == nil || !strings.Contains(err.Error(), "has no Controllers function") {
-				t.Errorf("AddController(%q) error = %v, want it to contain %q", src, err, "has no Controllers function")
+			if err == nil || !strings.Contains(err.Error(), "has no All function") {
+				t.Errorf("AddController(%q) error = %v, want it to contain %q", src, err, "has no All function")
 			}
 		})
+	}
+}
+
+func TestAddControllerTellsHowToRenameAControllersFunction(t *testing.T) {
+	src := "package controllers\n\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n"
+
+	_, err := AddController([]byte(src), database(t))
+
+	want := "rename func Controllers to func All in controllers/controllers.go and controllers.Controllers to controllers.All in bootstrap/app.go"
+	var d *diag.Diagnostic
+	if !errors.As(err, &d) || !slices.Contains(d.Helps, want) {
+		t.Errorf("AddController() error = %v, want a help line %q", err, want)
 	}
 }
 

@@ -2,6 +2,51 @@
 
 Each release lists its breaking changes here, oldest release first. Your agent applies every section newer than your starting version.
 
+## v0.1.16
+
+### The controllers function is named `All`
+
+**Search for:** `func Controllers(` in `controllers/controllers.go` and `controllers.Controllers` in `bootstrap/app.go`.
+
+```go
+// before
+func Controllers(c *operator.Router, cfg *operator.Config) {}
+Controllers: controllers.Controllers,
+// after
+func All(c *operator.Router, cfg *operator.Config) {}
+Controllers: controllers.All,
+```
+
+The `Controllers` field of `operator.Options` keeps its name. `capstan make:resource` refuses a file that still has `func Controllers`, and tells you to rename it.
+
+### `NotReady` takes an error, `NotReadyf` takes a format
+
+**Search for:** `NotReady(` calls with a string message.
+
+```go
+// before
+operator.NotReady("Frozen", "nothing is applied")
+operator.NotReady("Failed", err)
+// after
+operator.NotReadyf("Frozen", "nothing is applied")
+operator.NotReady("Failed", err)
+```
+
+The same split applies to the method: `result.NotReady(reason, err)` and `result.NotReadyf(reason, format, args...)`. A call with an error does not change.
+
+### `Ready` after `NotReady` fails the test
+
+**Search for:** a chain or an `if` where `.Ready(` runs on a result that already has `NotReady`.
+
+```go
+// before
+return operator.Apply(sts).NotReadyf("Waiting", "not yet").Ready("Done", "ok")
+// after
+return operator.Apply(sts).NotReadyf("Waiting", "not yet")
+```
+
+`NotReady` always won, and `Ready` was ignored without a word. Now `operatortest.Reconcile` and a cluster run fail with `Ready("Done") after NotReady("Waiting") is ignored, NotReady wins: return early instead`. In production, the operator logs the same text once per controller, at warn level.
+
 ## Next release
 
 ### Duration fields have `format: duration` in the CRD

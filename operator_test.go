@@ -237,7 +237,7 @@ func TestReconcileAndOwnsBuildAControllerThatRecordsTheOwnedKinds(t *testing.T) 
 
 const bootstrapFile = "package bootstrap\n\nimport \"operator\"\n\nfunc Options() operator.Options {\n\treturn operator.Options{Name: \"app\", Resources: []operator.Kind{}}\n}\n"
 
-const controllersFile = "package controllers\n\nimport \"operator\"\n\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n"
+const controllersFile = "package controllers\n\nimport \"operator\"\n\nfunc All(c *operator.Router, cfg *operator.Config) {}\n"
 
 func TestMakeResourceRefusesBadArguments(t *testing.T) {
 	tests := map[string]struct {

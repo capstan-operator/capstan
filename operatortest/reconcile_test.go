@@ -104,7 +104,7 @@ func TestAppliedFailsTheTestWhenTheNameIsAbsent(t *testing.T) {
 
 func TestResultKeepsTheReadinessOverride(t *testing.T) {
 	outcome := operatortest.Reconcile(t, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
-		return operator.Apply().NotReady("Waiting", "%d pods", 2)
+		return operator.Apply().NotReadyf("Waiting", "%d pods", 2)
 	}, subject())
 
 	got := outcome.Result.Readiness()
@@ -187,7 +187,7 @@ func TestPrunedIsEmptyWhenTheResultIsNotReady(t *testing.T) {
 		}, subject(), operatortest.WithOwned(existing)).Pruned[appsv1.StatefulSet]()
 	}
 
-	notReady := prune(func(r *operator.Result) *operator.Result { return r.NotReady("Waiting", "later") })
+	notReady := prune(func(r *operator.Result) *operator.Result { return r.NotReadyf("Waiting", "later") })
 	unknown := prune(func(r *operator.Result) *operator.Result { return r.Unknown("Offline", "retry") })
 	ready := prune(func(r *operator.Result) *operator.Result { return r.Ready("Done", "ok") })
 
@@ -350,7 +350,7 @@ func TestFailPreservesPlainErrorForBackoff(t *testing.T) {
 }
 
 func TestNotReadyAndUnknownShorthandsAndWarn(t *testing.T) {
-	nr := operator.NotReady("Pending", "waiting %d", 2).Warn()
+	nr := operator.NotReadyf("Pending", "waiting %d", 2).Warn()
 	gotNR := nr.Readiness()
 	if gotNR == nil || gotNR.Status != metav1.ConditionFalse || gotNR.Ready ||
 		gotNR.Reason != "Pending" || gotNR.Message != "waiting 2" {
@@ -375,7 +375,7 @@ func TestNotReadyAndUnknownShorthandsAndWarn(t *testing.T) {
 	if evs := operator.Apply().Warn().Events(); len(evs) != 0 {
 		t.Fatalf("Apply().Warn() events = %+v, want empty", evs)
 	}
-	if evs := operator.NotReady("", "no reason").Warn().Events(); len(evs) != 0 {
+	if evs := operator.NotReadyf("", "no reason").Warn().Events(); len(evs) != 0 {
 		t.Fatalf("NotReady empty reason Warn() events = %+v, want empty", evs)
 	}
 }

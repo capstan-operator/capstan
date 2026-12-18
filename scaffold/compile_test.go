@@ -25,7 +25,7 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	module := "github.com/capstan-operator/capstan/scaffold/" + filepath.ToSlash(root)
 
-	write(t, root, "controllers/controllers.go", "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\n// Controllers lists the controllers.\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n")
+	write(t, root, "controllers/controllers.go", "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\n// All lists the controllers.\nfunc All(c *operator.Router, cfg *operator.Config) {}\n")
 	writeSupportFiles(t, root, module)
 	kinds := []string{"Website", "Subject", "Resource", "Item", "Outcome", "Ready", "BackupJob", "Greeting"}
 	for _, kind := range kinds {

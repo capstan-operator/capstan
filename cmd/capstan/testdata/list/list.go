@@ -19,5 +19,5 @@ func (list) Run(_ context.Context, c *console.Console) error {
 }
 
 func Options() operator.Options {
-	return operator.Options{Controllers: controllers.Controllers, Commands: []operator.Command{list{}}}
+	return operator.Options{Controllers: controllers.All, Commands: []operator.Command{list{}}}
 }

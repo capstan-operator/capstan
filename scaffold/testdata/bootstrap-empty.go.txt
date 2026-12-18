@@ -15,6 +15,6 @@ func Options() operator.Options {
 
 		Resources: []operator.Kind{},
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }

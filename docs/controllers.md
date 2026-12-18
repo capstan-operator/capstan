@@ -66,7 +66,7 @@ import (
 	"team-operator/controllers/team"
 )
 
-func Controllers(c *operator.Router, cfg *operator.Config) {
+func All(c *operator.Router, cfg *operator.Config) {
 	c.Reconcile(team.Reconcile).
 		Owns[corev1.Namespace]().
 		Owns[rbacv1.RoleBinding]().

@@ -10,6 +10,6 @@ func Options() operator.Options {
 		Name:        "app",
 		Group:       "app.example.com",
 		Resources:   []operator.Kind{},
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }

@@ -27,7 +27,7 @@ type edit struct {
 	text     string
 }
 
-// AddController adds the controller of r to the Controllers function of a controllers.go source.
+// AddController adds the controller of r to the All function of a controllers.go source.
 func AddController(src []byte, r Resource) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, controllersFile, src, parser.ParseComments)
@@ -64,13 +64,24 @@ func AddController(src []byte, r Resource) ([]byte, error) {
 }
 
 func controllersFunc(file *ast.File) (*ast.FuncDecl, error) {
+	if fn := topLevelFunc(file, "All"); fn != nil {
+		return fn, nil
+	}
+	if topLevelFunc(file, "Controllers") != nil {
+		return nil, refuse(controllersFile+" has func Controllers, which is now named All", "rename func Controllers to func All in "+controllersFile+" and controllers.Controllers to controllers.All in "+bootstrapFile)
+	}
+
+	return nil, refuse(controllersFile+" has no All function", "declare func All(c *operator.Router, cfg *operator.Config) in "+controllersFile)
+}
+
+func topLevelFunc(file *ast.File, name string) *ast.FuncDecl {
 	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "Controllers" && fn.Body != nil {
-			return fn, nil
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == name && fn.Body != nil {
+			return fn
 		}
 	}
 
-	return nil, refuse(controllersFile+" has no Controllers function", "declare func Controllers(c *operator.Router, cfg *operator.Config) in "+controllersFile)
+	return nil
 }
 
 func existingImports(file *ast.File) []importSpec {

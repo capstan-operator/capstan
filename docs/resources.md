@@ -95,7 +95,7 @@ func Options() operator.Options {
 			operator.KindOf(v1alpha1.GroupVersion, &v1alpha1.Team{}),
 		},
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }
 ```
