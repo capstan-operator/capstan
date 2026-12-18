@@ -47,6 +47,29 @@ return operator.Apply(sts).NotReadyf("Waiting", "not yet")
 
 `NotReady` always won, and `Ready` was ignored without a word. Now `operatortest.Reconcile` and a cluster run fail with `Ready("Done") after NotReady("Waiting") is ignored, NotReady wins: return early instead`. In production, the operator logs the same text once per controller, at warn level.
 
+## v0.1.17
+
+### `Columns()` is the full list of columns
+
+**Search for:** `Columns()`.
+
+```go
+// before
+func (*Team) Columns() []operator.Column {
+	return []operator.Column{{Name: "Namespace", JSONPath: ".status.namespace"}}
+}
+// after
+func (*Team) Columns() []operator.Column {
+	return []operator.Column{
+		operator.ReadyColumn(),
+		{Name: "Namespace", JSONPath: ".status.namespace"},
+		operator.AgeColumn(),
+	}
+}
+```
+
+The framework no longer adds `Ready` and `Age` around the columns of a kind that has `Columns()`. A kind without `Columns()` does not change. Use `operator.ReadyReason(name)` or `operator.ReadyMessage(name)` to show the reason or the message of the `Ready` condition.
+
 ## Next release
 
 ### Duration fields have `format: duration` in the CRD

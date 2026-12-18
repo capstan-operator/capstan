@@ -215,12 +215,16 @@ Now `kubectl get tm` works.
 <a name="printer-columns"></a>
 ### Printer columns
 
-When the status has a `Ready` condition, `kubectl get` shows a `Ready` column and an `Age` column. Add `Columns` to show more.
+A kind without `Columns` gets a `Ready` column and an `Age` column when the status has a `Ready` condition. A kind with `Columns` gets exactly the list it returns after `NAME`, and nothing else.
 
 ```go
 // api/v1alpha1/team.go
 func (*Team) Columns() []operator.Column {
-	return []operator.Column{{Name: "Namespace", JSONPath: ".status.namespace"}}
+	return []operator.Column{
+		operator.ReadyColumn(),
+		{Name: "Namespace", JSONPath: ".status.namespace"},
+		operator.AgeColumn(),
+	}
 }
 ```
 
@@ -234,7 +238,35 @@ alpha   True    team-alpha   5s
 beta    True    team-beta    5s
 ```
 
-The framework places your columns between `Ready` and `Age`. A column has the type `string` unless you set `Type`.
+Four helpers build the usual columns.
+
+| Helper | Column |
+|---|---|
+| `operator.ReadyColumn()` | `Ready`, the status of the `Ready` condition |
+| `operator.AgeColumn()` | `Age`, the age of the object |
+| `operator.ReadyReason(name)` | the reason of the `Ready` condition |
+| `operator.ReadyMessage(name)` | the message of the `Ready` condition |
+
+To show the reason instead of the status, use `ReadyReason`. This example ends with `AgeColumn`, because a list that leaves it out has no age.
+
+```go
+// api/v1alpha1/team.go
+func (*Team) Columns() []operator.Column {
+	return []operator.Column{
+		operator.ReadyReason("Status"),
+		{Name: "Namespace", JSONPath: ".status.namespace"},
+		operator.AgeColumn(),
+	}
+}
+```
+
+```text
+NAME    STATUS   NAMESPACE    AGE
+alpha   Ready    team-alpha   5s
+beta    Ready    team-beta    5s
+```
+
+A column has the type `string` unless you set `Type`.
 
 <a name="cluster-scoped-resources"></a>
 ### Cluster-scoped resources
