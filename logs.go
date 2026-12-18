@@ -91,6 +91,9 @@ func (r *Request) Logs(pod string, opts ...LogOption) (string, error) {
 type logSource func(app *application) (LogReader, error)
 
 func (r *Request) readLogs(pod string, opts []LogOption, source logSource) (string, error) {
+	if err := refuseAllNamespaces("Logs", opts); err != nil {
+		return "", err
+	}
 	namespace := r.namespaceOf(opts)
 	if namespace == "" {
 		return "", errors.New("Logs needs a namespaced subject or operator.In")

@@ -44,7 +44,7 @@ type CustomType struct {
 	Object       client.Object
 }
 
-// Kind is one element of Options.Resources: a resource type and its group version.
+// Kind is one element of Options.Resources or Options.Requires: a resource type and its group version.
 type Kind struct {
 	gv  schema.GroupVersion
 	obj runtime.Object
@@ -56,10 +56,12 @@ func KindOf(gv schema.GroupVersion, obj runtime.Object) Kind {
 }
 
 type kindSet struct {
-	links  []conversionLink
-	scheme *runtime.Scheme
-	custom []CustomType
-	seen   map[reflect.Type]bool
+	links    []conversionLink
+	scheme   *runtime.Scheme
+	custom   []CustomType
+	required []CustomType
+	seen     map[reflect.Type]bool
+	owned    map[reflect.Type]bool
 }
 
 func newScheme() *runtime.Scheme {
@@ -74,39 +76,76 @@ func newScheme() *runtime.Scheme {
 	return s
 }
 
-func newKindSet(resources []Kind, conversions []Conversion) (*kindSet, error) {
-	set := &kindSet{scheme: newScheme(), seen: map[reflect.Type]bool{}}
+func newKindSet(resources, requires []Kind, conversions []Conversion) (*kindSet, error) {
+	set := &kindSet{scheme: newScheme(), seen: map[reflect.Type]bool{}, owned: map[reflect.Type]bool{}}
 	for _, c := range conversions {
 		set.links = append(set.links, c.link)
 	}
-	byGroup := map[schema.GroupVersion][]runtime.Object{}
-	var order []schema.GroupVersion
-	for _, k := range resources {
-		if _, ok := byGroup[k.gv]; !ok {
-			order = append(order, k.gv)
-		}
-		byGroup[k.gv] = append(byGroup[k.gv], k.obj)
+	if err := refuseSharedKinds(resources, requires); err != nil {
+		return nil, err
 	}
-	for _, gv := range order {
-		if err := set.add(gv, byGroup[gv]); err != nil {
-			return nil, err
-		}
+	if err := set.addAll(resources, false); err != nil {
+		return nil, err
+	}
+	if err := set.addAll(requires, true); err != nil {
+		return nil, err
 	}
 
 	return set, nil
 }
 
-func (s *kindSet) add(gv schema.GroupVersion, objs []runtime.Object) error {
+func refuseSharedKinds(resources, requires []Kind) error {
+	owned := map[reflect.Type]bool{}
+	for _, k := range resources {
+		owned[reflect.TypeOf(k.obj)] = true
+	}
+	for _, k := range requires {
+		if t := reflect.TypeOf(k.obj); owned[t] {
+			return fmt.Errorf("%s is in both Resources and Requires: Resources is for kinds this operator defines, Requires for kinds another project defines", t.Elem().Name())
+		}
+	}
+
+	return nil
+}
+
+func (s *kindSet) addAll(kinds []Kind, required bool) error {
+	byGroup := map[schema.GroupVersion][]Kind{}
+	var order []schema.GroupVersion
+	for _, k := range kinds {
+		if _, ok := byGroup[k.gv]; !ok {
+			order = append(order, k.gv)
+		}
+		byGroup[k.gv] = append(byGroup[k.gv], k)
+	}
+	for _, gv := range order {
+		if err := s.add(gv, byGroup[gv], required); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *kindSet) add(gv schema.GroupVersion, kinds []Kind, required bool) error {
+	objs := make([]runtime.Object, len(kinds))
+	for i, k := range kinds {
+		objs[i] = k.obj
+	}
 	lists, err := s.listsOf(objs)
 	if err != nil {
 		return err
 	}
-	for _, obj := range objs {
-		s.scheme.AddKnownTypes(gv, obj)
+	for _, k := range kinds {
+		s.scheme.AddKnownTypes(gv, k.obj)
 
-		t := reflect.TypeOf(obj)
-		if o, ok := obj.(client.Object); ok && !s.seen[t] {
-			s.custom = append(s.custom, CustomType{GroupVersion: gv, Object: o})
+		t := reflect.TypeOf(k.obj)
+		if o, ok := k.obj.(client.Object); ok && !s.seen[t] {
+			if required {
+				s.required = append(s.required, CustomType{GroupVersion: gv, Object: o})
+			} else {
+				s.custom = append(s.custom, CustomType{GroupVersion: gv, Object: o})
+				s.owned[t] = true
+			}
 		}
 		s.seen[t] = true
 	}
@@ -147,10 +186,14 @@ func (s *kindSet) listsOf(objs []runtime.Object) (map[string]runtime.Object, err
 }
 
 func (s *kindSet) isCustom(obj client.Object) bool {
+	return s.owned[reflect.TypeOf(obj)]
+}
+
+func (s *kindSet) isRegistered(obj client.Object) bool {
 	return s.seen[reflect.TypeOf(obj)]
 }
 
-// Scheme returns the scheme of the built-in kinds and of the kinds in o.Resources. It panics when a resource has no list type.
+// Scheme returns the scheme of the built-in kinds and of the kinds in o.Resources and o.Requires. It panics when a resource has no list type.
 func (o Options) Scheme() *runtime.Scheme {
 	return o.mustKinds().scheme
 }
@@ -160,10 +203,15 @@ func (o Options) CustomTypes() []CustomType {
 	return slices.Clone(o.mustKinds().custom)
 }
 
+// RequiredTypes lists the resource kinds in o.Requires, in order.
+func (o Options) RequiredTypes() []CustomType {
+	return slices.Clone(o.mustKinds().required)
+}
+
 func (o Options) mustKinds() *kindSet {
-	set, err := newKindSet(o.Resources, o.Conversions)
+	set, err := newKindSet(o.Resources, o.Requires, o.Conversions)
 	if err != nil {
-		panic(fmt.Sprintf("operator.Options.Resources: %v", err))
+		panic(fmt.Sprintf("operator.Options: %v", err))
 	}
 
 	return set

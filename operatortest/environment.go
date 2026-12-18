@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
@@ -55,6 +56,11 @@ func (e environment) installCRDs(opts operator.Options) error {
 	if err != nil {
 		return err
 	}
+	required, err := requiredDefinitions(opts)
+	if err != nil {
+		return err
+	}
+	crds = append(crds, required...)
 	if len(crds) == 0 {
 		return nil
 	}
@@ -67,4 +73,17 @@ func (e environment) installCRDs(opts operator.Options) error {
 
 func assetsDirectory() (string, error) {
 	return internalenvtest.Assets(context.Background(), internalenvtest.Options{})
+}
+
+func requiredDefinitions(opts operator.Options) ([]*apiextensionsv1.CustomResourceDefinition, error) {
+	var defs []*apiextensionsv1.CustomResourceDefinition
+	for _, t := range opts.RequiredTypes() {
+		def, err := crd.For(t.GroupVersion, t.Object)
+		if err != nil {
+			return nil, err
+		}
+		defs = append(defs, def)
+	}
+
+	return crd.Merge(defs, crd.ConversionService{})
 }

@@ -25,6 +25,7 @@ type Options struct {
 	Name        string
 	Group       string
 	Resources   []Kind
+	Requires    []Kind
 	Conversions []Conversion
 	Services    func(env *Env, app *App) any
 	Configure   func(cfg *Config)

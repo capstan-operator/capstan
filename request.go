@@ -68,17 +68,36 @@ func undeclaredIndex(sample client.Object, index string) error {
 type ReadOption func(*readOptions)
 
 type readOptions struct {
-	namespace string
-	logs      LogOptions
+	namespace     string
+	allNamespaces bool
+	logs          LogOptions
 }
 
-// In reads from the namespace instead of the namespace of the subject.
+// In reads from the namespace instead of the namespace of the subject. The last of In and InAllNamespaces wins.
 func In(namespace string) ReadOption {
-	return func(o *readOptions) { o.namespace = namespace }
+	return func(o *readOptions) { o.namespace, o.allNamespaces = namespace, false }
+}
+
+// InAllNamespaces makes List, ListBy and ListKind read every namespace the cache watches. Get and GetKind refuse it.
+func InAllNamespaces() ReadOption {
+	return func(o *readOptions) { o.namespace, o.allNamespaces = "", true }
 }
 
 func (r *Request) namespaceOf(opts []ReadOption) string {
-	return cmp.Or(applyReadOptions(opts).namespace, r.subject.GetNamespace())
+	o := applyReadOptions(opts)
+	if o.allNamespaces {
+		return ""
+	}
+
+	return cmp.Or(o.namespace, r.subject.GetNamespace())
+}
+
+func refuseAllNamespaces(read string, opts []ReadOption) error {
+	if applyReadOptions(opts).allNamespaces {
+		return fmt.Errorf("%s reads one object and needs one namespace, InAllNamespaces works with List, ListBy and ListKind", read)
+	}
+
+	return nil
 }
 
 func applyReadOptions(opts []ReadOption) readOptions {
@@ -113,7 +132,7 @@ func newRequest(ctx context.Context, subject client.Object, owned ...client.Obje
 			r.owned = append(r.owned, o)
 		}
 	}
-	r.get = memoryGetter(subject, r.owned)
+	r.get = memoryGetter(r.owned)
 
 	return r
 }
@@ -218,7 +237,7 @@ func (r *Request) ReadyDuration(reason string) time.Duration {
 }
 
 // List returns the objects of kind U that carry every label of selector, read from the cache.
-// A nil selector matches every object. A namespaced subject sees its own namespace, a cluster-scoped subject sees all.
+// A nil selector matches every object. A namespaced subject sees its own namespace, a cluster-scoped subject sees all, and InAllNamespaces gives all to either.
 // U must be declared on the controller with Owns, Reads, Patches or Watches.
 func (r *Request) List[U any, PU interface {
 	*U
@@ -246,7 +265,7 @@ func (r *Request) List[U any, PU interface {
 }
 
 // ListBy returns the objects of kind U whose index has value, read from the cache.
-// A namespaced subject sees its own namespace, a cluster-scoped subject sees all.
+// A namespaced subject sees its own namespace, a cluster-scoped subject sees all, and InAllNamespaces gives all to either.
 // The controller must declare the index with Index.
 func (r *Request) ListBy[U any, PU interface {
 	*U
@@ -288,6 +307,9 @@ func (r *Request) getVia[U any, PU interface {
 }](name, via string, opts ...ReadOption) (*U, error) {
 	if r.get == nil {
 		return nil, errors.New("Get has no reader, run the request in a cluster or build it with NewRequest")
+	}
+	if err := refuseAllNamespaces(via, opts); err != nil {
+		return nil, err
 	}
 	sample, namespace := PU(new(U)), r.namespaceOf(opts)
 	obj, err := r.get(r.ctx, sample, name, namespace)
@@ -364,7 +386,7 @@ func (r *Request) Reading(objs ...client.Object) *Request {
 				!labels.SelectorFromSet(selector).Matches(labels.Set(o.GetLabels())) {
 				continue
 			}
-			if !visibleFrom(r.subject, namespace, o) {
+			if !visibleFrom(namespace, o) {
 				continue
 			}
 			out = append(out, o)
@@ -372,7 +394,7 @@ func (r *Request) Reading(objs ...client.Object) *Request {
 
 		return out, nil
 	}
-	r.get = memoryGetter(r.subject, r.owned, objs)
+	r.get = memoryGetter(r.owned, objs)
 	r.listBy = func(_ context.Context, sample client.Object, index, value, namespace string) ([]client.Object, error) {
 		fn, ok := r.indexFns[indexID{kindOf(sample), index}]
 		if !ok {
@@ -380,7 +402,7 @@ func (r *Request) Reading(objs ...client.Object) *Request {
 		}
 		var out []client.Object
 		for _, o := range objs {
-			if reflect.TypeOf(o) == reflect.TypeOf(sample) && visibleFrom(r.subject, namespace, o) && slices.Contains(fn(o), value) {
+			if reflect.TypeOf(o) == reflect.TypeOf(sample) && visibleFrom(namespace, o) && slices.Contains(fn(o), value) {
 				out = append(out, o)
 			}
 		}
@@ -405,20 +427,16 @@ func (r *Request) ReadingIndex[U any, PU interface {
 	return r
 }
 
-func visibleFrom(subject client.Object, namespace string, o client.Object) bool {
-	if namespace == "" {
-		namespace = subject.GetNamespace()
-	}
-
+func visibleFrom(namespace string, o client.Object) bool {
 	return namespace == "" || o.GetNamespace() == "" || o.GetNamespace() == namespace
 }
 
-func memoryGetter(subject client.Object, sources ...[]client.Object) getFunc {
+func memoryGetter(sources ...[]client.Object) getFunc {
 	return func(_ context.Context, sample client.Object, name, namespace string) (client.Object, error) {
 		wantType := reflect.TypeOf(sample)
 		for _, objs := range sources {
 			for _, o := range objs {
-				if reflect.TypeOf(o) != wantType || o.GetName() != name || !visibleFrom(subject, namespace, o) {
+				if reflect.TypeOf(o) != wantType || o.GetName() != name || !visibleFrom(namespace, o) {
 					continue
 				}
 

@@ -70,6 +70,42 @@ func (*Team) Columns() []operator.Column {
 
 The framework no longer adds `Ready` and `Age` around the columns of a kind that has `Columns()`. A kind without `Columns()` does not change. Use `operator.ReadyReason(name)` or `operator.ReadyMessage(name)` to show the reason or the message of the `Ready` condition.
 
+## v0.1.18
+
+### `Options.Requires` declares a kind of another project
+
+**Search for:** a `KindOf` line in `Resources` for a kind whose CRD another project ships, and a copy of that CRD in your `deploy/` folder.
+
+```go
+// before
+Resources: []operator.Kind{
+	operator.KindOf(v1.GroupVersion, &v1.VirtualCluster{}),
+	operator.KindOf(k3k.GroupVersion, &k3k.Cluster{}),
+},
+// after
+Resources: []operator.Kind{
+	operator.KindOf(v1.GroupVersion, &v1.VirtualCluster{}),
+},
+Requires: []operator.Kind{
+	operator.KindOf(k3k.GroupVersion, &k3k.Cluster{}),
+},
+```
+
+A required kind joins the scheme, so `Owns`, `Reads`, `Apply` and the generated RBAC work as for your own kinds. The framework writes no CRD for it. At start, `run` and `dev` fail when the cluster does not serve it. A type in both `Resources` and `Requires` is an error.
+
+What to do:
+
+1. Move the `KindOf` line from `Resources` to `Requires`.
+2. Delete the CRD of that kind from your `deploy/` folder, then run `capstan build`.
+3. Install the CRD of the other project in the cluster before you start the operator.
+### `operator.InAllNamespaces()` lists every namespace
+
+**Search for:** a `List` from a namespaced subject that must see other namespaces, done today with a second client or an index on a cluster-scoped copy.
+
+`r.List[v1.Site](nil, operator.InAllNamespaces())` reads every namespace from the cache. `ListBy` and `ListKind` take it too. `Get`, `Require`, `Exists` and `GetKind` return an error with it.
+
+What to do: replace the workaround with the option. Nothing changes for a read without it.
+
 ## Next release
 
 ### Duration fields have `format: duration` in the CRD

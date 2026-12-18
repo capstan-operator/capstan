@@ -23,7 +23,7 @@ var (
 
 func assertCopiesOfRegisteredResources(t testing.TB, opts operator.Options) {
 	t.Helper()
-	for _, custom := range opts.CustomTypes() {
+	for _, custom := range append(opts.CustomTypes(), opts.RequiredTypes()...) {
 		if err := copyProblem(custom.Object); err != nil {
 			t.Fatalf("%v", err)
 		}

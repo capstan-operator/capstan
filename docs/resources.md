@@ -16,6 +16,7 @@
     - [Cluster-scoped resources](#cluster-scoped-resources)
 - [Scaling with kubectl](#scaling-with-kubectl)
 - [Changing the generated schema](#changing-the-generated-schema)
+- [Resources of another project](#resources-of-another-project)
 - [Testing resources](#testing-resources)
 
 <a name="introduction"></a>
@@ -324,10 +325,37 @@ func (s *TeamSpec) Schema(props *apiextensionsv1.JSONSchemaProps) {
 
 Rules cannot reach the items of a list of strings, so `Schema` limits the length of each member here. The framework calls `Schema` after it applies the rules. To mark a kind as deprecated, read [API Versions](versions.md).
 
+<a name="resources-of-another-project"></a>
+## Resources of another project
+
+Your operator may own objects of a kind that another project defines, such as a `Cluster` of `k3k.io`. That project ships the CRD. If you list the kind in `Resources`, the framework writes a second CRD for it.
+
+List it in `Requires` instead.
+
+```go
+// bootstrap/app.go
+Resources: []operator.Kind{
+	operator.KindOf(v1.GroupVersion, &v1.VirtualCluster{}),
+},
+Requires: []operator.Kind{
+	operator.KindOf(k3k.GroupVersion, &k3k.Cluster{}),
+},
+```
+
+The type declares only the fields you read and write. Give it `operator.Resource` and a `DeepCopyObject` that returns `operator.Copy`, as for any resource. For a cluster-scoped kind, add a `Scope` method.
+
+A required kind joins the scheme. `Owns`, `Reads`, `Watches`, `Apply`, owner references, pruning and the generated RBAC work as for your own kinds. The framework writes no CRD for it. `capstan build`, `capstan dev`, the version checks, conversions and `make:version` skip it.
+
+At start, `capstan run` and `capstan dev` check that the cluster serves each required kind. They stop with `k3k.io/v1beta1 Cluster is not served by the cluster; install it first` when it does not. Install the CRD of the other project yourself.
+
+A type cannot be in both `Resources` and `Requires`. The framework refuses it and names the type.
+
 <a name="testing-resources"></a>
 ## Testing resources
 
 Every test that boots the operator also checks the copy of each registered resource. `operatortest.New` fails the test when a copy is not equal to the original or shares memory with it.
+
+`operatortest.New` installs a CRD in the test cluster for each required kind, built from your type, so a reconcile can apply it. This is test setup only: the framework never writes that CRD for you.
 
 To see what a user would see, create an object with only the fields it requires and read it back. The API server fills in the defaults.
 

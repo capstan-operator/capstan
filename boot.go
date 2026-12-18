@@ -42,9 +42,9 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 	if err := checkResources(opts); err != nil {
 		return ctx, err
 	}
-	kinds, err := newKindSet(opts.Resources, opts.Conversions)
+	kinds, err := newKindSet(opts.Resources, opts.Requires, opts.Conversions)
 	if err != nil {
-		return ctx, fmt.Errorf("Options.Resources: %w", err)
+		return ctx, fmt.Errorf("Options: %w", err)
 	}
 
 	env := ReadEnv()

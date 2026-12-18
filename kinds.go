@@ -23,6 +23,9 @@ func (r *Request) GetKind(gvk schema.GroupVersionKind, name string, opts ...Read
 	if r.getKind == nil {
 		return nil, errors.New("GetKind has no reader, run the request in a cluster or give it objects with Reading")
 	}
+	if err := refuseAllNamespaces("GetKind", opts); err != nil {
+		return nil, err
+	}
 	namespace := r.namespaceOf(opts)
 	obj, err := r.getKind(r.ctx, gvk, name, namespace)
 	r.trace.gotKind(gvk, namespace, name, err == nil && obj != nil, err)
@@ -35,7 +38,7 @@ func (r *Request) GetKind(gvk schema.GroupVersionKind, name string, opts ...Read
 }
 
 // ListKind returns the objects of a kind that has no Go type and carry every label of selector. A nil selector matches every object.
-// A namespaced subject sees its own namespace, a cluster-scoped subject sees all.
+// A namespaced subject sees its own namespace, a cluster-scoped subject sees all, and InAllNamespaces gives all to either.
 // The controller or the webhook must declare the kind with ReadsKind, WatchesKind or ReadsAllKinds.
 func (r *Request) ListKind(gvk schema.GroupVersionKind, selector map[string]string, opts ...ReadOption) ([]unstructured.Unstructured, error) {
 	if r.listKind == nil {
@@ -63,7 +66,7 @@ func (r *Request) readKindsFrom(objs []client.Object) {
 	}
 	r.getKind = func(_ context.Context, gvk schema.GroupVersionKind, name, namespace string) (*unstructured.Unstructured, error) {
 		for _, u := range kinds {
-			if u.GroupVersionKind() == gvk && u.GetName() == name && visibleFrom(r.subject, namespace, u) {
+			if u.GroupVersionKind() == gvk && u.GetName() == name && visibleFrom(namespace, u) {
 				return u, nil
 			}
 		}
@@ -73,7 +76,7 @@ func (r *Request) readKindsFrom(objs []client.Object) {
 	r.listKind = func(_ context.Context, gvk schema.GroupVersionKind, selector map[string]string, namespace string) ([]unstructured.Unstructured, error) {
 		var out []unstructured.Unstructured
 		for _, u := range kinds {
-			if u.GroupVersionKind() == gvk && labels.SelectorFromSet(selector).Matches(labels.Set(u.GetLabels())) && visibleFrom(r.subject, namespace, u) {
+			if u.GroupVersionKind() == gvk && labels.SelectorFromSet(selector).Matches(labels.Set(u.GetLabels())) && visibleFrom(namespace, u) {
 				out = append(out, *u)
 			}
 		}

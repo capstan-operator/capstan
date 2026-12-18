@@ -154,7 +154,7 @@ quotas, err := r.List[corev1.ResourceQuota](operator.Labels(team))
 
 The result is a slice of pointers. `operator.Labels(team)` is the selector that matches what the framework applied for this `Team`.
 
-A namespaced subject lists its own namespace. A cluster-scoped subject, such as a `Team`, lists all namespaces.
+A namespaced subject lists its own namespace. A cluster-scoped subject, such as a `Team`, lists all namespaces. To list all namespaces from a namespaced subject, pass `operator.InAllNamespaces()`. See [Reading across namespaces](#reading-across-namespaces).
 
 <a name="finding-objects-by-a-field"></a>
 ## Finding objects by a field
@@ -183,7 +183,7 @@ func Reconcile(r *operator.Request, secret *corev1.Secret) *operator.Result {
 }
 ```
 
-`Index` is also `Reads` for the kind, so use `Watches` as well when a change to the teams must run the reconcile again. `ListBy` follows the rules of `List`: a namespaced subject sees its own namespace, and `operator.In` changes it.
+`Index` is also `Reads` for the kind, so use `Watches` as well when a change to the teams must run the reconcile again. `ListBy` follows the rules of `List`: a namespaced subject sees its own namespace, and `operator.In` and `operator.InAllNamespaces` change it.
 
 Two controllers can declare the same index name for the same kind only with the same function. Otherwise the operator stops at startup. `ListBy` on an index that the controller did not declare returns an error with the name of the index and the `Index` call to add.
 
@@ -198,6 +198,17 @@ source, err := r.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platf
 ```
 
 `operator.In` works on `Get`, `Require`, `Exists` and `List`. A cluster-scoped kind ignores it. `capstan build` gives the operator a ClusterRole instead of a Role for a kind that you read across namespaces.
+
+To list the objects of every namespace, pass `operator.InAllNamespaces()`. Say a `Site` must refuse a hostname that a `Site` in another namespace already uses:
+
+```go
+// controllers/site/hostname.go
+sites, err := r.List[v1.Site](nil, operator.InAllNamespaces())
+```
+
+`operator.InAllNamespaces()` works on `List`, `ListBy` and `ListKind`, for a namespaced or a cluster-scoped subject. `Get`, `Require`, `Exists`, `GetKind` and `Logs` return an error, because they read one object in one namespace. The last of `In` and `InAllNamespaces` wins.
+
+A change to a listed object in any namespace runs the reconcile again, as for any `List`. When `WATCH_NAMESPACE` limits the operator, the cache holds only those namespaces, so `InAllNamespaces()` lists only them.
 
 <a name="declaring-what-you-read"></a>
 ## Declaring what you read

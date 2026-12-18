@@ -53,16 +53,16 @@ func usedKinds(router *Router) []client.Object {
 }
 
 func checkResources(opts Options) error {
-	set, err := newKindSet(opts.Resources, opts.Conversions)
+	set, err := newKindSet(opts.Resources, opts.Requires, opts.Conversions)
 	if err != nil {
-		return fmt.Errorf("Options.Resources: %w", err)
+		return fmt.Errorf("Options: %w", err)
 	}
 
 	var errs []error
 	reported := map[reflect.Type]bool{}
 	for _, obj := range usedKinds(routerOf(opts)) {
 		typ := reflect.TypeOf(obj)
-		if reported[typ] || !embedsResource(typ) || set.isCustom(obj) {
+		if reported[typ] || !embedsResource(typ) || set.isRegistered(obj) {
 			continue
 		}
 		reported[typ] = true
