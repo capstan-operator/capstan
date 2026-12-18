@@ -205,6 +205,6 @@ func TestACertificateWithoutNamesIsNotReadyNoDNSNames(t *testing.T) {
 
 A failure that retries has `outcome.Result.Err()` set and no readiness. A condition error with `RetryAfter` shows its delay in `outcome.RequeueAfter()`.
 
-To see what a user sees, assert the condition in a feature test with `cluster.AssertCondition`. To check that a secret stays hidden, read the message of the condition with `cluster.AssertThat` and look for `[redacted]`.
+To see what a user sees, assert the condition in a feature test with `cluster.AssertReady` or `cluster.AssertNotReady`. To check that a secret stays hidden, read the message of the condition with `cluster.AssertThat` and look for `[redacted]`.
 
 To learn more, check out the guide's section on [Results and Status](results.md#overriding-ready).

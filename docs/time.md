@@ -153,11 +153,11 @@ func TestASandboxScalesToZeroOnceItsTTLHasPassed(t *testing.T) {
 	cluster := tests.New(t)
 	cluster.FreezeTime()
 	cluster.Create(factory.Sandbox())
-	cluster.AssertCondition[v1.Sandbox]("preview-42", "Ready", metav1.ConditionFalse, "Progressing")
+	cluster.AssertNotReady[v1.Sandbox]("preview-42", "Progressing")
 
 	cluster.Travel(3 * time.Hour)
 
-	cluster.AssertCondition[v1.Sandbox]("preview-42", "Ready", metav1.ConditionFalse, "Expired")
+	cluster.AssertNotReady[v1.Sandbox]("preview-42", "Expired")
 	cluster.AssertThat[appsv1.Deployment]("preview-42", "no replicas", func(d *appsv1.Deployment) bool {
 		return *d.Spec.Replicas == 0
 	})

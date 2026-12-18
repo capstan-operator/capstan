@@ -15,6 +15,8 @@ import (
 	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -571,6 +573,46 @@ func (c *Cluster) AssertCondition[T any, PT interface {
 		ok := found.Status == status && (len(reasons) == 0 || slices.Contains(reasons, found.Reason))
 
 		return ok, fmt.Sprintf("%s=%s reason %s message %q", found.Type, found.Status, found.Reason, found.Message)
+	})
+}
+
+// AssertReady fails the test unless the object has its Ready condition True with that reason, polling until it does.
+func (c *Cluster) AssertReady[T any, PT interface {
+	*T
+	client.Object
+}](name, reason string) {
+	c.t.Helper()
+	c.AssertCondition[T, PT](name, "Ready", metav1.ConditionTrue, reason)
+}
+
+// AssertNotReady fails the test unless the object has its Ready condition False with that reason, polling until it does.
+func (c *Cluster) AssertNotReady[T any, PT interface {
+	*T
+	client.Object
+}](name, reason string) {
+	c.t.Helper()
+	c.AssertCondition[T, PT](name, "Ready", metav1.ConditionFalse, reason)
+}
+
+// AssertReconciled fails the test unless the operator has handled the current generation of the object, polling until status.observedGeneration equals metadata.generation.
+func (c *Cluster) AssertReconciled[T any, PT interface {
+	*T
+	client.Object
+}](name string) {
+	c.t.Helper()
+	c.boot()
+	c.eventually(fmt.Sprintf("%T %q to be reconciled", new(T), name), func(ctx context.Context) (bool, string) {
+		obj := PT(new(T))
+		if err := c.client.Get(ctx, c.keyOf(obj, name), obj); err != nil {
+			return false, err.Error()
+		}
+		fields, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+		if err != nil {
+			return false, err.Error()
+		}
+		observed, _, _ := unstructured.NestedInt64(fields, "status", "observedGeneration")
+
+		return obj.GetGeneration() > 0 && observed == obj.GetGeneration(), fmt.Sprintf("generation %d, observed %d", obj.GetGeneration(), observed)
 	})
 }
 

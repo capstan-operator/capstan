@@ -53,3 +53,24 @@ func (o *Operator) AssertMetric(name string, value float64) {
 		return false, "no metric with that name"
 	})
 }
+
+// AssertNoMetric fails the test unless the cluster has no series of the metric, polling until none is left.
+// A gauge whose series were all deleted is not gathered at all, so this holds after Delete on every series.
+func (o *Operator) AssertNoMetric(name string) {
+	c := o.cluster
+	c.t.Helper()
+	c.boot()
+	c.eventually(fmt.Sprintf("metric %s to have no series", name), func(context.Context) (bool, string) {
+		families, err := c.metrics.Gather()
+		if err != nil {
+			return false, err.Error()
+		}
+		for _, family := range families {
+			if family.GetName() == name {
+				return false, fmt.Sprintf("%d series", len(family.GetMetric()))
+			}
+		}
+
+		return true, ""
+	})
+}

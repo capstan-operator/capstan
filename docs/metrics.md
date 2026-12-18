@@ -170,3 +170,5 @@ func TestACertificateCountsItsFirstIssue(t *testing.T) {
 ```
 
 For a histogram, the value is the number of observations. For a gauge, it is the current value.
+
+`cluster.Operator().AssertNoMetric` polls until the metric has no series. Use it after `Delete` on every series of a gauge, because Prometheus does not gather a gauge that has none.

@@ -118,6 +118,31 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 	return &Outcome{t: t, Result: result, owned: s.owned}
 }
 
+// AssertReady fails the test unless the result sets Ready to true with that reason.
+func (o *Outcome) AssertReady(reason string) {
+	o.t.Helper()
+	o.assertReadiness(true, reason)
+}
+
+// AssertNotReady fails the test unless the result sets Ready to false with that reason.
+func (o *Outcome) AssertNotReady(reason string) {
+	o.t.Helper()
+	o.assertReadiness(false, reason)
+}
+
+func (o *Outcome) assertReadiness(ready bool, reason string) {
+	o.t.Helper()
+	got := o.Result.Readiness()
+	if got == nil {
+		o.t.Fatalf("the result sets no Ready override, want ready=%t with reason %q", ready, reason)
+
+		return
+	}
+	if got.Ready != ready || got.Reason != reason {
+		o.t.Fatalf("the result sets ready=%t with reason %q and message %q, want ready=%t with reason %q", got.Ready, got.Reason, got.Message, ready, reason)
+	}
+}
+
 // Pruned returns the names of the existing owned objects of kind U that the result deletes.
 // It is empty unless the result prunes: it asked for Prune and carries no NotReady override.
 func (o *Outcome) Pruned[U any]() []string {
