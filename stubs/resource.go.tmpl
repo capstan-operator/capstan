@@ -38,7 +38,7 @@ func (s *[[.Kind]]Spec) Rules() schema.Rules {
 }
 
 func ([[.Receiver]] *[[.Kind]]) Columns() []operator.Column {
-	return []operator.Column{{Name: "Message", JSONPath: ".status.message"}}
+	return []operator.Column{operator.ReadyColumn(), {Name: "Message", JSONPath: ".status.message"}, operator.AgeColumn()}
 }
 
 [[if .Short]]func ([[.Receiver]] *[[.Kind]]) ShortNames() []string { return []string{"[[.Short]]"} }

@@ -70,7 +70,7 @@ func (s *DatabaseSpec) Rules() schema.Rules {
 }
 
 func (d *Database) Columns() []operator.Column {
-	return []operator.Column{{Name: "Message", JSONPath: ".status.message"}}
+	return []operator.Column{operator.ReadyColumn(), {Name: "Message", JSONPath: ".status.message"}, operator.AgeColumn()}
 }
 
 func (d *Database) ShortNames() []string { return []string{"db"} }

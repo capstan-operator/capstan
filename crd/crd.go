@@ -66,12 +66,34 @@ type schemer interface {
 	Schema(*apiextensionsv1.JSONSchemaProps)
 }
 
-// Column is an extra column of kubectl get. An empty Type means string.
+// Column is a column of kubectl get after NAME. An empty Type means string.
 type Column struct {
 	Name     string
 	Type     string
 	JSONPath string
 }
+
+// ReadyColumn is the status of the Ready condition, the default first column.
+func ReadyColumn() Column {
+	return Column{Name: "Ready", JSONPath: readyPath + ".status"}
+}
+
+// AgeColumn is the age of the object, the default last column.
+func AgeColumn() Column {
+	return Column{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"}
+}
+
+// ReadyReason is a column with the reason of the Ready condition.
+func ReadyReason(name string) Column {
+	return Column{Name: name, JSONPath: readyPath + ".reason"}
+}
+
+// ReadyMessage is a column with the message of the Ready condition.
+func ReadyMessage(name string) Column {
+	return Column{Name: name, JSONPath: readyPath + ".message"}
+}
+
+const readyPath = `.status.conditions[?(@.type=="Ready")]`
 
 // Option changes how For builds a CRD.
 type Option func(*builder)
@@ -211,20 +233,21 @@ func hasConditions(status props) bool {
 }
 
 func printerColumns(obj any, conditions bool) []apiextensionsv1.CustomResourceColumnDefinition {
-	var columns []apiextensionsv1.CustomResourceColumnDefinition
-	if conditions {
-		columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: "Ready", Type: "string", JSONPath: `.status.conditions[?(@.type=="Ready")].status`})
-	}
+	columns := []Column{ReadyColumn(), AgeColumn()}
 	if c, ok := obj.(columner); ok {
-		for _, column := range c.Columns() {
-			columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: column.Name, Type: cmp.Or(column.Type, "string"), JSONPath: column.JSONPath})
-		}
+		columns = c.Columns()
+	} else if !conditions {
+		columns = nil
 	}
-	if conditions {
-		columns = append(columns, apiextensionsv1.CustomResourceColumnDefinition{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"})
+	definitions := make([]apiextensionsv1.CustomResourceColumnDefinition, 0, len(columns))
+	for _, column := range columns {
+		definitions = append(definitions, apiextensionsv1.CustomResourceColumnDefinition{Name: column.Name, Type: cmp.Or(column.Type, "string"), JSONPath: column.JSONPath})
+	}
+	if len(definitions) == 0 {
+		return nil
 	}
 
-	return columns
+	return definitions
 }
 
 func applyTo(target *props, rules ruleschema.Rules) error {

@@ -37,7 +37,7 @@ type shelf struct {
 func (o *shelf) DeepCopyObject() runtime.Object { return o }
 
 func (shelf) Columns() []crd.Column {
-	return []crd.Column{{Name: "Endpoint", JSONPath: ".status.endpoint"}, {Name: "Size", Type: "integer", JSONPath: ".status.size"}}
+	return []crd.Column{crd.ReadyColumn(), {Name: "Endpoint", JSONPath: ".status.endpoint"}, {Name: "Size", Type: "integer", JSONPath: ".status.size"}, crd.AgeColumn()}
 }
 
 type bare struct {
@@ -169,4 +169,24 @@ type explicitParentSpec struct {
 
 func (s *explicitParentSpec) Rules() ruleschema.Rules {
 	return ruleschema.For(s, ruleschema.Field(&s.Disk, ruleschema.Default(map[string]any{})))
+}
+
+type defaulted struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Status            struct {
+		Conditions []metav1.Condition `json:"conditions,omitempty"`
+	} `json:"status,omitempty"`
+}
+
+func (o *defaulted) DeepCopyObject() runtime.Object { return o }
+
+type stated struct {
+	defaulted
+}
+
+func (o *stated) DeepCopyObject() runtime.Object { return o }
+
+func (stated) Columns() []crd.Column {
+	return []crd.Column{crd.ReadyReason("Status"), crd.ReadyMessage("Detail"), {Name: "Version", JSONPath: ".spec.version"}}
 }

@@ -15,8 +15,20 @@ import (
 	"github.com/capstan-operator/capstan/crd"
 )
 
-// Column is an extra column of kubectl get, declared by a Columns method on the resource.
+// Column is a column of kubectl get, declared by a Columns method on the resource.
 type Column = crd.Column
+
+// ReadyColumn is the status of the Ready condition, the default first column.
+func ReadyColumn() Column { return crd.ReadyColumn() }
+
+// AgeColumn is the age of the object, the default last column.
+func AgeColumn() Column { return crd.AgeColumn() }
+
+// ReadyReason is a column with the reason of the Ready condition.
+func ReadyReason(name string) Column { return crd.ReadyReason(name) }
+
+// ReadyMessage is a column with the message of the Ready condition.
+func ReadyMessage(name string) Column { return crd.ReadyMessage(name) }
 
 // Scope tells whether the objects of a kind live in a namespace or in the whole cluster.
 type Scope = crd.Scope

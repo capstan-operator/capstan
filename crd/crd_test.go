@@ -109,7 +109,32 @@ func columnNames(t *testing.T, obj runtime.Object) []string {
 	return names
 }
 
-func TestColumnsSitBetweenReadyAndAge(t *testing.T) {
+func TestAKindWithoutColumnsGetsReadyAndAge(t *testing.T) {
+	got := columnNames(t, &defaulted{})
+
+	want := []string{
+		`Ready:string:.status.conditions[?(@.type=="Ready")].status`,
+		"Age:date:.metadata.creationTimestamp",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("columns (-want +got):\n%s", diff)
+	}
+}
+
+func TestAKindWithColumnsGetsExactlyItsList(t *testing.T) {
+	got := columnNames(t, &stated{})
+
+	want := []string{
+		`Status:string:.status.conditions[?(@.type=="Ready")].reason`,
+		`Detail:string:.status.conditions[?(@.type=="Ready")].message`,
+		"Version:string:.spec.version",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("columns (-want +got):\n%s", diff)
+	}
+}
+
+func TestReadyColumnAndAgeColumnFrameTheColumnsOfAKind(t *testing.T) {
 	got := columnNames(t, &shelf{})
 
 	want := []string{
@@ -123,7 +148,7 @@ func TestColumnsSitBetweenReadyAndAge(t *testing.T) {
 	}
 }
 
-func TestColumnsWithoutConditionsHaveNoReadyAndNoAge(t *testing.T) {
+func TestAKindWithoutConditionsGetsOnlyItsOwnColumns(t *testing.T) {
 	got := columnNames(t, &bare{})
 
 	if diff := cmp.Diff([]string{"Endpoint:string:.status.endpoint"}, got); diff != "" {
