@@ -150,7 +150,7 @@ func TestATraceNeverHoldsASecretValue(t *testing.T) {
 			return operator.Fail(errors.New("login with " + token + " failed"))
 		}
 
-		return operator.Apply(&corev1.Secret{Name: "copy", Data: creds.Data}).NotReady("LoginFailed", "login with %s failed", token)
+		return operator.Apply(&corev1.Secret{Name: "copy", Data: creds.Data}).NotReadyf("LoginFailed", "login with %s failed", token)
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Reads[corev1.Secret]().Owns[corev1.Secret]() })
 	cluster.Create(secret("creds", "s3cret-token"))

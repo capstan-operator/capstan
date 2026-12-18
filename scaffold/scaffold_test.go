@@ -209,7 +209,7 @@ func TestGenerateRefusesAnExistingFileAndWritesNothing(t *testing.T) {
 	}
 }
 
-const emptyControllers = "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n"
+const emptyControllers = "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\nfunc All(c *operator.Router, cfg *operator.Config) {}\n"
 
 const groupVersion = "package v1\n\nvar GroupVersion = schema.GroupVersion{Group: \"db.acme.io\", Version: \"v1\"}\n"
 
@@ -308,13 +308,13 @@ func TestTwoResourcesShareOneProject(t *testing.T) {
 	}
 }
 
-func TestGenerateWritesNothingWhenControllersHasNoControllersFunction(t *testing.T) {
+func TestGenerateWritesNothingWhenControllersHasNoAllFunction(t *testing.T) {
 	root := project(t, "package controllers\n")
 
 	_, err := database(t).Generate(root)
 
-	if err == nil || !strings.Contains(err.Error(), "has no Controllers function") {
-		t.Errorf("Generate() error = %v, want it to contain %q", err, "has no Controllers function")
+	if err == nil || !strings.Contains(err.Error(), "has no All function") {
+		t.Errorf("Generate() error = %v, want it to contain %q", err, "has no All function")
 	}
 	if _, statErr := os.Stat(filepath.Join(root, "api")); statErr == nil {
 		t.Error("api/ was written, want nothing written")

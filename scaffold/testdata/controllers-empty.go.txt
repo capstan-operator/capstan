@@ -2,6 +2,6 @@ package controllers
 
 import "github.com/capstan-operator/capstan"
 
-// Controllers lists the controllers.
-func Controllers(c *operator.Router, cfg *operator.Config) {
+// All lists the controllers.
+func All(c *operator.Router, cfg *operator.Config) {
 }

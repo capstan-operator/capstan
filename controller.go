@@ -53,6 +53,7 @@ type reconciler struct {
 	recorder     recorder.EventRecorder
 	backoff      workqueue.TypedRateLimiter[reconcile.Request]
 	backoffOnce  sync.Once
+	misuseOnce   sync.Once
 
 	members         *memberRegistry
 	memberFinalizer string
@@ -252,6 +253,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	if result == nil {
 		result = &Result{}
 	}
+	r.reportMisuse(ctx, result)
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
 	defer func() { r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events)) }()
 	if err := r.validateResult(request, obj, result); err != nil {

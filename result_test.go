@@ -15,8 +15,8 @@ import (
 
 func TestNotReadyWinsOverReadyInAnyCallOrder(t *testing.T) {
 	results := map[string]*Result{
-		"ready then not ready": Apply().Ready("Done", "ok").NotReady("Waiting", "not yet"),
-		"not ready then ready": Apply().NotReady("Waiting", "not yet").Ready("Done", "ok"),
+		"ready then not ready": Apply().Ready("Done", "ok").NotReadyf("Waiting", "not yet"),
+		"not ready then ready": Apply().NotReadyf("Waiting", "not yet").Ready("Done", "ok"),
 	}
 
 	for name, result := range results {
@@ -39,9 +39,9 @@ func TestOnlyAnApplyThatIsReadyAndNotKeptPrunes(t *testing.T) {
 		"apply with nothing":       {Apply(), true},
 		"apply with a ready":       {Apply().Ready("Done", "ok"), true},
 		"apply kept":               {Apply().Keep(), false},
-		"apply not ready":          {Apply().NotReady("Waiting", "not yet"), false},
+		"apply not ready":          {Apply().NotReadyf("Waiting", "not yet"), false},
 		"apply unknown":            {Apply().Unknown("Down", "no answer"), false},
-		"not ready":                {NotReady("Waiting", "not yet"), false},
+		"not ready":                {NotReadyf("Waiting", "not yet"), false},
 		"patch":                    {Patch(&corev1.Service{}), false},
 		"apply then patch":         {Apply().Patch(&corev1.Service{}), true},
 		"apply detached":           {ApplyDetached(&corev1.Secret{}), false},
@@ -65,7 +65,7 @@ func TestOnlyAnApplyThatIsReadyAndNotKeptPrunes(t *testing.T) {
 
 func TestNotReadyTakesAnErrorOrAFormat(t *testing.T) {
 	fromError := NotReady("Unavailable", errors.New("backend down")).Readiness()
-	fromFormat := NotReady("Unavailable", "%d of %d pods", 1, 3).Readiness()
+	fromFormat := NotReadyf("Unavailable", "%d of %d pods", 1, 3).Readiness()
 
 	if fromError.Message != "backend down" || fromFormat.Message != "1 of 3 pods" {
 		t.Fatalf("messages = %q and %q", fromError.Message, fromFormat.Message)
@@ -183,8 +183,8 @@ func TestNotReadyRetriesWithBackoffOnlyWhenGivenAnError(t *testing.T) {
 		retry  bool
 	}{
 		"error":                  {NotReady("Down", errors.New("backend down")), true},
-		"format":                 {NotReady("Down", "backend %s", "down"), false},
-		"error then format":      {NotReady("Down", errors.New("x")).NotReady("Down", "y"), false},
+		"format":                 {NotReadyf("Down", "backend %s", "down"), false},
+		"error then format":      {NotReady("Down", errors.New("x")).NotReadyf("Down", "y"), false},
 		"error then unknown":     {NotReady("Down", errors.New("x")).Unknown("Down", "y"), false},
 		"method form with error": {Apply().NotReady("Down", errors.New("x")), true},
 	}

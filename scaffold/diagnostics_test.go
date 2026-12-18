@@ -65,7 +65,7 @@ func TestMakeResourceRefusesBadInputWithAHelpLine(t *testing.T) {
 			_, err := database(t).Generate(root)
 			return err
 		},
-		"a controllers file without a Controllers function": func() error {
+		"a controllers file without an All function": func() error {
 			_, err := database(t).Generate(project(t, "package controllers\n"))
 			return err
 		},

@@ -94,6 +94,9 @@ type Cluster struct {
 	config    *rest.Config
 	stopped   chan struct{}
 	serveErr  error
+
+	misuseMu sync.Mutex
+	misuses  []string
 }
 
 // New prepares a Cluster for the operator described by opts.
@@ -112,11 +115,10 @@ func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 		t.Fatalf("boot the operator: %v", err)
 	}
 
-	return &Cluster{
+	c := &Cluster{
 		t:       t,
 		opts:    opts,
 		timeout: s.timeout,
-		appCtx:  fake.WithTest(ctx, t),
 		exec:    s.exec,
 		logs:    s.logs,
 		metrics: registry,
@@ -125,6 +127,25 @@ func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 
 		memberNames: s.members,
 		hasOther:    s.otherNamespace,
+	}
+	c.appCtx = operator.WithMisuseReporter(fake.WithTest(ctx, t), c.noteMisuse)
+
+	return c
+}
+
+func (c *Cluster) noteMisuse(message string) {
+	c.misuseMu.Lock()
+	defer c.misuseMu.Unlock()
+	if !slices.Contains(c.misuses, message) {
+		c.misuses = append(c.misuses, message)
+	}
+}
+
+func (c *Cluster) failOnMisuse() {
+	c.misuseMu.Lock()
+	defer c.misuseMu.Unlock()
+	for _, message := range c.misuses {
+		c.t.Errorf("%s", message)
 	}
 }
 
@@ -285,6 +306,7 @@ func (c *Cluster) boot() {
 		c.t.Cleanup(func() {
 			cancel()
 			<-c.stopped
+			c.failOnMisuse()
 			if c.serveErr != nil && !errors.Is(c.serveErr, context.Canceled) {
 				c.t.Errorf("the controllers stopped with an error: %v", c.serveErr)
 			}

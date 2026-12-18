@@ -11,6 +11,6 @@ func Options() operator.Options {
 		Name:        "gen",
 		Group:       "{{group}}",
 		Resources:   []operator.Kind{},
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }

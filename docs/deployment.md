@@ -97,7 +97,7 @@ func Options() operator.Options {
 			Verbs:         []string{"bind"},
 		}},
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }
 ```

@@ -43,7 +43,7 @@ func Options() operator.Options {
 
 		Services: operator.BuildServices(services.New),
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 		Commands:    commands.All,
 	}
 }
@@ -132,7 +132,7 @@ Configure: func(cfg *operator.Config) {
 
 `Log.Level` starts as `LOG_LEVEL`. The hook runs after the environment is read, so a value you set here wins.
 
-`Controllers(c, cfg)` receives the same `*operator.Config`, so a controller list may read it.
+`All(c, cfg)` receives the same `*operator.Config`, so a controller list may read it.
 
 <a name="ports"></a>
 ## Ports

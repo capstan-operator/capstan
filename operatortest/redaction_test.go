@@ -44,7 +44,7 @@ func TestASecretValueTheRunReadIsHiddenInTheConditionAndTheEvent(t *testing.T) {
 		}
 		token := string(creds.Data["token"])
 
-		return operator.NotReady("LoginFailed", "login with %s failed", token).Event(operator.Warning, "LoginFailed", "token %s rejected", token)
+		return operator.NotReadyf("LoginFailed", "login with %s failed", token).Event(operator.Warning, "LoginFailed", "token %s rejected", token)
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Reads[corev1.Secret]() })
 	cluster.Create(secret("creds", "s3cret-token"))
@@ -65,10 +65,10 @@ func TestASecretValueTheRunListedIsHiddenInTheCondition(t *testing.T) {
 	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		secrets, err := r.List[corev1.Secret](map[string]string{"app": "sessions"})
 		if err != nil || len(secrets) == 0 {
-			return operator.NotReady("NoSecret", "no secret")
+			return operator.NotReadyf("NoSecret", "no secret")
 		}
 
-		return operator.NotReady("Listed", "found %s", secrets[0].Data["token"])
+		return operator.NotReadyf("Listed", "found %s", secrets[0].Data["token"])
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Reads[corev1.Secret]() })
 	creds := secret("listed", "listed-token")
@@ -88,7 +88,7 @@ func TestASecretValueTheRunWroteIsHiddenInTheCondition(t *testing.T) {
 		return operator.Apply(&corev1.Secret{
 			Name:       "db",
 			StringData: map[string]string{"password": password},
-		}).NotReady("Pending", "password is %s", password)
+		}).NotReadyf("Pending", "password is %s", password)
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Owns[corev1.Secret]() })
 
@@ -105,7 +105,7 @@ func TestAValueGivenToRedactIsHiddenInTheCondition(t *testing.T) {
 	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		operator.Redact(r, "sdk-issued-token", "abc")
 
-		return operator.NotReady("Issued", "token sdk-issued-token abc")
+		return operator.NotReadyf("Issued", "token sdk-issued-token abc")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
 
@@ -125,7 +125,7 @@ func TestAValueUnderFourCharactersIsLeftAloneInTheCondition(t *testing.T) {
 			return operator.Fail(err)
 		}
 
-		return operator.NotReady("Pin", "pin is %s", creds.Data["token"])
+		return operator.NotReadyf("Pin", "pin is %s", creds.Data["token"])
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Reads[corev1.Secret]() })
 	cluster.Create(secret("pin", "123"))

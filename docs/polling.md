@@ -45,7 +45,7 @@ func Reconcile(r *operator.Request, rec *v1.DNSRecord) *operator.Result {
 		return operator.NotReady("LookupFailed", err)
 	}
 	if !slices.Contains(got.Values, rec.Spec.Value) {
-		return operator.NotReady("Propagating", "%s does not answer %s yet", rec.Spec.Name, rec.Spec.Value).
+		return operator.NotReadyf("Propagating", "%s does not answer %s yet", rec.Spec.Name, rec.Spec.Value).
 			RequeueAfter(30 * time.Second)
 	}
 
@@ -128,10 +128,10 @@ A reconcile may wait for a change outside the cluster, such as a record that spr
 ```go
 // controllers/dnsrecord/reconcile.go
 if waited := r.ReadyDuration("Propagating"); waited > time.Hour {
-	return operator.NotReady("PropagationStuck", "%s has not answered %s for %s", rec.Spec.Name, rec.Spec.Value, date.DurationForHumans(waited)).Warn()
+	return operator.NotReadyf("PropagationStuck", "%s has not answered %s for %s", rec.Spec.Name, rec.Spec.Value, date.DurationForHumans(waited)).Warn()
 }
 
-return operator.NotReady("Propagating", "%s does not answer %s yet", rec.Spec.Name, rec.Spec.Value).RequeueAfter(30 * time.Second)
+return operator.NotReadyf("Propagating", "%s does not answer %s yet", rec.Spec.Name, rec.Spec.Value).RequeueAfter(30 * time.Second)
 ```
 
 `r.ReadyDuration(reason)` returns how long `Ready` has been false with that reason, or zero. It reads the clock of the [application](time.md), so tests move it.

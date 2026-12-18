@@ -4,7 +4,7 @@
 go run . make:resource Database --group=db.acme.io --short=db
 ```
 
-The command writes these files and adds one line to `Controllers` and one line to `Resources` in bootstrap. It never edits other files. It refuses to overwrite a file that exists.
+The command writes these files and adds one line to `All` and one line to `Resources` in bootstrap. It never edits other files. It refuses to overwrite a file that exists.
 
 The names come from the arguments:
 
@@ -195,8 +195,8 @@ import (
 	"app/controllers/database"
 )
 
-// Controllers lists the controllers.
-func Controllers(c *operator.Router, cfg *operator.Config) {
+// All lists the controllers.
+func All(c *operator.Router, cfg *operator.Config) {
 	c.Reconcile(database.Reconcile)
 }
 ```
@@ -226,7 +226,7 @@ func Options() operator.Options {
 			operator.KindOf(v1.GroupVersion, &v1.Database{}),
 		},
 
-		Controllers: controllers.Controllers,
+		Controllers: controllers.All,
 	}
 }
 ```
