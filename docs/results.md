@@ -242,11 +242,11 @@ func TestATeamInATerminatingNamespaceAppliesNothingAndIsNotReadyNamespaceTermina
 }
 ```
 
-The computed `Ready` needs a real cluster, because kstatus reads the applied objects. Assert it in a feature test with `AssertCondition`, and assert events with `AssertEvent`.
+The computed `Ready` needs a real cluster, because kstatus reads the applied objects. Assert it in a feature test with `AssertReady`, and assert events with `AssertEvent`.
 
 ```go
 // tests/feature/team_test.go
-cluster.AssertCondition[v1alpha1.Team]("ready", "Ready", metav1.ConditionTrue)
+cluster.AssertReady[v1alpha1.Team]("ready", "Ready")
 cluster.AssertEvent("ready", operator.Normal, "Provisioned")
 ```
 

@@ -198,6 +198,8 @@ The outcome answers the questions a result can ask:
 | `outcome.Patched[T](name)` | The patched object of that kind and name |
 | `outcome.Pruned[T]()` | The names of the existing owned objects that the result deletes |
 | `outcome.RequeueAfter()` | The delay the result asked for, or zero |
+| `outcome.AssertReady(reason)` | The result sets `Ready` to true with that reason |
+| `outcome.AssertNotReady(reason)` | The result sets `Ready` to false with that reason |
 | `outcome.Released()` | Whether a finalizer asked to remove the finalizer |
 | `outcome.Events()` | The events recorded on the result |
 | `outcome.AssertSnapshot()` | Matches every applied object as YAML against the test snapshot |
@@ -234,10 +236,25 @@ The operator works while your test runs. An assertion that looks at the cluster 
 cluster.AssertThat[v1alpha1.Team]("alpha", "its namespace in the status", func(team *v1alpha1.Team) bool {
 	return team.Status.Namespace == "team-alpha"
 })
-cluster.AssertCondition[v1alpha1.Team]("alpha", "Ready", metav1.ConditionTrue)
+cluster.AssertReady[v1alpha1.Team]("alpha", "Ready")
 ```
 
-`AssertMissing` waits until an object is gone. The assertions never sleep for a fixed time, so a test does not slow down when the operator is fast.
+`AssertReady` and `AssertNotReady` wait until the `Ready` condition is True or False with the reason you name. Use `AssertCondition` for any other condition:
+
+```go
+// tests/feature/team_test.go
+cluster.AssertNotReady[v1alpha1.Team]("beta", "QuotaExceeded")
+```
+
+`AssertReconciled` waits until the operator has handled the latest change to the spec. It waits for `status.observedGeneration` to equal `metadata.generation`. Use it between an update and the next step, so the test never sleeps:
+
+```go
+// tests/feature/team_test.go
+cluster.Update[v1alpha1.Team]("alpha", func(team *v1alpha1.Team) { team.Spec.Members = 5 })
+cluster.AssertReconciled[v1alpha1.Team]("alpha")
+```
+
+`AssertMissing` waits until an object is gone. `cluster.Operator().AssertNoMetric(name)` waits until the metric has no series left, for example after `Delete` on every series. The assertions never sleep for a fixed time, so a test does not slow down when the operator is fast.
 
 <a name="testing-webhooks-and-rules"></a>
 ### Testing webhooks and rules
@@ -369,9 +386,13 @@ Keep snapshots for deterministic outputs such as rendered manifests and console 
 | `cluster.AssertMissing[T](name)` | The object is gone |
 | `cluster.AssertMissingIn[T](namespace, name)` | The object is gone from that namespace |
 | `cluster.AssertThat[T](name, what, check)` | `check` holds for the object |
+| `cluster.AssertReady[T](name, reason)` | The `Ready` condition is True with that reason |
+| `cluster.AssertNotReady[T](name, reason)` | The `Ready` condition is False with that reason |
+| `cluster.AssertReconciled[T](name)` | `status.observedGeneration` equals `metadata.generation` |
 | `cluster.AssertCondition[T](name, type, status, reasons...)` | The condition has that status, and one of the reasons if you name any |
 | `cluster.AssertEvent(name, type, reason)` | An event of that type and reason exists for the object |
 | `cluster.Operator().AssertMetric(name, value)` | The metric reaches the value |
+| `cluster.Operator().AssertNoMetric(name)` | The metric has no series |
 | `cluster.AssertCreateRejected(obj, text)` | The API server refuses to create the object with a message that contains the text |
 | `cluster.AssertUpdateRejected[T](name, text, change)` | The API server refuses the change |
 | `cluster.AssertDeleteRejected[T](name, text, opts...)` | The API server refuses the delete, as the user of `operatortest.By` if you pass it |
