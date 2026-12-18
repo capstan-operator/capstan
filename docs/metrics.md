@@ -4,6 +4,7 @@
 - [Counting events](#counting-events)
 - [Setting a current value](#setting-a-current-value)
 - [Timing work](#timing-work)
+- [Removing a series](#removing-a-series)
 - [Choosing labels](#choosing-labels)
 - [Available metrics](#available-metrics)
 - [Testing metrics](#testing-metrics)
@@ -99,6 +100,39 @@ duration.Since(r, start, cert.Spec.Issuer)
 ```
 
 `With(r, ...).Observe(seconds)` does the same when you hold the number already.
+
+<a name="removing-a-series"></a>
+## Removing a series
+
+A series stays in the registry until you remove it. When the last Certificate of an issuer is gone, the `expiry` gauge of that issuer would show its last value for ever. `Delete` takes the same context and label values as `With`, removes the series, and returns whether it existed.
+
+A series belongs to every object that records the same label values. Here the label is the issuer, so remove the series only when no other Certificate uses that issuer. Do it in the [finalizer](controllers.md), which runs while the object is deleted. The Certificate being deleted is still in the cache, so it counts as one. `ListBy` needs an [index](reading.md#finding-objects-by-a-field) on the issuer:
+
+```go
+// controllers/controllers.go
+c.Reconcile(certificate.Reconcile).Finalize(certificate.Finalize).Index[v1.Certificate]("issuer", certificate.Issuer)
+```
+
+```go
+// controllers/certificate/finalize.go
+func Issuer(cert *v1.Certificate) []string {
+	return []string{cert.Spec.Issuer}
+}
+
+func Finalize(r *operator.Request, cert *v1.Certificate) *operator.Result {
+	same, err := r.ListBy[v1.Certificate]("issuer", cert.Spec.Issuer)
+	if err != nil {
+		return operator.Fail(err)
+	}
+	if len(same) == 1 {
+		expiry.Delete(r, cert.Spec.Issuer)
+	}
+
+	return operator.Release()
+}
+```
+
+`Delete` is on counters, gauges and histograms. It only touches the application that the context carries. Before the first `With`, it returns false and creates nothing.
 
 <a name="choosing-labels"></a>
 ## Choosing labels

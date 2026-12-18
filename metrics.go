@@ -14,14 +14,27 @@ import (
 )
 
 type series[V prometheus.Collector] struct {
-	build func() V
+	labels int
+	build  func() V
 
 	mu   sync.Mutex
 	vecs map[metrics.RegistererGatherer]V
 }
 
-func newSeries[V prometheus.Collector](build func() V) *series[V] {
-	return &series[V]{build: build, vecs: map[metrics.RegistererGatherer]V{}}
+func newSeries[V prometheus.Collector](labels []string, build func() V) *series[V] {
+	return &series[V]{labels: len(labels), build: build, vecs: map[metrics.RegistererGatherer]V{}}
+}
+
+func (s *series[V]) delete(ctx context.Context, values []string, drop func(V, ...string) bool) bool {
+	if len(values) != s.labels {
+		panic(fmt.Sprintf("operator: metric has %d labels, got %d values", s.labels, len(values)))
+	}
+	registry := metricsRegistryOf(ctx)
+	s.mu.Lock()
+	vec, ok := s.vecs[registry]
+	s.mu.Unlock()
+
+	return ok && drop(vec, values...)
 }
 
 func (s *series[V]) in(ctx context.Context) V {
@@ -52,21 +65,21 @@ type HistogramMetric struct {
 
 // Counter describes a counter. The first use in an application creates it on the registry of that application.
 func Counter(name, help string, labels ...string) *CounterMetric {
-	return &CounterMetric{series: newSeries(func() *prometheus.CounterVec {
+	return &CounterMetric{series: newSeries(labels, func() *prometheus.CounterVec {
 		return prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help}, labels)
 	})}
 }
 
 // Gauge describes a gauge. The first use in an application creates it on the registry of that application.
 func Gauge(name, help string, labels ...string) *GaugeMetric {
-	return &GaugeMetric{series: newSeries(func() *prometheus.GaugeVec {
+	return &GaugeMetric{series: newSeries(labels, func() *prometheus.GaugeVec {
 		return prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: name, Help: help}, labels)
 	})}
 }
 
 // Histogram describes a histogram with the default buckets. The first use in an application creates it on the registry of that application.
 func Histogram(name, help string, labels ...string) *HistogramMetric {
-	return &HistogramMetric{series: newSeries(func() *prometheus.HistogramVec {
+	return &HistogramMetric{series: newSeries(labels, func() *prometheus.HistogramVec {
 		return prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: prometheus.DefBuckets}, labels)
 	})}
 }
@@ -118,4 +131,19 @@ func register[C prometheus.Collector](registry prometheus.Registerer, c C) C {
 	}
 
 	return c
+}
+
+// Delete removes the series for the label values from the application that ctx carries, and reports whether it existed.
+func (m *CounterMetric) Delete(ctx context.Context, values ...string) bool {
+	return m.series.delete(ctx, values, (*prometheus.CounterVec).DeleteLabelValues)
+}
+
+// Delete removes the series for the label values from the application that ctx carries, and reports whether it existed.
+func (m *GaugeMetric) Delete(ctx context.Context, values ...string) bool {
+	return m.series.delete(ctx, values, (*prometheus.GaugeVec).DeleteLabelValues)
+}
+
+// Delete removes the series for the label values from the application that ctx carries, and reports whether it existed.
+func (m *HistogramMetric) Delete(ctx context.Context, values ...string) bool {
+	return m.series.delete(ctx, values, (*prometheus.HistogramVec).DeleteLabelValues)
 }
