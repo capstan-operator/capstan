@@ -38,7 +38,7 @@ func TestBootAcceptsKindsThatAreInResources(t *testing.T) {
 }
 
 func TestResourcesRefuseAResourceWhoseDeepCopyObjectDoesNotUseCopy(t *testing.T) {
-	_, err := newKindSet([]Kind{KindOf(schema.GroupVersion{Group: "stray.example.com", Version: "v1"}, &strayKind{})}, nil)
+	_, err := newKindSet([]Kind{KindOf(schema.GroupVersion{Group: "stray.example.com", Version: "v1"}, &strayKind{})}, nil, nil)
 
 	if err == nil || !strings.Contains(err.Error(), "strayKind has no list type") {
 		t.Fatalf("err = %v", err)
@@ -48,3 +48,24 @@ func TestResourcesRefuseAResourceWhoseDeepCopyObjectDoesNotUseCopy(t *testing.T)
 type strayKind struct{ Resource }
 
 func (s *strayKind) DeepCopyObject() runtime.Object { c := *s; return &c }
+
+func TestBootAcceptsAKindThatIsRequired(t *testing.T) {
+	opts := lanternOptions()
+	gv := schema.GroupVersion{Group: "light.example.com", Version: "v1"}
+	opts.Resources = nil
+	opts.Requires = []Kind{KindOf(gv, &Lantern{}), KindOf(gv, &Beacon{})}
+
+	if _, err := Boot(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResourcesRefuseATypeListedInResourcesAndInRequires(t *testing.T) {
+	gv := schema.GroupVersion{Group: "light.example.com", Version: "v1"}
+
+	_, err := newKindSet([]Kind{KindOf(gv, &Lantern{})}, []Kind{KindOf(gv, &Lantern{})}, nil)
+
+	if err == nil || !strings.Contains(err.Error(), "Lantern is in both Resources and Requires") {
+		t.Fatalf("err = %v", err)
+	}
+}

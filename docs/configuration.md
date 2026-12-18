@@ -107,7 +107,8 @@ The framework collects every bad value and stops the operator at start with all 
 |---|---|---|
 | `Name` | `string` | The name of the operator. The leader lock, the field manager and the generated manifests use it |
 | `Group` | `string` | The API group of your kinds. `about` prints it, and `app.Group()` returns it |
-| `Resources` | `[]operator.Kind` | Your kinds, one `operator.KindOf(gv, &Kind{})` each. They build the scheme and the CRDs |
+| `Resources` | `[]operator.Kind` | Your kinds, one `operator.KindOf(gv, &Kind{})` each. They build the scheme and the CRDs. |
+| `Requires` | `[]operator.Kind` | Kinds that another project defines, one `operator.KindOf(gv, &Kind{})` each. They join the scheme and get no CRD. See [Resources](resources.md#resources-of-another-project) |
 | `Conversions` | `[]operator.Conversion` | One `operator.Converts(up, down)` for each pair of versions of a kind. See [API Versions](versions.md) |
 | `Services` | `func(*Env, *App) any` | The constructor of your services. Wire it with `operator.BuildServices` |
 | `Configure` | `func(*Config)` | A hook that changes the framework settings |
