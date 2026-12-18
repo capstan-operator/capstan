@@ -63,7 +63,14 @@ schema.Field(&s.Members, schema.Min(1), schema.Max(100))
 schema.Field(&q.Memory, schema.Default("8Gi"))
 ```
 
-Write the default in the form that fits the field. A `resource.Quantity` takes a string such as `"8Gi"`. A `metav1.Duration` takes a string such as `"30s"`. A number takes a number.
+Write the default in the form that fits the field. A `resource.Quantity` takes a string such as `"8Gi"`. A `metav1.Duration` takes a string such as `"30s"`. A number takes a number. A map field takes a map of the same key and value types.
+
+```go
+// api/v1alpha1/team.go
+schema.Field(&s.Labels, schema.Default(map[string]string{"tier": "gold"}))
+```
+
+The CRD carries the map as the default of the field. `build` refuses a map whose key or value type does not fit.
 
 A field that has a default is not required. Add `schema.Required()` to the same field when you want both.
 
@@ -195,7 +202,7 @@ A pointer that does not point into the spec makes `schema.Field` panic with the 
 | Rule | Fits | What the API server does |
 |---|---|---|
 | `schema.Required()` | any field | Refuses an object that leaves the field out |
-| `schema.Default(value)` | any field | Writes the value when the field is absent |
+| `schema.Default(value)` | any field | Writes the value when the field is absent. A map field takes a map |
 | `schema.Min(n)` | number, string, slice | Refuses a value below `n`, a string shorter than `n`, or fewer than `n` items |
 | `schema.Max(n)` | number, string, slice | Refuses a value above `n`, a string longer than `n`, or more than `n` items |
 | `schema.In(values...)` | any field | Refuses a value that is not in the list |

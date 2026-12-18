@@ -341,7 +341,7 @@ func TestTheRoleFileHoldsOnlyTheClusterRoleOfTheOperator(t *testing.T) {
 	}
 }
 
-func TestTheSettingsObjectNamesTheOnlyAllowedNameAndGetsTheSchemaDefaults(t *testing.T) {
+func TestTheSettingsObjectNamesTheOnlyAllowedNameAndGetsTheSchemaDefaultsMapsIncluded(t *testing.T) {
 	cluster := operatortest.New(t, cacheOptions())
 	dir := inTempProject(t)
 	cluster.Operator().Command("build").AssertSuccess()
@@ -358,6 +358,9 @@ func TestTheSettingsObjectNamesTheOnlyAllowedNameAndGetsTheSchemaDefaults(t *tes
 
 	if got := cluster.Get[fixture.CacheSettings]("cluster").Spec.Currency; got != "EUR" {
 		t.Fatalf("currency = %q, want EUR", got)
+	}
+	if got := cluster.Get[fixture.CacheSettings]("cluster").Spec.Labels; !cmp.Equal(got, map[string]string{"tier": "gold"}) {
+		t.Fatalf("labels = %v, want the map default", got)
 	}
 }
 

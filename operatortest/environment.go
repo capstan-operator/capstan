@@ -3,6 +3,7 @@ package operatortest
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -75,12 +76,33 @@ func assetsDirectory() (string, error) {
 	return internalenvtest.Assets(context.Background(), internalenvtest.Options{})
 }
 
+const (
+	approvedAnnotation = "api-approved.kubernetes.io"
+	unapprovedValue    = "https://github.com/kubernetes/enhancements/pull/1111"
+)
+
+func protectedGroup(group string) bool {
+	for _, domain := range []string{"k8s.io", "kubernetes.io"} {
+		if group == domain || strings.HasSuffix(group, "."+domain) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func requiredDefinitions(opts operator.Options) ([]*apiextensionsv1.CustomResourceDefinition, error) {
 	var defs []*apiextensionsv1.CustomResourceDefinition
 	for _, t := range opts.RequiredTypes() {
 		def, err := crd.For(t.GroupVersion, t.Object)
 		if err != nil {
 			return nil, err
+		}
+		if protectedGroup(def.Spec.Group) {
+			if def.Annotations == nil {
+				def.Annotations = map[string]string{}
+			}
+			def.Annotations[approvedAnnotation] = unapprovedValue
 		}
 		defs = append(defs, def)
 	}

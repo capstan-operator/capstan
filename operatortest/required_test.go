@@ -99,3 +99,15 @@ func TestAClusterAppliesARequiredKindAndPrunesTheOneNoLongerApplied(t *testing.T
 	cluster.AssertMissing[fixture.Gadget]("gadget-1")
 	cluster.AssertExists[fixture.Gadget]("gadget-0")
 }
+
+func TestAClusterInstallsARequiredKindOfAProtectedGroupAndAppliesIt(t *testing.T) {
+	opts := gadgetOptions(gadgetsPerReplica)
+	opts.Requires = append(opts.Requires, fixture.RequiredRoutes...)
+	cluster := operatortest.New(t, opts)
+
+	cluster.Create(&fixture.TLSRoute{Name: "api", Spec: fixture.TLSRouteSpec{Hostname: "api.example.com"}})
+
+	if got := cluster.Get[fixture.TLSRoute]("api").Spec.Hostname; got != "api.example.com" {
+		t.Fatalf("hostname = %q", got)
+	}
+}
