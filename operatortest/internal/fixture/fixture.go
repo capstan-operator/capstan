@@ -91,11 +91,15 @@ func (CacheSettings) Scope() operator.Scope { return operator.ClusterScoped }
 func (CacheSettings) Singleton() string { return "cluster" }
 
 type CacheSettingsSpec struct {
-	Currency string `json:"currency"`
+	Currency string            `json:"currency"`
+	Labels   map[string]string `json:"labels,omitempty"`
 }
 
 func (s *CacheSettingsSpec) Rules() opschema.Rules {
-	return opschema.For(s, opschema.Field(&s.Currency, opschema.Default("EUR")))
+	return opschema.For(s,
+		opschema.Field(&s.Currency, opschema.Default("EUR")),
+		opschema.Field(&s.Labels, opschema.Default(map[string]string{"tier": "gold"})),
+	)
 }
 
 var Resources = []operator.Kind{

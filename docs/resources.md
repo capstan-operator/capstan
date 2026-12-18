@@ -355,7 +355,7 @@ A type cannot be in both `Resources` and `Requires`. The framework refuses it an
 
 Every test that boots the operator also checks the copy of each registered resource. `operatortest.New` fails the test when a copy is not equal to the original or shares memory with it.
 
-`operatortest.New` installs a CRD in the test cluster for each required kind, built from your type, so a reconcile can apply it. This is test setup only: the framework never writes that CRD for you.
+`operatortest.New` installs a CRD in the test cluster for each required kind, built from your type, so a reconcile can apply it. This is test setup only: the framework never writes that CRD for you. For a group under `k8s.io` or `kubernetes.io`, such as `gateway.networking.k8s.io`, the test CRD carries the `api-approved.kubernetes.io` annotation that the API server demands for these groups.
 
 To see what a user would see, create an object with only the fields it requires and read it back. The API server fills in the defaults.
 

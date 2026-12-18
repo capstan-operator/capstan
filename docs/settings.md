@@ -163,7 +163,7 @@ func (s *TeamSettingsSpec) Rules() schema.Rules {
 }
 ```
 
-`capstan build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields. An admin then runs `kubectl edit teamsettings cluster`. The rules check the edit.
+`capstan build` writes `deploy/settings/cluster.yaml`. The object exists from the start, and the schema defaults fill its fields, a map field too. An admin then runs `kubectl edit teamsettings cluster`. The rules check the edit.
 
 <a name="reading-a-settings-kind"></a>
 ### Reading a settings kind

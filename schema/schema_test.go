@@ -30,6 +30,7 @@ type spec struct {
 	Size     resource.Quantity `json:"size,omitzero"`
 	Disks    []disk            `json:"disks"`
 	Wait     metav1.Duration   `json:"wait,omitzero"`
+	Labels   map[string]string `json:"labels,omitempty"`
 }
 
 type disk struct {
@@ -131,16 +132,19 @@ func TestRulesThatDoNotFitTheFieldTypeFailValidate(t *testing.T) {
 		"max on a struct": {
 			schema.Max(1), func(s *spec) any { return &s.Storage }, "Max(1) needs a number, a slice or a string",
 		},
-		"pattern on a number":            {schema.Pattern("x"), func(s *spec) any { return &s.Replicas }, "Pattern(\"x\") needs a string"},
-		"default of wrong kind":          {schema.Default("a"), func(s *spec) any { return &s.Replicas }, "does not fit a field of type int32"},
-		"default overflows":              {schema.Default(1 << 40), func(s *spec) any { return &s.Replicas }, "does not fit int32"},
-		"default fraction on int":        {schema.Default(1.5), func(s *spec) any { return &s.Replicas }, "does not fit int32"},
-		"in with a wrong value":          {schema.In("a", 2), func(s *spec) any { return &s.Name }, "does not fit a field of type string"},
-		"default that is not a quantity": {schema.Default("ten"), func(s *spec) any { return &s.Size }, "not a quantity"},
-		"default that is not a duration": {schema.Default("soon"), func(s *spec) any { return &s.Wait }, "not a duration"},
-		"nil default":                    {schema.Default(nil), func(s *spec) any { return &s.Name }, "value is nil"},
-		"slice item of wrong kind":       {schema.Default([]int{1}), func(s *spec) any { return &s.Tags }, "item 0"},
-		"struct with a filled map":       {schema.Default(map[string]any{"size": "1"}), func(s *spec) any { return &s.Storage }, "does not fit a field of type schema_test.storage"},
+		"pattern on a number":             {schema.Pattern("x"), func(s *spec) any { return &s.Replicas }, "Pattern(\"x\") needs a string"},
+		"default of wrong kind":           {schema.Default("a"), func(s *spec) any { return &s.Replicas }, "does not fit a field of type int32"},
+		"default overflows":               {schema.Default(1 << 40), func(s *spec) any { return &s.Replicas }, "does not fit int32"},
+		"default fraction on int":         {schema.Default(1.5), func(s *spec) any { return &s.Replicas }, "does not fit int32"},
+		"in with a wrong value":           {schema.In("a", 2), func(s *spec) any { return &s.Name }, "does not fit a field of type string"},
+		"default that is not a quantity":  {schema.Default("ten"), func(s *spec) any { return &s.Size }, "not a quantity"},
+		"default that is not a duration":  {schema.Default("soon"), func(s *spec) any { return &s.Wait }, "not a duration"},
+		"nil default":                     {schema.Default(nil), func(s *spec) any { return &s.Name }, "value is nil"},
+		"slice item of wrong kind":        {schema.Default([]int{1}), func(s *spec) any { return &s.Tags }, "item 0"},
+		"map with values of another kind": {schema.Default(map[string]int{"a": 1}), func(s *spec) any { return &s.Labels }, "int does not fit a field of type string"},
+		"map with keys of another kind":   {schema.Default(map[int]string{1: "a"}), func(s *spec) any { return &s.Labels }, "map[int]string does not fit a field of type map[string]string"},
+		"string on a map":                 {schema.Default("a"), func(s *spec) any { return &s.Labels }, "does not fit a field of type map[string]string"},
+		"struct with a filled map":        {schema.Default(map[string]any{"size": "1"}), func(s *spec) any { return &s.Storage }, "does not fit a field of type schema_test.storage"},
 	}
 
 	for name, tt := range tests {
@@ -186,6 +190,7 @@ func TestRulesThatFitPassValidate(t *testing.T) {
 		schema.Field(&s.Replicas, schema.Min(0), schema.Max(10), schema.Default(1), schema.In(1, 2, 3)),
 		schema.Field(&s.Name, schema.Pattern("^[a-z]+$"), schema.Default("x"), schema.In("x", "y")),
 		schema.Field(&s.Ratio, schema.Default(0.5)),
+		schema.Field(&s.Labels, schema.Default(map[string]string{"tier": "gold"})),
 		schema.CEL("self.replicas >= 0", "replicas must not be negative"),
 	)
 

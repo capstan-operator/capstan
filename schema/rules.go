@@ -183,9 +183,24 @@ func fits(v any, t reflect.Type) error {
 		return sliceFits(val, t)
 	case t.Kind() == reflect.Struct && val.Kind() == reflect.Map && val.Len() == 0:
 		return nil
+	case t.Kind() == reflect.Map && val.Kind() == reflect.Map:
+		return mapFits(val, t)
 	}
 
 	return fmt.Errorf("%T does not fit a field of type %s", v, t)
+}
+
+func mapFits(val reflect.Value, t reflect.Type) error {
+	if val.Type().Key().Kind() != t.Key().Kind() {
+		return fmt.Errorf("%s does not fit a field of type %s", val.Type(), t)
+	}
+	for _, key := range val.MapKeys() {
+		if err := fits(val.MapIndex(key).Interface(), t.Elem()); err != nil {
+			return fmt.Errorf("key %v: %w", key, err)
+		}
+	}
+
+	return nil
 }
 
 func sliceFits(val reflect.Value, t reflect.Type) error {
