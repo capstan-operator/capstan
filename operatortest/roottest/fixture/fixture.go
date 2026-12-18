@@ -28,6 +28,6 @@ func (t *Team) Rules() opschema.Rules {
 	)
 }
 
-func init() {
-	operator.Register(GroupVersion, &Team{})
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Team{}),
 }

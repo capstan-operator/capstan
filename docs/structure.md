@@ -51,7 +51,7 @@ team-operator/
 └── go.mod
 ```
 
-The starter has no resource. Run `capstan make:resource Team --group=platform.acme.io --version=v1alpha1 --short=tm` to add one. It writes the files below, and adds one line to `controllers/controllers.go`:
+The starter has no resource. Run `capstan make:resource Team --group=platform.acme.io --version=v1alpha1 --short=tm` to add one. It writes the files below, and adds one line to `controllers/controllers.go` and one to `Resources` in `bootstrap/app.go`:
 
 ```text
 team-operator/
@@ -101,11 +101,11 @@ The `Dockerfile` builds the binary and runs `/operator run`. `.gitignore` lists 
 <a name="bootstrap-and-services"></a>
 ## Bootstrap and services
 
-`bootstrap/app.go` holds `Options()`, the whole operator as data: its name, its API group, and the lists of controllers, commands and tasks. Tests call the same function. See [Configuration](configuration.md#describing-the-operator).
+`bootstrap/app.go` holds `Options()`, the whole operator as data: its name, its API group, and the lists of resources, controllers, commands and tasks. Tests call the same function. See [Configuration](configuration.md#describing-the-operator).
 
 `services/services.go` holds `Services`, `New` and `From`. It is where your operator builds the clients and the settings that every reconcile shares. See [Services](services.md).
 
-You rarely edit `bootstrap/app.go`. A new controller goes into `controllers/controllers.go`, and a new command goes into `commands/commands.go`.
+You rarely edit `bootstrap/app.go`. `make:resource` adds each new kind to `Resources`. A new controller goes into `controllers/controllers.go`, and a new command goes into `commands/commands.go`.
 
 <a name="the-api-directory"></a>
 ## The api directory

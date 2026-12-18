@@ -76,7 +76,7 @@ func (l localWebhooks) configurations(validating *admissionregistrationv1.Valida
 }
 
 func localInstallData(opts Options, l localWebhooks) ([]byte, error) {
-	defs, err := CustomResourceDefinitions(crd.ConversionService{Name: opts.Name, Namespace: opts.Name})
+	defs, err := CustomResourceDefinitions(opts, crd.ConversionService{Name: opts.Name, Namespace: opts.Name})
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func hasWebhooks(opts Options) (bool, error) {
 }
 
 func removeLocalWebhooks(ctx context.Context, cfg *rest.Config, opts Options) error {
-	cl, err := client.New(cfg, client.Options{Scheme: Scheme()})
+	cl, err := client.New(cfg, client.Options{Scheme: opts.Scheme()})
 	if err != nil {
 		return err
 	}

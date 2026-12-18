@@ -51,13 +51,12 @@ type Beacon struct {
 
 func (b *Beacon) DeepCopyObject() runtime.Object { return Copy(b) }
 
-func init() {
-	Register(schema.GroupVersion{Group: "light.example.com", Version: "v1"}, &Lantern{}, &Beacon{})
-}
-
 func lanternOptions() Options {
+	gv := schema.GroupVersion{Group: "light.example.com", Version: "v1"}
+
 	return Options{
-		Name: "lights",
+		Name:      "lights",
+		Resources: []Kind{KindOf(gv, &Lantern{}), KindOf(gv, &Beacon{})},
 		Controllers: func(c *Router, _ *Config) {
 			c.Reconcile(func(*Request, *Lantern) *Result { return nil })
 			c.Reconcile(func(*Request, *Beacon) *Result { return nil })
@@ -393,7 +392,7 @@ func TestAnExplainRequestNeedsAKindAndAName(t *testing.T) {
 func TestTheLeaderIsNamedByTheHolderOfTheLease(t *testing.T) {
 	holder := "lights-6f7c9_0a4b6c1e-5d7a"
 	lease := &coordinationv1.Lease{Name: "lights", Namespace: "ops", Spec: coordinationv1.LeaseSpec{HolderIdentity: &holder}}
-	reader := ctrlfake.NewClientBuilder().WithScheme(Scheme()).WithObjects(lease).Build()
+	reader := ctrlfake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(lease).Build()
 
 	named := leaderOf(reader, "ops", "lights")(t.Context())
 	missing := leaderOf(reader, "ops", "other")(t.Context())

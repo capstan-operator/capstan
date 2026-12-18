@@ -504,7 +504,7 @@ func TestRequestConditionAndReadyDurationWithFrozenClock(t *testing.T) {
 				LastTransitionTime: metav1.NewTime(now.Add(2 * time.Minute)),
 			}}},
 		}
-		cluster := operatortest.New(t, operator.Options{}).TravelTo(now)
+		cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources}).TravelTo(now)
 		for name, st := range cases {
 			t.Run(name, func(t *testing.T) {
 				s := &fixture.Cache{Name: "sessions", Status: st}
@@ -553,7 +553,7 @@ func TestReconcileInterceptsPackageLevelHTTPClient(t *testing.T) {
 	})
 
 	t.Run("with WithContext from cluster", func(t *testing.T) {
-		cluster := operatortest.New(t, operator.Options{})
+		cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources})
 		fake := httpclienttest.New(cluster.Operator()).
 			PreventStrayRequests().
 			Respond("api.example.test/ping", httpclienttest.Text("from-cluster"))

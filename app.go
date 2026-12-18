@@ -6,8 +6,10 @@ import (
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	"github.com/capstan-operator/capstan/httpclient"
 	"github.com/capstan-operator/capstan/internal/otel"
@@ -17,8 +19,10 @@ import (
 type clientKey struct{}
 
 type application struct {
-	clock *scope.Clock
-	http  *httpclient.Client
+	clock   *scope.Clock
+	kinds   *kindSet
+	metrics metrics.RegistererGatherer
+	http    *httpclient.Client
 
 	mu             sync.RWMutex
 	client         client.Client
@@ -62,6 +66,32 @@ func (a *application) wake() {
 // Wake queues a reconcile of every subject of every controller of the application that ctx carries.
 func Wake(ctx context.Context) {
 	scope.Get[*application](ctx, "operator.Wake").wake()
+}
+
+func (a *application) metricsRegistry() metrics.RegistererGatherer {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.metrics == nil {
+		return metrics.Registry
+	}
+
+	return a.metrics
+}
+
+func (a *application) setMetrics(registry metrics.RegistererGatherer) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.metrics = registry
+}
+
+func (a *application) scheme() *runtime.Scheme {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.kinds == nil {
+		return newScheme()
+	}
+
+	return a.kinds.scheme
 }
 
 func (a *application) Clock() *scope.Clock { return a.clock }

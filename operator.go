@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"syscall"
@@ -23,12 +24,31 @@ import (
 type Options struct {
 	Name        string
 	Group       string
+	Resources   []Kind
+	Conversions []Conversion
 	Services    func(env *Env, app *App) any
 	Configure   func(cfg *Config)
 	Controllers func(c *Router, cfg *Config)
 	Commands    []Command
 	Permissions []rbacv1.PolicyRule
 	Schedule    func(ctx context.Context, s *schedule.Schedule)
+
+	environ map[string]string
+}
+
+// WithEnv returns opts that read WATCH_NAMESPACE, POD_NAMESPACE and WEBHOOK_SERVICE from vars before the process environment.
+func (o Options) WithEnv(vars map[string]string) Options {
+	o.environ = maps.Clone(vars)
+
+	return o
+}
+
+func (o Options) setting(name string) string {
+	if value, ok := o.environ[name]; ok {
+		return value
+	}
+
+	return os.Getenv(name)
 }
 
 // Command is a console command.

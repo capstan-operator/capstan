@@ -94,7 +94,7 @@ created api/v1/team.go
 created api/v1/groupversion.go
 created api/v1alpha1/conversion.go
 created api/v1alpha1/conversion_test.go
-updated api/v1alpha1/team.go
+updated bootstrap/app.go
 Next: move controllers/team to v1 when you need its new fields
 ```
 
@@ -104,12 +104,28 @@ The command writes its files once, and it never changes the controller:
 |---|---|
 | `api/v1/team.go`, `api/v1/groupversion.go` | Writes a copy of the newest version |
 | `api/v1alpha1/conversion.go` | Writes empty `ToV1` and `FromV1` |
-| `api/v1alpha1/team.go` | Adds `operator.Converts(ToV1, FromV1)` to `init()` |
+| `bootstrap/app.go` | Adds `operator.KindOf(v1.GroupVersion, &v1.Team{})` to `Resources`, and `operator.Converts(v1alpha1.ToV1, v1alpha1.FromV1)` to `Conversions` |
 | `api/v1alpha1/conversion_test.go` | Writes a round-trip test |
 
 `v1` becomes the stored version and the hub: the version that the API server writes to etcd. Older versions convert to the hub and back. Write a new version only for a kind that really changed, and give the version name a Kubernetes form such as `v1`, `v1beta1` or `v2alpha1`.
 
 The controller keeps working on `v1alpha1`. The API server converts each object to the version the operator watches. Move `controllers/team` to `v1` when it needs the new fields.
+
+The bootstrap lists both versions and the conversion between them. Nothing registers itself in `init`:
+
+```go
+// bootstrap/app.go
+Resources: []operator.Kind{
+	operator.KindOf(v1alpha1.GroupVersion, &v1alpha1.Team{}),
+	operator.KindOf(v1.GroupVersion, &v1.Team{}),
+},
+
+Conversions: []operator.Conversion{
+	operator.Converts(v1alpha1.ToV1, v1alpha1.FromV1),
+},
+```
+
+A conversion that names a kind outside `Resources` stops the operator at start, and so does a kind with two versions and no conversion.
 
 With two versions, `capstan build` writes the conversion webhook into the CRD. The operator serves it on the webhook port with a certificate it makes and renews. Run two or more replicas, as `capstan about` says.
 
@@ -188,11 +204,12 @@ import (
 	"github.com/capstan-operator/capstan/operatortest"
 
 	"team-operator/api/v1"
+	"team-operator/bootstrap"
 	"team-operator/tests/factory"
 )
 
 func TestATeamSurvivesARoundTripThroughV1(t *testing.T) {
-	operatortest.AssertRoundTrip[v1.Team](t, factory.Team())
+	operatortest.AssertRoundTrip[v1.Team](t, bootstrap.Options(), factory.Team())
 }
 ```
 

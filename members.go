@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/discovery"
@@ -113,6 +114,7 @@ type memberRegistry struct {
 	namespace string
 	keys      memberKeys
 	hub       *rest.Config
+	scheme    *runtime.Scheme
 	secrets   cache.Cache
 	watch     []string
 	subs      []*memberSubscription
@@ -123,11 +125,12 @@ type memberRegistry struct {
 	ctx     context.Context
 }
 
-func newMemberRegistry(hub *rest.Config, namespace, prefix string) *memberRegistry {
+func newMemberRegistry(hub *rest.Config, scheme *runtime.Scheme, namespace, prefix string) *memberRegistry {
 	return &memberRegistry{
 		namespace: namespace,
 		keys:      memberKeysOf(prefix),
 		hub:       hub,
+		scheme:    scheme,
 		members:   map[string]*member{},
 		synced:    make(chan struct{}),
 	}
@@ -150,7 +153,7 @@ func (r *memberRegistry) subscribe(group, kind string, kinds []memberKind, reads
 func (r *memberRegistry) Start(ctx context.Context) error {
 	r.ctx = ctx
 	secrets, err := cache.New(r.hub, cache.Options{
-		Scheme:            Scheme(),
+		Scheme:            r.scheme,
 		DefaultNamespaces: map[string]cache.Config{r.namespace: {}},
 		ByObject: map[client.Object]cache.ByObject{
 			&corev1.Secret{}: {Label: labels.NewSelector().Add(mustRequirement(r.keys.member, selection.Exists))},
@@ -358,7 +361,7 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) *member {
 		}
 	}
 	cl, err := cluster.New(cfg, func(o *cluster.Options) {
-		o.Scheme = Scheme()
+		o.Scheme = r.scheme
 		o.Cache = cache.Options{ByObject: byObject}
 		if len(r.watch) > 0 {
 			o.Cache.DefaultNamespaces = map[string]cache.Config{}
@@ -546,9 +549,9 @@ func memberRegistryOf(mgr manager.Manager, opts Options, router *Router) (*membe
 	if !usesMembers(router) {
 		return nil, nil
 	}
-	registry := newMemberRegistry(mgr.GetConfig(), identityOf(opts).namespace, memberPrefixOf(opts))
+	registry := newMemberRegistry(mgr.GetConfig(), mgr.GetScheme(), identityOf(opts).namespace, memberPrefixOf(opts))
 	if !hasClusterScopedSubject(opts) {
-		registry.watch = watchNamespaces()
+		registry.watch = watchNamespaces(opts)
 	}
 
 	return registry, mgr.Add(registry)

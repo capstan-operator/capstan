@@ -52,10 +52,6 @@ func (s *CacheSpec) Rules() opschema.Rules {
 	)
 }
 
-func init() {
-	operator.Register(GroupVersion, &Cache{})
-}
-
 func Reconcile(_ *operator.Request, cache *Cache) *operator.Result {
 	if cache.Spec.Freeze {
 		return operator.Apply().NotReady("Frozen", "nothing is applied")
@@ -102,6 +98,7 @@ func (s *CacheSettingsSpec) Rules() opschema.Rules {
 	return opschema.For(s, opschema.Field(&s.Currency, opschema.Default("EUR")))
 }
 
-func init() {
-	operator.Register(GroupVersion, &CacheSettings{})
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Cache{}),
+	operator.KindOf(GroupVersion, &CacheSettings{}),
 }

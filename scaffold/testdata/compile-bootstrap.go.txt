@@ -1,0 +1,16 @@
+package bootstrap
+
+import (
+	"github.com/capstan-operator/capstan"
+
+	"{{module}}/controllers"
+)
+
+func Options() operator.Options {
+	return operator.Options{
+		Name:        "gen",
+		Group:       "{{group}}",
+		Resources:   []operator.Kind{},
+		Controllers: controllers.Controllers,
+	}
+}

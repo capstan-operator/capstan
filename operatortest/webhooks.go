@@ -21,7 +21,7 @@ import (
 )
 
 func (c *Cluster) needsWebhookServer() bool {
-	crds, err := operator.CustomResourceDefinitions(crd.ConversionService{})
+	crds, err := operator.CustomResourceDefinitions(c.opts, crd.ConversionService{})
 	if err != nil {
 		c.t.Fatalf("the CRDs: %v", err)
 	}

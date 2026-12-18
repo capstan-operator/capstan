@@ -67,7 +67,7 @@ func TestListByOfAnIndexThatWasNotDeclaredNamesTheIndexAndTheCallToAdd(t *testin
 }
 
 func TestADeclaredIndexGivesTheOperatorRoleReadAccessToItsKind(t *testing.T) {
-	opts := operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(func(*operator.Request, *fixture.Cache) *operator.Result { return nil }).Index[corev1.ConfigMap]("owner", byOwner)
 	}}
 

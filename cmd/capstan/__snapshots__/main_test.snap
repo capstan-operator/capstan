@@ -251,6 +251,7 @@ created controllers/widget/reconcile_test.go
 created tests/factory/widget.go
 created tests/feature/widget_test.go
 updated controllers/controllers.go
+updated bootstrap/app.go
 Next: run capstan build
 
 ---
@@ -260,7 +261,7 @@ created api/v2/widget.go
 created api/v2/groupversion.go
 created api/v1/conversion.go
 created api/v1/conversion_test.go
-updated api/v1/widget.go
+updated bootstrap/app.go
 Next: move controllers/widget to v2 when you need its new fields
 
 ---
@@ -281,6 +282,7 @@ deploy is up to date
 
 [TestMakeSettingsListsTheFileItCreatedThenTheNextStep - 1]
 created api/v1/tuningsettings.go
+updated bootstrap/app.go
 Next: run capstan build
 
 ---

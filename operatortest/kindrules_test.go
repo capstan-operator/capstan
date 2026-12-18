@@ -17,7 +17,7 @@ import (
 
 func rulesOf(t *testing.T, bind func(*operator.Binding) *operator.Binding) []rbacv1.PolicyRule {
 	t.Helper()
-	rules, err := operator.Rules(operator.Options{Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
+	rules, err := operator.Rules(operator.Options{Resources: fixture.Resources, Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
 		bind(c.Reconcile(func(*operator.Request, *fixture.Cache) *operator.Result { return nil }))
 	}})
 	if err != nil {
@@ -89,7 +89,7 @@ func TestAControllerWithoutTheReadDeclarationsGetsNoneOfTheRules(t *testing.T) {
 }
 
 func TestBuildWritesTheRulesOfKindReadsAndLogs(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(fixture.Reconcile).ReadsKind(configMapKind).ReadsLogs()
 	}})
 	dir := inTempProject(t)
@@ -111,7 +111,7 @@ func TestBuildWritesTheRulesOfKindReadsAndLogs(t *testing.T) {
 }
 
 func TestBuildWarnsThatReadsAllKindsGrantsClusterWideRead(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(fixture.Reconcile).ReadsAllKinds()
 	}})
 	dir := inTempProject(t)
@@ -132,7 +132,7 @@ func TestBuildWarnsThatReadsAllKindsGrantsClusterWideRead(t *testing.T) {
 
 func webhookRulesOf(t *testing.T, bind func(*operator.Webhook) *operator.Webhook) []rbacv1.PolicyRule {
 	t.Helper()
-	rules, err := operator.Rules(operator.Options{Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
+	rules, err := operator.Rules(operator.Options{Resources: fixture.Resources, Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
 		bind(c.Validate(func(*operator.Request, *fixture.Cache, *fixture.Cache) error { return nil }))
 	}})
 	if err != nil {
@@ -178,7 +178,7 @@ func TestAWebhookThatDeclaresNothingGrantsNoKindReadAndNoLogs(t *testing.T) {
 }
 
 func TestBuildWritesTheRulesOfWebhookKindReadsAndLogs(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Validate(func(*operator.Request, *fixture.Cache, *fixture.Cache) error { return nil }).ReadsKind(configMapKind).ReadsLogs()
 	}})
 	dir := inTempProject(t)
@@ -200,7 +200,7 @@ func TestBuildWritesTheRulesOfWebhookKindReadsAndLogs(t *testing.T) {
 }
 
 func TestBuildWarnsThatAWebhookReadsAllKindsGrantsClusterWideRead(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches", Group: fixture.GroupVersion.Group, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Validate(func(*operator.Request, *fixture.Cache, *fixture.Cache) error { return nil }).ReadsAllKinds()
 	}})
 	dir := inTempProject(t)

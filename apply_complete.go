@@ -12,7 +12,7 @@ func (a apply) kindFor(args []string) (applyKind, bool) {
 	if len(args) == 0 {
 		return applyKind{}, false
 	}
-	kinds, err := applyKindsOf(false)
+	kinds, err := applyKindsOf(a.opts, false)
 	if err != nil {
 		return applyKind{}, false
 	}
@@ -35,7 +35,7 @@ func (a apply) completeArgs(f *applyFlags, setup applySetup) cobra.CompletionFun
 }
 
 func (a apply) completeKinds() []cobra.Completion {
-	kinds, err := applyKindsOf(true)
+	kinds, err := applyKindsOf(a.opts, true)
 	if err != nil {
 		return nil
 	}

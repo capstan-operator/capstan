@@ -18,7 +18,8 @@ import (
 
 func lanternWebhookOptions() Options {
 	return Options{
-		Name: "lights",
+		Name:      "lights",
+		Resources: lanternOptions().Resources,
 		Controllers: func(c *Router, _ *Config) {
 			c.Validate(func(*Request, *Lantern, *Lantern) error { return nil })
 			c.Mutate(func(*Request, *Lantern) {})

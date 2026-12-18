@@ -38,7 +38,7 @@ type eventSink struct {
 }
 
 func (s *eventSink) client() client.Client {
-	return fake.NewClientBuilder().WithScheme(Scheme()).WithInterceptorFuncs(interceptor.Funcs{
+	return fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithInterceptorFuncs(interceptor.Funcs{
 		Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
 			ev, ok := obj.(*eventsv1.Event)
 			if !ok {

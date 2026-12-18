@@ -13,9 +13,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-type conversionServer struct{}
+type conversionServer struct{ kinds *kindSet }
 
-func (conversionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (c conversionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var review apiextensionsv1.ConversionReview
 	if err := json.NewDecoder(r.Body).Decode(&review); err != nil || review.Request == nil {
 		http.Error(w, "the body is not a ConversionReview", http.StatusBadRequest)
@@ -23,7 +23,7 @@ func (conversionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := &apiextensionsv1.ConversionResponse{UID: review.Request.UID}
-	converted, err := convertAll(review.Request.Objects, review.Request.DesiredAPIVersion)
+	converted, err := convertAll(c.kinds, review.Request.Objects, review.Request.DesiredAPIVersion)
 	if err != nil {
 		response.Result = metav1.Status{Status: metav1.StatusFailure, Message: err.Error()}
 	} else {
@@ -38,14 +38,14 @@ func (conversionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(review)
 }
 
-func convertAll(objects []runtime.RawExtension, desired string) ([]runtime.RawExtension, error) {
+func convertAll(set *kindSet, objects []runtime.RawExtension, desired string) ([]runtime.RawExtension, error) {
 	gv, err := schema.ParseGroupVersion(desired)
 	if err != nil {
 		return nil, fmt.Errorf("desired version %q: %w", desired, err)
 	}
 	out := make([]runtime.RawExtension, len(objects))
 	for i, raw := range objects {
-		converted, err := convertRaw(raw.Raw, gv)
+		converted, err := convertRaw(set, raw.Raw, gv)
 		if err != nil {
 			return nil, err
 		}
@@ -55,7 +55,7 @@ func convertAll(objects []runtime.RawExtension, desired string) ([]runtime.RawEx
 	return out, nil
 }
 
-func convertRaw(raw []byte, gv schema.GroupVersion) ([]byte, error) {
+func convertRaw(set *kindSet, raw []byte, gv schema.GroupVersion) ([]byte, error) {
 	var meta metav1.TypeMeta
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func convertRaw(raw []byte, gv schema.GroupVersion) ([]byte, error) {
 	if gvk.GroupVersion() == gv {
 		return raw, nil
 	}
-	typ, ok := registeredType(gvk)
+	typ, ok := set.typeOf(gvk)
 	if !ok {
 		return nil, fmt.Errorf("%s is not a kind of this operator", gvk)
 	}
@@ -72,7 +72,7 @@ func convertRaw(raw []byte, gv schema.GroupVersion) ([]byte, error) {
 	if err := json.Unmarshal(raw, obj); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", gvk, err)
 	}
-	converted, err := ConvertTo(obj, gv)
+	converted, err := convertTo(set, obj, gv)
 	if err != nil {
 		return nil, err
 	}

@@ -40,8 +40,9 @@ func TestATraceRecordsTheReadsTheAppliedObjectsAndHowReadyWasComputed(t *testing
 		return fixture.Reconcile(r, cache)
 	}
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(handler).Owns[appsv1.StatefulSet]().Watches[corev1.Secret]().Reads[corev1.ConfigMap]()
 		},

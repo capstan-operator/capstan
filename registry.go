@@ -3,7 +3,7 @@ package operator
 import (
 	"fmt"
 	"reflect"
-	"sync"
+	"slices"
 
 	eventsv1 "k8s.io/api/events/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -26,18 +26,29 @@ const (
 	ClusterScoped   = crd.Cluster
 )
 
-// CustomType is a resource kind registered with Register.
+// CustomType is a resource kind listed in Options.Resources.
 type CustomType struct {
 	GroupVersion schema.GroupVersion
 	Object       client.Object
 }
 
-var registry = struct {
-	sync.Mutex
+// Kind is one element of Options.Resources: a resource type and its group version.
+type Kind struct {
+	gv  schema.GroupVersion
+	obj runtime.Object
+}
+
+// KindOf names the resource kind obj in the group version gv. A resource whose DeepCopyObject returns operator.Copy gets its List type, added as <Kind>List.
+func KindOf(gv schema.GroupVersion, obj runtime.Object) Kind {
+	return Kind{gv: gv, obj: obj}
+}
+
+type kindSet struct {
+	links  []conversionLink
 	scheme *runtime.Scheme
 	custom []CustomType
 	seen   map[reflect.Type]bool
-}{scheme: newScheme(), seen: map[reflect.Type]bool{}}
+}
 
 func newScheme() *runtime.Scheme {
 	s := runtime.NewScheme()
@@ -51,29 +62,51 @@ func newScheme() *runtime.Scheme {
 	return s
 }
 
-// Register adds the types of one group version to the framework scheme.
-// A resource whose DeepCopyObject returns operator.Copy gets its List type, registered as <Kind>List.
-func Register(gv schema.GroupVersion, objs ...runtime.Object) {
-	registry.Lock()
-	defer registry.Unlock()
-
-	lists := listsOf(objs)
-	for _, obj := range objs {
-		registry.scheme.AddKnownTypes(gv, obj)
-
-		t := reflect.TypeOf(obj)
-		if o, ok := obj.(client.Object); ok && !registry.seen[t] {
-			registry.custom = append(registry.custom, CustomType{GroupVersion: gv, Object: o})
+func newKindSet(resources []Kind, conversions []Conversion) (*kindSet, error) {
+	set := &kindSet{scheme: newScheme(), seen: map[reflect.Type]bool{}}
+	for _, c := range conversions {
+		set.links = append(set.links, c.link)
+	}
+	byGroup := map[schema.GroupVersion][]runtime.Object{}
+	var order []schema.GroupVersion
+	for _, k := range resources {
+		if _, ok := byGroup[k.gv]; !ok {
+			order = append(order, k.gv)
 		}
-		registry.seen[t] = true
+		byGroup[k.gv] = append(byGroup[k.gv], k.obj)
 	}
-	for kind, list := range lists {
-		registry.scheme.AddKnownTypeWithName(gv.WithKind(kind), list)
+	for _, gv := range order {
+		if err := set.add(gv, byGroup[gv]); err != nil {
+			return nil, err
+		}
 	}
-	metav1.AddToGroupVersion(registry.scheme, gv)
+
+	return set, nil
 }
 
-func listsOf(objs []runtime.Object) map[string]runtime.Object {
+func (s *kindSet) add(gv schema.GroupVersion, objs []runtime.Object) error {
+	lists, err := s.listsOf(objs)
+	if err != nil {
+		return err
+	}
+	for _, obj := range objs {
+		s.scheme.AddKnownTypes(gv, obj)
+
+		t := reflect.TypeOf(obj)
+		if o, ok := obj.(client.Object); ok && !s.seen[t] {
+			s.custom = append(s.custom, CustomType{GroupVersion: gv, Object: o})
+		}
+		s.seen[t] = true
+	}
+	for kind, list := range lists {
+		s.scheme.AddKnownTypeWithName(gv.WithKind(kind), list)
+	}
+	metav1.AddToGroupVersion(s.scheme, gv)
+
+	return nil
+}
+
+func (s *kindSet) listsOf(objs []runtime.Object) (map[string]runtime.Object, error) {
 	explicit := map[string]bool{}
 	for _, obj := range objs {
 		if _, isList := obj.(client.ObjectList); isList {
@@ -83,7 +116,7 @@ func listsOf(objs []runtime.Object) map[string]runtime.Object {
 
 	lists := map[string]runtime.Object{}
 	for _, obj := range objs {
-		if _, isResource := obj.(client.Object); !isResource || registry.seen[reflect.TypeOf(obj)] {
+		if _, isResource := obj.(client.Object); !isResource || s.seen[reflect.TypeOf(obj)] {
 			continue
 		}
 		kind := reflect.TypeOf(obj).Elem().Name()
@@ -93,33 +126,33 @@ func listsOf(objs []runtime.Object) map[string]runtime.Object {
 		obj.DeepCopyObject()
 		list, found := listOf(reflect.TypeOf(obj).Elem())
 		if !found {
-			panic(fmt.Sprintf("operator.Register: %s has no list type, make DeepCopyObject return operator.Copy(p)", kind))
+			return nil, fmt.Errorf("%s has no list type, make DeepCopyObject return operator.Copy(p)", kind)
 		}
 		lists[kind+"List"] = list
 	}
 
-	return lists
+	return lists, nil
 }
 
-// Scheme returns the scheme of the registered types and the built-in kinds.
-func Scheme() *runtime.Scheme {
-	registry.Lock()
-	defer registry.Unlock()
-
-	return registry.scheme
+func (s *kindSet) isCustom(obj client.Object) bool {
+	return s.seen[reflect.TypeOf(obj)]
 }
 
-// CustomTypes lists the registered resource kinds, not the list types, in registration order.
-func CustomTypes() []CustomType {
-	registry.Lock()
-	defer registry.Unlock()
-
-	return append([]CustomType(nil), registry.custom...)
+// Scheme returns the scheme of the built-in kinds and of the kinds in o.Resources. It panics when a resource has no list type.
+func (o Options) Scheme() *runtime.Scheme {
+	return o.mustKinds().scheme
 }
 
-func isCustom(obj client.Object) bool {
-	registry.Lock()
-	defer registry.Unlock()
+// CustomTypes lists the resource kinds in o.Resources, not the list types, in order.
+func (o Options) CustomTypes() []CustomType {
+	return slices.Clone(o.mustKinds().custom)
+}
 
-	return registry.seen[reflect.TypeOf(obj)]
+func (o Options) mustKinds() *kindSet {
+	set, err := newKindSet(o.Resources, o.Conversions)
+	if err != nil {
+		panic(fmt.Sprintf("operator.Options.Resources: %v", err))
+	}
+
+	return set
 }

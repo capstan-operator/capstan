@@ -132,8 +132,9 @@ func ownedProbeCluster(t *testing.T, declare func(*operator.Binding) *operator.B
 	}
 
 	return operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			declare(c.Reconcile(handler).Members().Owns[corev1.ConfigMap]())
 		},

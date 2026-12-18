@@ -13,7 +13,7 @@
 
 Logs and events tell you what happened to one object. Metrics tell you how often something happens and how long it takes. You need them to see an issuer that gets slow, or a Certificate that nobody renews.
 
-The framework already exports the metrics of controller-runtime, such as the length of each work queue and the duration of each reconcile. You add your own with three functions: `operator.Counter`, `operator.Gauge` and `operator.Histogram`. Each registers a metric on the same registry, so the metrics port serves yours with the others.
+The framework already exports the metrics of controller-runtime, such as the length of each work queue and the duration of each reconcile. You add your own with three functions: `operator.Counter`, `operator.Gauge` and `operator.Histogram`. Each describes a metric. The first use in an application creates it on the registry of that application, so the metrics port serves yours with the others.
 
 ```go
 // controllers/certificate/reconcile.go
@@ -43,26 +43,29 @@ func Reconcile(r *operator.Request, cert *v1.Certificate) *operator.Result {
 	if err != nil {
 		return operator.NotReady("IssueFailed", err)
 	}
-	issues.With(cert.Spec.Issuer).Inc()
+	issues.With(r, cert.Spec.Issuer).Inc()
 	cert.Status.NotAfter = metav1.NewTime(notAfter)
 
 	return operator.Apply(tlsSecret(cert))
 }
 ```
 
-A metric is a package variable. Register it once, at the top of the file that uses it. The framework serves the registry at `/metrics` on port 8080. Pass `run --metrics-port` to move it, or `--metrics-port=0` to turn it off. Your Prometheus scrapes it as it scrapes any other target.
+A metric is a package variable. Describe it once, at the top of the file that uses it. It registers nothing until you use it. Every call takes the context of the application, and a `*operator.Request` is one. The context leads to the registry of that application, so two operators in one process never share a value. The framework serves the registry at `/metrics` on port 8080. Pass `run --metrics-port` to move it, or `--metrics-port=0` to turn it off. Your Prometheus scrapes it as it scrapes any other target.
 
 > [!NOTE]
-> Registering the same name, help and labels twice returns the same metric. Registering a name again with another type or other labels panics at start.
+> Describing the same name, help and labels twice gives the same series in one application. Describing a name again with another type or other labels panics at the first use.
+
+> [!NOTE]
+> A call with a context that carries no application, such as `context.Background()`, counts on the registry of controller-runtime. The metrics port serves it, so nothing is lost, and tests of such code share it.
 
 <a name="counting-events"></a>
 ## Counting events
 
-A counter only goes up. `operator.Counter` takes a name, a help text and the names of the labels. `With` takes one value for each label, in the same order, and `Inc` adds one:
+A counter only goes up. `operator.Counter` takes a name, a help text and the names of the labels. `With` takes the context and one value for each label, in the same order, and `Inc` adds one:
 
 ```go
 // controllers/certificate/reconcile.go
-issues.With(cert.Spec.Issuer).Inc()
+issues.With(r, cert.Spec.Issuer).Inc()
 ```
 
 `Add` adds any positive number. Use a counter for things you count: requests, retries, failures. Name it with a unit or a noun and end it with `_total`.
@@ -76,7 +79,7 @@ A gauge goes up and down. Use it for a value that changes, such as the seconds u
 // controllers/certificate/reconcile.go
 var expiry = operator.Gauge("certificate_expiry_seconds", "Seconds until the Certificate checked last expires.", "issuer")
 
-expiry.With(cert.Spec.Issuer).Set(time.Until(notAfter).Seconds())
+expiry.With(r, cert.Spec.Issuer).Set(time.Until(notAfter).Seconds())
 ```
 
 `Set` replaces the value, and `Inc`, `Dec`, `Add` and `Sub` change it. A gauge keeps its last value until you change it again.
@@ -92,10 +95,10 @@ var duration = operator.Histogram("certificate_issue_duration_seconds", "Time th
 
 start := time.Now()
 notAfter, err := services.From(r).Issue(r, cert.Spec.Issuer, cert.Spec.DNSName)
-duration.Since(start, cert.Spec.Issuer)
+duration.Since(r, start, cert.Spec.Issuer)
 ```
 
-`With(...).Observe(seconds)` does the same when you hold the number already.
+`With(r, ...).Observe(seconds)` does the same when you hold the number already.
 
 <a name="choosing-labels"></a>
 ## Choosing labels
@@ -110,16 +113,16 @@ Each combination of label values is a series that Prometheus stores. A label wit
 <a name="available-metrics"></a>
 ## Available metrics
 
-| Function | Type | Methods of `With(...)` |
+| Function | Type | Methods of `With(ctx, ...)` |
 |---|---|---|
 | `operator.Counter(name, help, labels...)` | Counter | `Inc`, `Add` |
 | `operator.Gauge(name, help, labels...)` | Gauge | `Set`, `Inc`, `Dec`, `Add`, `Sub` |
-| `operator.Histogram(name, help, labels...)` | Histogram | `Observe`. `Since(start, values...)` is on the metric itself |
+| `operator.Histogram(name, help, labels...)` | Histogram | `Observe`. `Since(ctx, start, values...)` is on the metric itself |
 
 <a name="testing-metrics"></a>
 ## Testing metrics
 
-`cluster.Operator().AssertMetric` polls until the metric reaches a value or the timeout passes. It adds up the series of all labels. For a counter or a histogram, it counts what happened since `tests.New` created the cluster, so one test does not see the counts of another:
+`cluster.Operator().AssertMetric` polls until the metric reaches a value or the timeout passes. It adds up the series of all labels. Each cluster that `tests.New` creates has its own registry, so one test never sees the values of another, even when two clusters run at the same time:
 
 ```go
 // tests/feature/certificate_test.go
@@ -132,4 +135,4 @@ func TestACertificateCountsItsFirstIssue(t *testing.T) {
 }
 ```
 
-For a histogram, the value is the number of observations. For a gauge, it is the current value, and the series of earlier tests count too. Prefer a counter when you assert in a test.
+For a histogram, the value is the number of observations. For a gauge, it is the current value.

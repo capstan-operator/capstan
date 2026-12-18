@@ -381,7 +381,7 @@ Keep snapshots for deterministic outputs such as rendered manifests and console 
 | `output.AssertSnapshot()` | The command stdout matches the saved snapshot |
 | `operatortest.AssertSnapshot(t, values...)` | The values match the saved snapshot |
 | `operatortest.AssertYAML(t, objs...)` | The rendered Kubernetes YAML matches the saved snapshot |
-| `operatortest.AssertRoundTrip[Hub](t, obj)` | The object survives a [conversion](versions.md#testing-versions) to the hub version and back |
+| `operatortest.AssertRoundTrip[Hub](t, opts, obj)` | The object survives a [conversion](versions.md#testing-versions) to the hub version and back |
 | `cluster.Member(name)` | Returns a handle for a registered member cluster with the same assertions |
 
 <a name="available-options"></a>

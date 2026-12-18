@@ -27,8 +27,9 @@ func (r recordedFailure) Fatalf(format string, _ ...any) {
 func webhookCluster(t *testing.T) (*Cluster, string, environment) {
 	t.Helper()
 	cluster := New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Validate(func(*operator.Request, *fixture.Cache, *fixture.Cache) error { return nil })
 		},

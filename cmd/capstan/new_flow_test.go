@@ -71,7 +71,7 @@ func TestNewWithEveryFlagRewritesTheModuleSetsTheGroupMakesTheResourceAndCreates
 	if main := readProjectFile(t, project, "main.go"); !strings.Contains(main, `"example.com/acme/demo/bootstrap"`) {
 		t.Errorf("main.go:\n%s", main)
 	}
-	if app := readProjectFile(t, project, "bootstrap/app.go"); !strings.Contains(app, `Group:       "demo.acme.io"`) || !strings.Contains(app, `Name:        "demo"`) {
+	if app := readProjectFile(t, project, "bootstrap/app.go"); !regexp.MustCompile(`Group:\s+"demo.acme.io"`).MatchString(app) || !regexp.MustCompile(`Name:\s+"demo"`).MatchString(app) {
 		t.Errorf("app.go:\n%s", app)
 	}
 	for _, rel := range []string{"api/v1/widget.go", "controllers/widget/reconcile.go", "tests/factory/widget.go"} {

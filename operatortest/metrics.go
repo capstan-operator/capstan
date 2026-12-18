@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
-	"sigs.k8s.io/controller-runtime/pkg/metrics"
 )
 
 type totals map[string]float64
 
-func gatherTotals() (counted, current totals, err error) {
-	families, err := metrics.Registry.Gather()
+func gatherTotals(registry prometheus.Gatherer) (counted, current totals, err error) {
+	families, err := registry.Gather()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -33,19 +33,17 @@ func gatherTotals() (counted, current totals, err error) {
 }
 
 // AssertMetric fails the test unless the metric, summed over its labels, reaches value, polling until it does.
-// A counter or a histogram counts what happened since the cluster was created. A gauge is its current value.
+// A counter or a histogram counts what this cluster did, and a gauge is its current value. Each cluster has its own registry.
 func (o *Operator) AssertMetric(name string, value float64) {
 	c := o.cluster
 	c.t.Helper()
 	c.boot()
 	c.eventually(fmt.Sprintf("metric %s to be %v", name, value), func(context.Context) (bool, string) {
-		counted, current, err := gatherTotals()
+		counted, current, err := gatherTotals(c.metrics)
 		if err != nil {
 			return false, err.Error()
 		}
 		if got, ok := counted[name]; ok {
-			got -= c.baseline[name]
-
 			return got == value, fmt.Sprint(got)
 		}
 		if got, ok := current[name]; ok {

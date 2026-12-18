@@ -26,11 +26,7 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 	module := "github.com/capstan-operator/capstan/scaffold/" + filepath.ToSlash(root)
 
 	write(t, root, "controllers/controllers.go", "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\n// Controllers lists the controllers.\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n")
-	tests, err := os.ReadFile(filepath.Join("testdata", "compile-tests.go.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, root, "tests/tests.go", strings.NewReplacer("{{module}}", module, "{{group}}", compileGroup).Replace(string(tests)))
+	writeSupportFiles(t, root, module)
 	kinds := []string{"Website", "Subject", "Resource", "Item", "Outcome", "Ready", "BackupJob", "Greeting"}
 	for _, kind := range kinds {
 		r, err := NewResource(kind, compileGroup, "")
@@ -60,5 +56,17 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 		}) {
 			t.Errorf("go test output has no passing line for %s:\n%s", want, out)
 		}
+	}
+}
+
+func writeSupportFiles(t *testing.T, root, module string) {
+	t.Helper()
+	replacer := strings.NewReplacer("{{module}}", module, "{{group}}", compileGroup)
+	for target, source := range map[string]string{"bootstrap/app.go": "compile-bootstrap.go.txt", "tests/tests.go": "compile-tests.go.txt"} {
+		content, err := os.ReadFile(filepath.Join("testdata", source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, root, target, replacer.Replace(string(content)))
 	}
 }

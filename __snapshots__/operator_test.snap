@@ -95,15 +95,6 @@ Flags:
 │ Tracing      │ off                  │
 └──────────────┴──────────────────────┘
 
-┌──────────┬──────────────────────┬─────────────┬────────────┐
-│ Kind     │ API version          │ Short names │ Scope      │
-├──────────┼──────────────────────┼─────────────┼────────────┤
-│ Beacon   │ light.example.com/v1 │             │ Namespaced │
-│ Database │ apply.example.com/v1 │             │ Namespaced │
-│ Lantern  │ light.example.com/v1 │ ln          │ Namespaced │
-│ Timer    │ apply.example.com/v1 │             │ Namespaced │
-└──────────┴──────────────────────┴─────────────┴────────────┘
-
 ---
 
 [TestMakeResourceFailsWithoutGroupWhenNotInteractiveAndNoGroupversionExists - 1]

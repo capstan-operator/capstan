@@ -48,11 +48,11 @@ func (m migrateStorage) execute(ctx context.Context, c *console.Console) error {
 		if err != nil {
 			return err
 		}
-		if api, err = client.New(cfg, client.Options{Scheme: Scheme()}); err != nil {
+		if api, err = client.New(cfg, client.Options{Scheme: m.opts.Scheme()}); err != nil {
 			return err
 		}
 	}
-	defs, err := CustomResourceDefinitions(crd.ConversionService{})
+	defs, err := CustomResourceDefinitions(m.opts, crd.ConversionService{})
 	if err != nil {
 		return err
 	}

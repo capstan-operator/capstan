@@ -26,7 +26,3 @@ type [[.Kind]]Spec struct{}
 func (s *[[.Kind]]Spec) Rules() schema.Rules {
 	return schema.For(s)
 }
-
-func init() {
-	operator.Register(GroupVersion, &[[.Kind]]{})
-}

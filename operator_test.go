@@ -235,6 +235,8 @@ func TestReconcileAndOwnsBuildAControllerThatRecordsTheOwnedKinds(t *testing.T) 
 	}
 }
 
+const bootstrapFile = "package bootstrap\n\nimport \"operator\"\n\nfunc Options() operator.Options {\n\treturn operator.Options{Name: \"app\", Resources: []operator.Kind{}}\n}\n"
+
 const controllersFile = "package controllers\n\nimport \"operator\"\n\nfunc Controllers(c *operator.Router, cfg *operator.Config) {}\n"
 
 func TestMakeResourceRefusesBadArguments(t *testing.T) {
@@ -278,6 +280,7 @@ func TestMakeResourceNamesTheExistingFileAndChangesNothing(t *testing.T) {
 	files := map[string]string{
 		"go.mod":                     "module app\n",
 		"controllers/controllers.go": controllersFile,
+		"bootstrap/app.go":           bootstrapFile,
 		"api/v1/database.go":         "package v1\n",
 	}
 	for path, content := range files {
@@ -321,6 +324,7 @@ func projectWithoutResources(t *testing.T) {
 	for path, content := range map[string]string{
 		"go.mod":                     "module app\n",
 		"controllers/controllers.go": controllersFile,
+		"bootstrap/app.go":           bootstrapFile,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -412,6 +416,7 @@ func TestMakeResourceHonorsVersionFlag(t *testing.T) {
 	files := map[string]string{
 		"go.mod":                     "module app\n",
 		"controllers/controllers.go": controllersFile,
+		"bootstrap/app.go":           bootstrapFile,
 		"api/v1alpha1/bucket.go":     "package v1alpha1\n",
 	}
 	for path, content := range files {
@@ -440,6 +445,12 @@ func TestMakeSettingsWritesTheKindWithTheGroupOfTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile("api/v1/groupversion.go", []byte("package v1\n\nvar GroupVersion = schema.GroupVersion{Group: \"db.acme.io\", Version: \"v1\"}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("bootstrap", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("bootstrap/app.go", []byte(bootstrapFile), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

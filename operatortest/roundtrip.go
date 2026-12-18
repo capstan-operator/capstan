@@ -15,31 +15,31 @@ import (
 func AssertRoundTrip[Hub any, PH interface {
 	*Hub
 	client.Object
-}, Old client.Object](t testing.TB, obj Old) {
+}, Old client.Object](t testing.TB, opts operator.Options, obj Old) {
 	t.Helper()
-	hubVersion, ok := operator.GroupVersionOf(PH(new(Hub)))
+	hubVersion, ok := operator.GroupVersionOf(opts, PH(new(Hub)))
 	if !ok {
 		t.Errorf("%T is not a registered resource", new(Hub))
 		return
 	}
-	oldVersion, ok := operator.GroupVersionOf(obj)
+	oldVersion, ok := operator.GroupVersionOf(opts, obj)
 	if !ok {
 		t.Errorf("%T is not a registered resource", obj)
 		return
 	}
 
-	hub, err := operator.ConvertTo(obj, hubVersion)
+	hub, err := operator.ConvertTo(opts, obj, hubVersion)
 	if err != nil {
 		t.Errorf("convert %T to %s: %v", obj, hubVersion, err)
 		return
 	}
-	back, err := operator.ConvertTo(hub, oldVersion)
+	back, err := operator.ConvertTo(opts, hub, oldVersion)
 	if err != nil {
 		t.Errorf("convert %T back to %s: %v", hub, oldVersion, err)
 		return
 	}
 
-	stripLostFields(back)
+	stripLostFields(opts, back)
 	want := obj.DeepCopyObject().(client.Object)
 	want.GetObjectKind().SetGroupVersionKind(oldVersion.WithKind(reflect.TypeOf(obj).Elem().Name()))
 	if !equality.Semantic.DeepEqual(want, back) {
@@ -47,9 +47,9 @@ func AssertRoundTrip[Hub any, PH interface {
 	}
 }
 
-func stripLostFields(obj client.Object) {
+func stripLostFields(opts operator.Options, obj client.Object) {
 	annotations := obj.GetAnnotations()
-	delete(annotations, operator.LostFieldsAnnotation(obj))
+	delete(annotations, operator.LostFieldsAnnotation(opts, obj))
 	if len(annotations) == 0 {
 		annotations = nil
 	}

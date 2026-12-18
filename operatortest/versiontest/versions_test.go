@@ -24,7 +24,7 @@ import (
 )
 
 func widgetsOptions() operator.Options {
-	return operator.Options{Name: "widgets", Group: "widget.example.com", Controllers: func(*operator.Router, *operator.Config) {}}
+	return operator.Options{Name: "widgets", Group: "widget.example.com", Resources: slices.Concat(v1.Resources, v2.Resources), Conversions: v1.Conversions, Controllers: func(*operator.Router, *operator.Config) {}}
 }
 
 func widgets(t testing.TB) *operatortest.Cluster {
@@ -83,7 +83,7 @@ func TestAFieldV1CannotHoldIsKeptInAnAnnotationOfTheV1Object(t *testing.T) {
 	cluster.Create(heavy)
 
 	cluster.AssertThat[v1.Widget]("w", "the weight in the annotation", func(w *v1.Widget) bool {
-		return strings.Contains(w.Annotations[operator.LostFieldsAnnotation(w)], `"spec.weight":40`)
+		return strings.Contains(w.Annotations[operator.LostFieldsAnnotation(widgetsOptions(), w)], `"spec.weight":40`)
 	})
 }
 
@@ -105,7 +105,7 @@ func TestTheNewestVersionIsTheStoredOne(t *testing.T) {
 }
 
 func TestAWidgetSurvivesARoundTripThroughV2(t *testing.T) {
-	operatortest.AssertRoundTrip[v2.Widget](t, widget("w"))
+	operatortest.AssertRoundTrip[v2.Widget](t, widgetsOptions(), widget("w"))
 }
 
 type recorder struct {
@@ -122,7 +122,7 @@ func TestARoundTripTestFailsForAFieldThatIsMovedInV2ButNotMovedBack(t *testing.T
 	gadget := &v1.Gadget{Spec: v1.GadgetSpec{Count: 3, Label: "x"}}
 	gadget.Name = "g"
 
-	operatortest.AssertRoundTrip[v2.Gadget](r, gadget)
+	operatortest.AssertRoundTrip[v2.Gadget](r, widgetsOptions(), gadget)
 
 	if len(r.failures) != 1 || !strings.Contains(r.failures[0], "changed in a round trip") {
 		t.Fatalf("failures = %v", r.failures)
@@ -275,7 +275,7 @@ func TestMigrateWithTheConversionWebhookDownOnARewriteNamesThatObject(t *testing
 
 func TestMigrateWhenTheCRDIsNotInstalledSaysSoAndOffersInstall(t *testing.T) {
 	cluster := widgets(t)
-	empty := fake.NewClientBuilder().WithScheme(operator.Scheme()).Build()
+	empty := fake.NewClientBuilder().WithScheme(widgetsOptions().Scheme()).Build()
 	var stdout, stderr bytes.Buffer
 
 	code := operator.Execute(operator.WithClient(cluster.Operator().Context(), empty), widgetsOptions(), []string{"migrate"}, strings.NewReader(""), &stdout, &stderr)

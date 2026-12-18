@@ -85,8 +85,9 @@ func regionalCaches(t *testing.T, withDeployment bool, members ...string) *opera
 	}
 
 	return operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(rollout(withDeployment)).Members().OwnsInMembers[corev1.ConfigMap]().OwnsInMembers[appsv1.Deployment]()
 		},
@@ -163,8 +164,9 @@ func TestKeepStopsTheMembersFromLosingObjects(t *testing.T) {
 		return result.Keep()
 	}
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(handler).Members().OwnsInMembers[corev1.ConfigMap]()
 		},
@@ -280,8 +282,9 @@ func TestAnObjectInAMemberThatTheSubjectDoesNotOwnIsNotOverwritten(t *testing.T)
 		return rollout(false)(r, cache)
 	}
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(counted).Members().OwnsInMembers[corev1.ConfigMap]()
 		},
@@ -313,8 +316,9 @@ func TestTheRequestListsTheMembersSorted(t *testing.T) {
 		return operator.Apply()
 	}
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(handler).Members().OwnsInMembers[corev1.ConfigMap]()
 		},
@@ -370,8 +374,9 @@ func TestBuildWritesTheRoleAMemberKubeconfigNeeds(t *testing.T) {
 
 func regionalOptions() operator.Options {
 	return operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(rollout(false)).Members().OwnsInMembers[corev1.ConfigMap]().OwnsInMembers[appsv1.Deployment]()
 		},
@@ -476,8 +481,9 @@ func modalCaches(t *testing.T) *operatortest.Cluster {
 	t.Helper()
 
 	return operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(localOrMembers).Members().OwnsInMembers[corev1.ConfigMap]()
 		},

@@ -7,11 +7,10 @@ import (
 	"testing"
 
 	"github.com/gkampitakis/go-snaps/snaps"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/yaml"
-
-	"github.com/capstan-operator/capstan"
 )
 
 var rawSnaps = snaps.WithConfig(snaps.Raw())
@@ -72,7 +71,7 @@ func renderObjectYAML(obj client.Object) (string, error) {
 		return "", fmt.Errorf("deep copy %T does not implement client.Object", obj)
 	}
 	if cloned.GetObjectKind().GroupVersionKind().Empty() {
-		if gvk, err := apiutil.GVKForObject(cloned, operator.Scheme()); err == nil {
+		if gvk, err := apiutil.GVKForObject(cloned, clientgoscheme.Scheme); err == nil {
 			cloned.GetObjectKind().SetGroupVersionKind(gvk)
 		}
 	}

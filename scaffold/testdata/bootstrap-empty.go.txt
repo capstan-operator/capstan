@@ -1,0 +1,20 @@
+// Package bootstrap builds the options that the binary and the tests share.
+package bootstrap
+
+import (
+	"github.com/capstan-operator/capstan"
+
+	"app/controllers"
+)
+
+// Options describes the operator. Tests build the same value.
+func Options() operator.Options {
+	return operator.Options{
+		Name:  "app",
+		Group: "app.example.com",
+
+		Resources: []operator.Kind{},
+
+		Controllers: controllers.Controllers,
+	}
+}

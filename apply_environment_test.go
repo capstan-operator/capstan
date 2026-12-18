@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 func startApplyEnvironment(t *testing.T) *rest.Config {
 	t.Helper()
 	applyEnvironmentRun.Do(func() {
-		defs, err := CustomResourceDefinitions(crd.ConversionService{Name: "capstan", Namespace: "capstan"})
+		defs, err := CustomResourceDefinitions(applyOptions, crd.ConversionService{Name: "capstan", Namespace: "capstan"})
 		if err != nil {
 			applyEnvironmentErr = err
 			return

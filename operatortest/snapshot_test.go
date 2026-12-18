@@ -62,8 +62,9 @@ func (summaryCommand) Run(_ context.Context, c *console.Console) error {
 
 func TestOutputAssertSnapshotCapturesMultiLineStdout(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
-		Name:     "orders-operator",
-		Commands: []operator.Command{summaryCommand{}},
+		Resources: fixture.Resources,
+		Name:      "orders-operator",
+		Commands:  []operator.Command{summaryCommand{}},
 	})
 
 	cluster.Operator().Command("summary").AssertSuccess().AssertSnapshot()

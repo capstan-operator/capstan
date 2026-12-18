@@ -30,8 +30,9 @@ import (
 
 func cacheOptions() operator.Options {
 	return operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(fixture.Reconcile).Owns[appsv1.StatefulSet]()
 		},
@@ -108,7 +109,7 @@ func TestRulesGrantTheSubjectItsOwnedKindsEventsAndLeases(t *testing.T) {
 }
 
 func TestAControllerThatExecsGetsThePodsExecPermission(t *testing.T) {
-	opts := operator.Options{Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Name: "caches", Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(func(*operator.Request, *fixture.Cache) *operator.Result { return nil }).Execs()
 	}}
 
@@ -124,7 +125,7 @@ func TestAControllerThatExecsGetsThePodsExecPermission(t *testing.T) {
 }
 
 func TestRulesMergeResourcesOfOneGroupThatShareTheirVerbs(t *testing.T) {
-	opts := operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(func(*operator.Request, *corev1.ConfigMap) *operator.Result { return nil }).Owns[corev1.Service]()
 		c.Reconcile(func(*operator.Request, *corev1.Secret) *operator.Result { return nil }).Owns[corev1.Service]()
 	}}
@@ -154,7 +155,7 @@ func TestRulesMergeResourcesOfOneGroupThatShareTheirVerbs(t *testing.T) {
 
 func TestPatchesAndWatchesOnOneKindGiveOneReadKindAndThePatchVerb(t *testing.T) {
 	var b *operator.Binding
-	opts := operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		b = c.Reconcile(func(*operator.Request, *corev1.ConfigMap) *operator.Result { return nil }).
 			Patches[corev1.PersistentVolumeClaim]().
 			Watches[corev1.PersistentVolumeClaim]()
@@ -177,7 +178,7 @@ func TestPatchesAndWatchesOnOneKindGiveOneReadKindAndThePatchVerb(t *testing.T) 
 }
 
 func TestARuleForAnUnregisteredKindNamesTheType(t *testing.T) {
-	opts := operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(func(*operator.Request, *unregistered) *operator.Result { return nil })
 	}}
 
