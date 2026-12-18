@@ -48,7 +48,7 @@ func (c *Cluster) deleteWith(obj client.Object, name string, with []DeleteOption
 	if s.user != "" {
 		cfg := rest.CopyConfig(c.config)
 		cfg.Impersonate = rest.ImpersonationConfig{UserName: s.user, Groups: append([]string{"system:masters"}, s.groups...)}
-		impersonated, err := client.New(cfg, client.Options{Scheme: operator.Scheme()})
+		impersonated, err := client.New(cfg, client.Options{Scheme: c.opts.Scheme()})
 		if err != nil {
 			c.t.Fatalf("API client as %s: %v", s.user, err)
 		}

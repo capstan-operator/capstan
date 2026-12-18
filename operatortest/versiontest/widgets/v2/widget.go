@@ -46,6 +46,7 @@ type GadgetSpec struct {
 	Label string `json:"label,omitempty"`
 }
 
-func init() {
-	operator.Register(GroupVersion, &Widget{}, &Gadget{})
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Widget{}),
+	operator.KindOf(GroupVersion, &Gadget{}),
 }

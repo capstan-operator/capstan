@@ -68,7 +68,7 @@ func (a *clusterApply) run(t *testing.T, input string, args ...string) error {
 	c.Args = args
 	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return a.cfg, nil }}
 
-	return apply{}.runWith(t.Context(), c, setup)
+	return apply{applyOptions}.runWith(t.Context(), c, setup)
 }
 
 func (a *clusterApply) object(t *testing.T, name string) *unstructured.Unstructured {

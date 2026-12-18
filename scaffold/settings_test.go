@@ -21,14 +21,16 @@ func TestSettingsWritesAClusterScopedKindThatAllowsOneNameAndRegistersIt(t *test
 	}
 	written := paths(changes)
 
-	if want := []string{"api/v1/postgressettings.go"}; !slices.Equal(written, want) {
+	if want := []string{"api/v1/postgressettings.go", "bootstrap/app.go"}; !slices.Equal(written, want) {
 		t.Errorf("GenerateSettings() = %v, want %v", written, want)
+	}
+	if bootstrap := read(t, root, "bootstrap/app.go"); !strings.Contains(bootstrap, "operator.KindOf(v1.GroupVersion, &v1.PostgresSettings{})") {
+		t.Errorf("bootstrap/app.go lacks the KindOf line:\n%s", bootstrap)
 	}
 	got := read(t, root, "api/v1/postgressettings.go")
 	for _, want := range []string{
 		"func (p *PostgresSettings) Scope() operator.Scope { return operator.ClusterScoped }",
 		`func (p *PostgresSettings) Singleton() string { return "cluster" }`,
-		"operator.Register(GroupVersion, &PostgresSettings{})",
 		"return operator.Copy(p)",
 		"type PostgresSettingsSpec struct{}",
 	} {
@@ -146,7 +148,7 @@ func TestSettingsUseTheOnlyVersionOfTheProject(t *testing.T) {
 	}
 	written := paths(changes)
 
-	if want := []string{"api/v1alpha1/postgressettings.go"}; !slices.Equal(written, want) {
+	if want := []string{"api/v1alpha1/postgressettings.go", "bootstrap/app.go"}; !slices.Equal(written, want) {
 		t.Errorf("GenerateSettings() = %v, want %v", written, want)
 	}
 }

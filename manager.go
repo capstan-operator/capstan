@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,9 +33,9 @@ const (
 
 var logOnce sync.Once
 
-func watchNamespaces() []string {
+func watchNamespaces(opts Options) []string {
 	var namespaces []string
-	for ns := range strings.SplitSeq(os.Getenv("WATCH_NAMESPACE"), ",") {
+	for ns := range strings.SplitSeq(opts.setting("WATCH_NAMESPACE"), ",") {
 		if ns = strings.TrimSpace(ns); ns != "" {
 			namespaces = append(namespaces, ns)
 		}
@@ -214,7 +213,7 @@ func managerOptions(ctx context.Context, opts Options) manager.Options {
 	served := servedPorts(ctx)
 	metricsAddr := portAddr(served.metrics)
 	m := manager.Options{
-		Scheme:                        Scheme(),
+		Scheme:                        opts.Scheme(),
 		Metrics:                       metricsserver.Options{BindAddress: metricsAddr},
 		HealthProbeBindAddress:        "0",
 		LeaderElection:                !isLocal(ctx),
@@ -226,7 +225,7 @@ func managerOptions(ctx context.Context, opts Options) manager.Options {
 	if !isLocal(ctx) {
 		m.LeaderElectionNamespace = identityOf(opts).namespace
 	}
-	if namespaces := watchNamespaces(); len(namespaces) > 0 && !hasClusterScopedSubject(opts) {
+	if namespaces := watchNamespaces(opts); len(namespaces) > 0 && !hasClusterScopedSubject(opts) {
 		m.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{}}
 		for _, ns := range namespaces {
 			m.Cache.DefaultNamespaces[ns] = cache.Config{}

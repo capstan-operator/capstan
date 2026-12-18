@@ -77,7 +77,7 @@ func configMapClient(objs ...client.Object) client.Client {
 	mapper := meta.NewDefaultRESTMapper(nil)
 	mapper.Add(corev1.SchemeGroupVersion.WithKind("ConfigMap"), meta.RESTScopeNamespace)
 
-	return ctrlfake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).WithObjects(objs...).Build()
+	return ctrlfake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithRESTMapper(mapper).WithObjects(objs...).Build()
 }
 
 func admissionReaderOver(cache, api client.Client, webhook bool) *reconciler {

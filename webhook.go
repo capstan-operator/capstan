@@ -250,7 +250,8 @@ func selectorKey(labels map[string]string) string {
 
 func webhookGroups(opts Options) ([]*webhookGroup, error) {
 	router := routerOf(opts)
-	scheme := Scheme()
+	kinds := opts.mustKinds()
+	scheme := kinds.scheme
 
 	var groups []*webhookGroup
 	byKey := map[string]*webhookGroup{}
@@ -260,10 +261,10 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 		subject := w.newSubject()
 		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%T is not registered, call operator.Register: %w", subject, err))
+			errs = append(errs, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", subject, err))
 			continue
 		}
-		custom := isCustom(subject)
+		custom := kinds.isCustom(subject)
 		if !custom && len(w.objectLabels) == 0 && len(w.namespaceLabels) == 0 {
 			errs = append(errs, fmt.Errorf("%s %s handler on the built-in kind %s needs WhereLabel or WhereNamespaceLabel, or it would run on every object of the cluster", w.phase, gvk.Kind, gvk.Kind))
 			continue

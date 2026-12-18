@@ -1,60 +1,114 @@
 package operator
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
+
+	"github.com/capstan-operator/capstan/internal/scope"
 )
 
+type series[V prometheus.Collector] struct {
+	build func() V
+
+	mu   sync.Mutex
+	vecs map[metrics.RegistererGatherer]V
+}
+
+func newSeries[V prometheus.Collector](build func() V) *series[V] {
+	return &series[V]{build: build, vecs: map[metrics.RegistererGatherer]V{}}
+}
+
+func (s *series[V]) in(ctx context.Context) V {
+	registry := metricsRegistryOf(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if vec, ok := s.vecs[registry]; ok {
+		return vec
+	}
+	vec := register(registry, s.build())
+	s.vecs[registry] = vec
+
+	return vec
+}
+
 // CounterMetric is a counter with labels.
-type CounterMetric struct{ vec *prometheus.CounterVec }
+type CounterMetric struct {
+	series *series[*prometheus.CounterVec]
+}
 
 // GaugeMetric is a gauge with labels.
-type GaugeMetric struct{ vec *prometheus.GaugeVec }
+type GaugeMetric struct{ series *series[*prometheus.GaugeVec] }
 
 // HistogramMetric is a histogram with labels.
-type HistogramMetric struct{ vec *prometheus.HistogramVec }
+type HistogramMetric struct {
+	series *series[*prometheus.HistogramVec]
+}
 
-// Counter registers a counter on the metrics registry of controller-runtime, which the metrics port serves.
+// Counter describes a counter. The first use in an application creates it on the registry of that application.
 func Counter(name, help string, labels ...string) *CounterMetric {
-	return &CounterMetric{vec: register(prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help}, labels))}
+	return &CounterMetric{series: newSeries(func() *prometheus.CounterVec {
+		return prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help}, labels)
+	})}
 }
 
-// Gauge registers a gauge on the metrics registry of controller-runtime, which the metrics port serves.
+// Gauge describes a gauge. The first use in an application creates it on the registry of that application.
 func Gauge(name, help string, labels ...string) *GaugeMetric {
-	return &GaugeMetric{vec: register(prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: name, Help: help}, labels))}
+	return &GaugeMetric{series: newSeries(func() *prometheus.GaugeVec {
+		return prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: name, Help: help}, labels)
+	})}
 }
 
-// Histogram registers a histogram with the default buckets on the metrics registry of controller-runtime, which the metrics port serves.
+// Histogram describes a histogram with the default buckets. The first use in an application creates it on the registry of that application.
 func Histogram(name, help string, labels ...string) *HistogramMetric {
-	return &HistogramMetric{vec: register(prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: prometheus.DefBuckets}, labels))}
+	return &HistogramMetric{series: newSeries(func() *prometheus.HistogramVec {
+		return prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: prometheus.DefBuckets}, labels)
+	})}
 }
 
-// With returns the counter for the label values, in the order Counter declared the labels.
-func (m *CounterMetric) With(values ...string) prometheus.Counter {
-	return m.vec.WithLabelValues(values...)
+// With returns the counter of the application that ctx carries, for the label values, in the order Counter declared the labels.
+func (m *CounterMetric) With(ctx context.Context, values ...string) prometheus.Counter {
+	return m.series.in(ctx).WithLabelValues(values...)
 }
 
-// With returns the gauge for the label values, in the order Gauge declared the labels.
-func (m *GaugeMetric) With(values ...string) prometheus.Gauge {
-	return m.vec.WithLabelValues(values...)
+// With returns the gauge of the application that ctx carries, for the label values, in the order Gauge declared the labels.
+func (m *GaugeMetric) With(ctx context.Context, values ...string) prometheus.Gauge {
+	return m.series.in(ctx).WithLabelValues(values...)
 }
 
-// With returns the histogram for the label values, in the order Histogram declared the labels.
-func (m *HistogramMetric) With(values ...string) prometheus.Observer {
-	return m.vec.WithLabelValues(values...)
+// With returns the histogram of the application that ctx carries, for the label values, in the order Histogram declared the labels.
+func (m *HistogramMetric) With(ctx context.Context, values ...string) prometheus.Observer {
+	return m.series.in(ctx).WithLabelValues(values...)
 }
 
 // Since observes the seconds elapsed since start for the label values, in the order Histogram declared the labels.
-func (m *HistogramMetric) Since(start time.Time, values ...string) {
-	m.With(values...).Observe(time.Since(start).Seconds())
+func (m *HistogramMetric) Since(ctx context.Context, start time.Time, values ...string) {
+	m.With(ctx, values...).Observe(time.Since(start).Seconds())
 }
 
-func register[C prometheus.Collector](c C) C {
-	if err := metrics.Registry.Register(c); err != nil {
+// WithMetricsRegistry returns ctx for an application whose metrics live in registry. Without it, an application uses the registry of controller-runtime, which the metrics port serves.
+func WithMetricsRegistry(ctx context.Context, registry metrics.RegistererGatherer) context.Context {
+	ctx = withApplication(ctx)
+	scope.Get[*application](ctx, "operator.WithMetricsRegistry").setMetrics(registry)
+
+	return ctx
+}
+
+func metricsRegistryOf(ctx context.Context) metrics.RegistererGatherer {
+	if app, ok := scope.Find[*application](ctx); ok {
+		return app.metricsRegistry()
+	}
+
+	return metrics.Registry
+}
+
+func register[C prometheus.Collector](registry prometheus.Registerer, c C) C {
+	if err := registry.Register(c); err != nil {
 		if exists, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
 			if same, ok := exists.ExistingCollector.(C); ok {
 				return same

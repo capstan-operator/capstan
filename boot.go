@@ -39,6 +39,14 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, nil
 	}
 
+	if err := checkResources(opts); err != nil {
+		return ctx, err
+	}
+	kinds, err := newKindSet(opts.Resources, opts.Conversions)
+	if err != nil {
+		return ctx, fmt.Errorf("Options.Resources: %w", err)
+	}
+
 	env := ReadEnv()
 	cfg := newConfig(opts, env)
 	var built []any
@@ -55,6 +63,9 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, fmt.Errorf("tracing: %w", err)
 	}
 	app.tracing = tracing
+	app.mu.Lock()
+	app.kinds = kinds
+	app.mu.Unlock()
 	ctx = otel.Ensure(ctx)
 	app.addServices(built...)
 	app.booted = true

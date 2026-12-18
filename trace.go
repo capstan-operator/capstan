@@ -713,7 +713,7 @@ func Traces(ctx context.Context, subject client.Object) []Trace {
 	if !ok || app.traces == nil {
 		return nil
 	}
-	gvk, err := apiutil.GVKForObject(subject, Scheme())
+	gvk, err := apiutil.GVKForObject(subject, app.scheme())
 	if err != nil {
 		return nil
 	}

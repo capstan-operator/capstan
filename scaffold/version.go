@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"go/ast"
 	"go/format"
-	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -137,9 +135,9 @@ func (v Evolution) Generate(root string) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	wired, err := addConverts(original, v.data().ToFunc, v.data().FromFunc)
+	bootstrap, err := v.registerKind(root)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", kindPath, err)
+		return nil, err
 	}
 
 	files := []file{{path: fmt.Sprintf("api/%s/%s.go", v.To, lower), content: packageClause.ReplaceAll(original, []byte("package "+v.To))}}
@@ -164,13 +162,22 @@ func (v Evolution) Generate(root string) ([]Change, error) {
 
 	written, err := writeAll(root, files)
 	if err == nil {
-		err = os.WriteFile(filepath.Join(root, kindPath), wired, 0o644)
+		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
 	}
 	if err != nil {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return append(created(written), Change{Path: kindPath, Updated: true}), nil
+	return append(created(written), Change{Path: bootstrapFile, Updated: true}), nil
+}
+
+func (v Evolution) registerKind(root string) ([]byte, error) {
+	src, err := registerKind(root, v.Module, v.To, v.Kind)
+	if err != nil {
+		return nil, err
+	}
+
+	return AddConversion(src, v.Module, v.From, v.data().ToFunc, v.data().FromFunc)
 }
 
 func (v Evolution) keepExistingGroupVersion(root string, files []file) ([]file, error) {
@@ -187,44 +194,4 @@ func (v Evolution) keepExistingGroupVersion(root string, files []file) ([]file, 
 	}
 
 	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil
-}
-
-func addConverts(src []byte, toFunc, fromFunc string) ([]byte, error) {
-	fset := token.NewFileSet()
-	parsed, err := parser.ParseFile(fset, "", src, parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
-	for _, decl := range parsed.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Name.Name != "init" {
-			continue
-		}
-		for _, stmt := range fn.Body.List {
-			call, ok := stmt.(*ast.ExprStmt)
-			if !ok || !isRegister(call.X) {
-				continue
-			}
-			at := fset.Position(stmt.End()).Offset
-			line := fmt.Sprintf("\n\toperator.Converts(%s, %s)", toFunc, fromFunc)
-
-			return format.Source(slices.Concat(src[:at], []byte(line), src[at:]))
-		}
-	}
-
-	return nil, errors.New("no operator.Register call in func init")
-}
-
-func isRegister(expr ast.Expr) bool {
-	call, ok := expr.(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	pkg, ok := sel.X.(*ast.Ident)
-
-	return ok && pkg.Name == frameworkPkg && sel.Sel.Name == "Register"
 }

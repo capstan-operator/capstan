@@ -10,7 +10,7 @@ import (
 )
 
 func TestARuleOnTheRootObjectFailsWithTheMetadataPathAndNotNil(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "teams", Group: fixture.GroupVersion.Group})
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "teams", Group: fixture.GroupVersion.Group})
 	team := &fixture.Team{Name: "a-very-long-team-name", Namespace: cluster.Namespace()}
 
 	err := cluster.Client().Create(t.Context(), team)

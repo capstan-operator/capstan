@@ -4,7 +4,7 @@
 go run . make:resource Database --group=db.acme.io --short=db
 ```
 
-The command writes these files and adds one line to `Controllers`. It never edits other files. It refuses to overwrite a file that exists.
+The command writes these files and adds one line to `Controllers` and one line to `Resources` in bootstrap. It never edits other files. It refuses to overwrite a file that exists.
 
 The names come from the arguments:
 
@@ -74,10 +74,6 @@ func (d *Database) Columns() []operator.Column {
 }
 
 func (d *Database) ShortNames() []string { return []string{"db"} }
-
-func init() {
-	operator.Register(GroupVersion, &Database{})
-}
 ```
 
 Conventions the framework applies, so the file does not state them:
@@ -202,5 +198,35 @@ import (
 // Controllers lists the controllers.
 func Controllers(c *operator.Router, cfg *operator.Config) {
 	c.Reconcile(database.Reconcile)
+}
+```
+
+## bootstrap/app.go
+
+The command adds the import and one line to Resources:
+
+```go
+// Package bootstrap builds the options that the binary and the tests share.
+package bootstrap
+
+import (
+	"github.com/capstan-operator/capstan"
+
+	"app/api/v1"
+	"app/controllers"
+)
+
+// Options describes the operator. Tests build the same value.
+func Options() operator.Options {
+	return operator.Options{
+		Name:  "app",
+		Group: "app.example.com",
+
+		Resources: []operator.Kind{
+			operator.KindOf(v1.GroupVersion, &v1.Database{}),
+		},
+
+		Controllers: controllers.Controllers,
+	}
 }
 ```

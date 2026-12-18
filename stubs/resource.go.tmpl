@@ -43,6 +43,4 @@ func ([[.Receiver]] *[[.Kind]]) Columns() []operator.Column {
 
 [[if .Short]]func ([[.Receiver]] *[[.Kind]]) ShortNames() []string { return []string{"[[.Short]]"} }
 
-[[end]]func init() {
-	operator.Register(GroupVersion, &[[.Kind]]{})
-}
+[[end]]

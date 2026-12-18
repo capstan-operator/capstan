@@ -76,15 +76,23 @@ func (r Resource) Generate(root string) ([]Change, error) {
 		return nil, err
 	}
 
+	bootstrap, err := r.registerKind(root)
+	if err != nil {
+		return nil, err
+	}
+
 	written, err := writeAll(root, files)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(root, controllersFile), controllers, 0o644)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
 	}
 	if err != nil {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return append(created(written), Change{Path: controllersFile, Updated: true}), nil
+	return append(created(written), Change{Path: controllersFile, Updated: true}, Change{Path: bootstrapFile, Updated: true}), nil
 }
 
 var groupDeclaration = regexp.MustCompile(`Group:\s*"([^"]*)"`)

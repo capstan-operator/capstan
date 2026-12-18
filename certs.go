@@ -16,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	toolscache "k8s.io/client-go/tools/cache"
@@ -38,10 +39,10 @@ type webhookIdentity struct {
 
 func identityOf(opts Options) webhookIdentity {
 	id := webhookIdentity{service: opts.Name, namespace: opts.Name}
-	if service := os.Getenv("WEBHOOK_SERVICE"); service != "" {
+	if service := opts.setting("WEBHOOK_SERVICE"); service != "" {
 		id.service = service
 	}
-	if ns := os.Getenv("POD_NAMESPACE"); ns != "" {
+	if ns := opts.setting("POD_NAMESPACE"); ns != "" {
 		id.namespace = ns
 	} else if data, err := os.ReadFile(serviceAccountSpace); err == nil && strings.TrimSpace(string(data)) != "" {
 		id.namespace = strings.TrimSpace(string(data))
@@ -119,16 +120,17 @@ func (s *certStore) load(secret *corev1.Secret) (bool, error) {
 }
 
 type certSync struct {
-	store *certStore
-	cfg   *rest.Config
-	key   types.NamespacedName
+	store  *certStore
+	cfg    *rest.Config
+	key    types.NamespacedName
+	scheme *runtime.Scheme
 }
 
 func (c *certSync) NeedLeaderElection() bool { return false }
 
 func (c *certSync) Start(ctx context.Context) error {
 	secrets, err := cache.New(c.cfg, cache.Options{
-		Scheme:            Scheme(),
+		Scheme:            c.scheme,
 		DefaultNamespaces: map[string]cache.Config{c.key.Namespace: {}},
 		ByObject: map[client.Object]cache.ByObject{
 			&corev1.Secret{}: {Field: fields.OneTermEqualSelector("metadata.name", c.key.Name)},
@@ -157,7 +159,7 @@ func (c *certSync) Start(ctx context.Context) error {
 }
 
 func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.NamespacedName, opts Options) error {
-	c, err := client.New(cfg, client.Options{Scheme: Scheme()})
+	c, err := client.New(cfg, client.Options{Scheme: opts.Scheme()})
 	if err != nil {
 		return err
 	}
@@ -174,7 +176,7 @@ func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.Namespace
 
 func addCertificates(mgr manager.Manager, opts Options, id webhookIdentity, store *certStore, gate chan struct{}, hooks []rotator.WebhookInfo) error {
 	key := id.secret()
-	if err := mgr.Add(&certSync{store: store, cfg: mgr.GetConfig(), key: key}); err != nil {
+	if err := mgr.Add(&certSync{store: store, cfg: mgr.GetConfig(), key: key, scheme: opts.Scheme()}); err != nil {
 		return err
 	}
 

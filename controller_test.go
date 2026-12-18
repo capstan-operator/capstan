@@ -23,7 +23,7 @@ func TestApplyReturnsOwnershipConflictWithoutModifyingUnownedObject(t *testing.T
 		StringData: map[string]string{"key": "original"},
 		Data:       map[string][]byte{"key": []byte("original")},
 	}
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(subject, existing).Build()
+	c := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(subject, existing).Build()
 	rec := &reconciler{client: c, fieldManager: "test"}
 
 	_, err := rec.apply(t.Context(), subject, []client.Object{

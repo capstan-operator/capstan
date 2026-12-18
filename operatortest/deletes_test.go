@@ -160,7 +160,7 @@ func deleteAsNamespaceController(t *testing.T, cluster *operatortest.Cluster, na
 		UserName: "system:serviceaccount:kube-system:namespace-controller",
 		Groups:   []string{"system:masters", "system:serviceaccounts", "system:authenticated"},
 	}
-	api, err := client.New(cfg, client.Options{Scheme: operator.Scheme()})
+	api, err := client.New(cfg, client.Options{Scheme: cluster.Client().Scheme()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +195,7 @@ func recordingDeleteHandler(c *operator.Router) {
 
 func TestADeleteInATerminatingNamespaceRecordsTheEventInTheOperatorNamespace(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
+		Resources:   fixture.Resources,
 		Name:        "caches",
 		Group:       fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) { recordingDeleteHandler(c) },
@@ -221,6 +222,7 @@ func TestADeleteInATerminatingNamespaceRecordsTheEventInTheOperatorNamespace(t *
 
 func TestADeleteHandlerEventIsAlsoWrittenToTheLogWithTheRequester(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
+		Resources:   fixture.Resources,
 		Name:        "caches",
 		Group:       fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) { recordingDeleteHandler(c) },

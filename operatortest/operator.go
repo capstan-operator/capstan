@@ -97,7 +97,7 @@ func (o *Operator) AssertTrace[T any, PT interface {
 
 func (o *Operator) fetchExplanation(obj client.Object, name string) (operator.Explanation, error) {
 	c := o.cluster
-	gvk, err := apiutil.GVKForObject(obj, operator.Scheme())
+	gvk, err := apiutil.GVKForObject(obj, c.opts.Scheme())
 	if err != nil {
 		return operator.Explanation{}, err
 	}

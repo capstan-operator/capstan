@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -70,13 +71,13 @@ func Timeout(d time.Duration) Option {
 
 // Cluster runs an operator's commands and controllers in process.
 type Cluster struct {
-	t        testing.TB
-	opts     operator.Options
-	timeout  time.Duration
-	appCtx   context.Context
-	exec     *execFake
-	logs     *logsFake
-	baseline totals
+	t       testing.TB
+	opts    operator.Options
+	timeout time.Duration
+	appCtx  context.Context
+	exec    *execFake
+	logs    *logsFake
+	metrics *prometheus.Registry
 
 	memberLogs map[string]*logsFake
 
@@ -97,30 +98,26 @@ type Cluster struct {
 // The API server starts on the first call that needs it.
 func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 	t.Helper()
-	assertCopiesOfRegisteredResources(t)
-	assertCELRulesCompile(t)
+	assertCopiesOfRegisteredResources(t, opts)
+	assertCELRulesCompile(t, opts)
 	s := &settings{timeout: defaultTimeout}
 	for _, apply := range with {
 		apply(t, s)
 	}
-	ctx, err := operator.Boot(operator.Local(appContext(t, s)), opts)
+	registry := prometheus.NewRegistry()
+	ctx, err := operator.Boot(operator.WithMetricsRegistry(operator.Local(appContext(t, s)), registry), opts)
 	if err != nil {
 		t.Fatalf("boot the operator: %v", err)
 	}
 
-	baseline, _, err := gatherTotals()
-	if err != nil {
-		t.Fatalf("read the metrics: %v", err)
-	}
-
 	return &Cluster{
-		t:        t,
-		opts:     opts,
-		timeout:  s.timeout,
-		appCtx:   fake.WithTest(ctx, t),
-		exec:     s.exec,
-		logs:     s.logs,
-		baseline: baseline,
+		t:       t,
+		opts:    opts,
+		timeout: s.timeout,
+		appCtx:  fake.WithTest(ctx, t),
+		exec:    s.exec,
+		logs:    s.logs,
+		metrics: registry,
 
 		memberLogs: s.memberLogs,
 
@@ -255,7 +252,10 @@ func (c *Cluster) boot() {
 		}
 		cfg := env.cfg
 		c.config = cfg
-		if c.client, err = client.New(cfg, client.Options{Scheme: operator.Scheme()}); err != nil {
+		if err := env.installCRDs(c.opts); err != nil {
+			c.t.Fatalf("install the CRDs: %v", err)
+		}
+		if c.client, err = client.New(cfg, client.Options{Scheme: c.opts.Scheme()}); err != nil {
 			c.t.Fatalf("API client: %v", err)
 		}
 
@@ -264,8 +264,7 @@ func (c *Cluster) boot() {
 			c.t.Fatalf("create the test namespace: %v", err)
 		}
 		c.namespace = ns.Name
-		c.t.Setenv("WATCH_NAMESPACE", c.namespace)
-		c.t.Setenv("POD_NAMESPACE", c.namespace)
+		c.opts = c.opts.WithEnv(map[string]string{"WATCH_NAMESPACE": c.namespace, "POD_NAMESPACE": c.namespace})
 		c.createExtraNamespaces()
 		c.startMembers()
 

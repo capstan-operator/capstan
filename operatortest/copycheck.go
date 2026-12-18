@@ -21,9 +21,9 @@ var (
 	locationType = reflect.TypeFor[time.Location]()
 )
 
-func assertCopiesOfRegisteredResources(t testing.TB) {
+func assertCopiesOfRegisteredResources(t testing.TB, opts operator.Options) {
 	t.Helper()
-	for _, custom := range operator.CustomTypes() {
+	for _, custom := range opts.CustomTypes() {
 		if err := copyProblem(custom.Object); err != nil {
 			t.Fatalf("%v", err)
 		}

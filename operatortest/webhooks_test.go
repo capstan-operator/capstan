@@ -19,6 +19,7 @@ import (
 
 func webhooksOf(bind func(*operator.Router)) operator.Options {
 	return operator.Options{
+		Resources:   fixture.Resources,
 		Name:        "caches",
 		Group:       fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) { bind(c) },

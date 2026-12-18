@@ -91,9 +91,10 @@ type TimerSpec struct {
 	Every metav1.Duration `json:"every"`
 }
 
-func init() {
-	Register(schema.GroupVersion{Group: "apply.example.com", Version: "v1"}, &Database{}, &Timer{})
-}
+var applyOptions = Options{Resources: []Kind{
+	KindOf(schema.GroupVersion{Group: "apply.example.com", Version: "v1"}, &Database{}),
+	KindOf(schema.GroupVersion{Group: "apply.example.com", Version: "v1"}, &Timer{}),
+}}
 
 type applyTest struct {
 	dir    string
@@ -110,7 +111,7 @@ func (a *applyTest) run(t *testing.T, input string, args ...string) error {
 	c := console.New(strings.NewReader(input), &a.stdout, &a.stderr)
 	c.Args = args
 
-	return apply{}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
+	return apply{applyOptions}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
 }
 
 func (a *applyTest) runWithoutTerminal(t *testing.T, args ...string) error {
@@ -118,5 +119,5 @@ func (a *applyTest) runWithoutTerminal(t *testing.T, args ...string) error {
 	c := console.New(nil, &a.stdout, &a.stderr)
 	c.Args = args
 
-	return apply{}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
+	return apply{applyOptions}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
 }

@@ -17,6 +17,6 @@ func (l *Lonely) DeepCopyObject() runtime.Object { return operator.Copy(l) }
 
 func (l *Lonely) Singleton() string { return "only" }
 
-func init() {
-	operator.Register(GroupVersion, &Lonely{})
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Lonely{}),
 }

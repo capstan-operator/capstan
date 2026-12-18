@@ -41,8 +41,9 @@ func reading(t *testing.T, probe func(*operator.Request) (string, error), declar
 	t.Helper()
 
 	return operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			declare(c.Reconcile(probing(probe)).Members().Owns[corev1.ConfigMap]())
 		},
@@ -162,8 +163,9 @@ func TestAMemberLogReadWithoutReadsLogsInMembersFailsAndNamesTheMember(t *testin
 
 func TestAReadFromAMemberOfAControllerWithoutMembersFails(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(probing(func(r *operator.Request) (string, error) {
 				_, err := r.Member("eu-1").Get[corev1.ConfigMap]("settings")
@@ -375,8 +377,9 @@ func TestADatabaseReadsThePasswordAndThePodStatusInTheMemberThatRunsIt(t *testin
 
 func TestBuildAddsTheReadsInMembersToTheMemberRole(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(rollout(false)).Members().
 				OwnsInMembers[corev1.ConfigMap]().
@@ -471,8 +474,9 @@ func TestAMemberThatNeverAnswersFailsTheReadWithMemberUnreachableWithinTheTimeou
 		return result
 	}
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(handler).Members().OwnsInMembers[corev1.ConfigMap]().ReadsInMembers[corev1.ConfigMap]()
 		},
@@ -496,8 +500,9 @@ func configMapsOnly() rbacv1.PolicyRule {
 
 func TestAMemberRoleMissingAReadKindStillRunsTheSubjectAgainWhenAnOwnedObjectDrifts(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(rollout(false)).Members().OwnsInMembers[corev1.ConfigMap]().WatchesInMembers[corev1.Pod]()
 		},
@@ -578,8 +583,9 @@ func TestAMemberReadOutsideTheWatchedNamespacesFails(t *testing.T) {
 
 func TestBuildWithAWatchNamespaceWritesARoleInThatNamespaceForTheMemberReads(t *testing.T) {
 	cluster := operatortest.New(t, operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(rollout(false)).Members().
 				OwnsInMembers[corev1.ConfigMap]().

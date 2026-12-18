@@ -153,6 +153,7 @@ func project(t *testing.T, controllers string) string {
 	root := t.TempDir()
 	write(t, root, "go.mod", "module app\n")
 	write(t, root, "controllers/controllers.go", controllers)
+	write(t, root, "bootstrap/app.go", string(fixture(t, "bootstrap-empty.go.txt")))
 
 	return root
 }
@@ -483,7 +484,7 @@ func paths(changes []Change) []string {
 	return out
 }
 
-func TestGenerateReportsOnlyTheControllersFileAsUpdated(t *testing.T) {
+func TestGenerateReportsOnlyTheControllersAndBootstrapFilesAsUpdated(t *testing.T) {
 	root := project(t, emptyControllers)
 
 	changes, err := database(t).Generate(root)
@@ -497,7 +498,7 @@ func TestGenerateReportsOnlyTheControllersFileAsUpdated(t *testing.T) {
 			updated = append(updated, change.Path)
 		}
 	}
-	if want := []string{"controllers/controllers.go"}; !slices.Equal(updated, want) {
+	if want := []string{"controllers/controllers.go", "bootstrap/app.go"}; !slices.Equal(updated, want) {
 		t.Errorf("updated files = %v, want %v", updated, want)
 	}
 }

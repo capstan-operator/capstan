@@ -57,7 +57,7 @@ func (a about) execute(ctx context.Context, c *console.Console) error {
 
 	var kinds [][]string
 	if kindsErr == nil {
-		kinds, kindsErr = kindRows()
+		kinds, kindsErr = kindRows(a.opts)
 	}
 	if kindsErr != nil {
 		c.NewLine()
@@ -73,8 +73,8 @@ func (a about) execute(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
-func kindRows() ([][]string, error) {
-	defs, err := CustomResourceDefinitions(crd.ConversionService{})
+func kindRows(opts Options) ([][]string, error) {
+	defs, err := CustomResourceDefinitions(opts, crd.ConversionService{})
 	if err != nil {
 		return nil, err
 	}

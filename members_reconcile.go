@@ -13,6 +13,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -239,7 +240,7 @@ func (r *reconciler) applyToMembers(ctx context.Context, subject client.Object, 
 		}
 		tr.statuses(to.member, details)
 		state.add(to.member, len(applied), v)
-		if keep[to.member], err = appliedKeys(applied); err != nil {
+		if keep[to.member], err = appliedKeys(r.client.Scheme(), applied); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -247,10 +248,10 @@ func (r *reconciler) applyToMembers(ctx context.Context, subject client.Object, 
 	return failed, keep, nil
 }
 
-func appliedKeys(applied []client.Object) (map[string]bool, error) {
+func appliedKeys(scheme *runtime.Scheme, applied []client.Object) (map[string]bool, error) {
 	keys := map[string]bool{}
 	for _, obj := range applied {
-		key, err := identity(Scheme(), obj)
+		key, err := identity(scheme, obj)
 		if err != nil {
 			return nil, err
 		}
@@ -357,7 +358,7 @@ func (r *reconciler) applyIn(ctx context.Context, subject client.Object, m *memb
 func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m *member, original client.Object, tr *traceRun) (client.Object, error) {
 	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
 	obj := original.DeepCopyObject().(client.Object)
-	gvk, err := apiutil.GVKForObject(obj, Scheme())
+	gvk, err := apiutil.GVKForObject(obj, r.client.Scheme())
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +427,7 @@ func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member
 }
 
 func (r *reconciler) sweepKind(ctx context.Context, subject client.Object, m *member, kind ownedKind, keep map[string]bool, tr *traceRun) error {
-	scheme := Scheme()
+	scheme := r.client.Scheme()
 	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
 	list, err := newList(scheme, kind.new())
 	if err != nil {

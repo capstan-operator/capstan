@@ -70,7 +70,7 @@ func webhooksOf(opts Options) (webhooksNeeded, error) {
 	if err != nil {
 		return webhooksNeeded{}, err
 	}
-	defs, err := CustomResourceDefinitions(crd.ConversionService{})
+	defs, err := CustomResourceDefinitions(opts, crd.ConversionService{})
 	if err != nil {
 		return webhooksNeeded{}, err
 	}
@@ -108,6 +108,7 @@ func webhookServerFor(ctx context.Context, store *certStore) webhook.Server {
 func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, gate chan struct{}, id webhookIdentity) error {
 	server := mgr.GetWebhookServer()
 	declared := declaredBinding(router)
+	kinds := opts.mustKinds()
 	for _, g := range need.groups {
 		server.Register(g.path(), tracedWebhook(g.path(), newAdmissionHandler(g, mgr, declared, identityOf(opts).namespace)))
 	}
@@ -126,7 +127,7 @@ func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Op
 		}
 	}
 	if len(conversionNames(need.definitions)) > 0 {
-		server.Register(crd.ConversionPath, tracedWebhook(crd.ConversionPath, conversionServer{}))
+		server.Register(crd.ConversionPath, tracedWebhook(crd.ConversionPath, conversionServer{kinds: kinds}))
 	}
 	if store == nil {
 		return nil

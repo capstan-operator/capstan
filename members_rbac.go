@@ -16,20 +16,20 @@ func memberSecretRules() []rbacv1.PolicyRule {
 }
 
 func memberAccess(opts Options) (scopedAccess, error) {
-	need := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}}
+	need := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}, scheme: opts.Scheme()}
 	for _, b := range *routerOf(opts).bindings {
 		if !b.members {
 			continue
 		}
 		for _, k := range b.memberKinds {
-			group, resource, err := resourceOf(k.new())
+			group, resource, err := resourceOf(need.scheme, k.new())
 			if err != nil {
 				return scopedAccess{}, err
 			}
 			need.of(k.new()).allow(group, resource, ownedVerbs...)
 		}
 		for _, k := range b.memberReads {
-			group, resource, err := resourceOf(k.new())
+			group, resource, err := resourceOf(need.scheme, k.new())
 			if err != nil {
 				return scopedAccess{}, err
 			}
@@ -102,7 +102,7 @@ func memberNames(ctx context.Context, opts Options) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cl, err = client.New(cfg, client.Options{Scheme: Scheme()}); err != nil {
+		if cl, err = client.New(cfg, client.Options{Scheme: opts.Scheme()}); err != nil {
 			return nil, err
 		}
 	}

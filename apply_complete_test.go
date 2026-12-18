@@ -15,7 +15,7 @@ func (a *applyTest) complete(t *testing.T, setup applySetup, args ...string) []s
 	a.stdout.Reset()
 	c := console.New(nil, &a.stdout, &a.stderr)
 	root := newRoot(t.Context(), c, nil)
-	root.AddCommand(apply{}.commandWith(t.Context(), c, setup))
+	root.AddCommand(apply{applyOptions}.commandWith(t.Context(), c, setup))
 	root.SetArgs(append([]string{"__complete", "apply"}, args...))
 	if err := root.ExecuteContext(t.Context()); err != nil {
 		t.Fatal(err)

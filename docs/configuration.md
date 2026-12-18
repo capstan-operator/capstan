@@ -26,6 +26,7 @@ package bootstrap
 import (
 	"github.com/capstan-operator/capstan"
 
+	"cache-operator/api/v1alpha1"
 	"cache-operator/commands"
 	"cache-operator/controllers"
 	"cache-operator/services"
@@ -35,6 +36,10 @@ func Options() operator.Options {
 	return operator.Options{
 		Name:  "cache-operator",
 		Group: "cache.acme.io",
+
+		Resources: []operator.Kind{
+			operator.KindOf(v1alpha1.GroupVersion, &v1alpha1.Cache{}),
+		},
 
 		Services: operator.BuildServices(services.New),
 
@@ -102,6 +107,8 @@ The framework collects every bad value and stops the operator at start with all 
 |---|---|---|
 | `Name` | `string` | The name of the operator. The leader lock, the field manager and the generated manifests use it |
 | `Group` | `string` | The API group of your kinds. `about` prints it, and `app.Group()` returns it |
+| `Resources` | `[]operator.Kind` | Your kinds, one `operator.KindOf(gv, &Kind{})` each. They build the scheme and the CRDs |
+| `Conversions` | `[]operator.Conversion` | One `operator.Converts(up, down)` for each pair of versions of a kind. See [API Versions](versions.md) |
 | `Services` | `func(*Env, *App) any` | The constructor of your services. Wire it with `operator.BuildServices` |
 | `Configure` | `func(*Config)` | A hook that changes the framework settings |
 | `Controllers` | `func(*Router, *Config)` | The list of controllers and webhooks |

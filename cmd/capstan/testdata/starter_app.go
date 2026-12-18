@@ -15,6 +15,8 @@ func Options() operator.Options {
 		Name:  "app",
 		Group: "app.example.com",
 
+		Resources: []operator.Kind{},
+
 		Services: operator.BuildServices(services.New),
 
 		Controllers: controllers.Controllers,

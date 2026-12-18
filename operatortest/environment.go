@@ -17,22 +17,21 @@ type environment struct {
 	cfg      *rest.Config
 	listener operator.WebhookListener
 	caData   []byte
+	webhooks envtest.WebhookInstallOptions
 }
 
-var sharedEnvironment = sync.OnceValues(startEnvironment)
+var (
+	sharedEnvironment = sync.OnceValues(startEnvironment)
+	crdInstall        sync.Mutex
+)
 
 func startEnvironment() (environment, error) {
-	crds, err := operator.CustomResourceDefinitions(crd.ConversionService{Name: "operator", Namespace: "operator"})
-	if err != nil {
-		return environment{}, err
-	}
 	assets, err := assetsDirectory()
 	if err != nil {
 		return environment{}, fmt.Errorf("envtest binaries: %w", err)
 	}
 
 	env := &envtest.Environment{
-		CRDs:                  crds,
 		BinaryAssetsDirectory: assets,
 		WebhookInstallOptions: envtest.WebhookInstallOptions{IgnoreSchemeConvertible: true},
 	}
@@ -47,7 +46,23 @@ func startEnvironment() (environment, error) {
 		cfg:      cfg,
 		listener: operator.WebhookListener{Host: options.LocalServingHost, Port: options.LocalServingPort, CertDir: options.LocalServingCertDir},
 		caData:   options.LocalServingCAData,
+		webhooks: options,
 	}, nil
+}
+
+func (e environment) installCRDs(opts operator.Options) error {
+	crds, err := operator.CustomResourceDefinitions(opts, crd.ConversionService{Name: "operator", Namespace: "operator"})
+	if err != nil {
+		return err
+	}
+	if len(crds) == 0 {
+		return nil
+	}
+	crdInstall.Lock()
+	defer crdInstall.Unlock()
+	_, err = envtest.InstallCRDs(e.cfg, envtest.CRDInstallOptions{CRDs: crds, WebhookOptions: e.webhooks})
+
+	return err
 }
 
 func assetsDirectory() (string, error) {

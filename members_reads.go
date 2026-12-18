@@ -379,7 +379,7 @@ func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*
 		if err != nil {
 			return nil, err
 		}
-		list, err := newList(Scheme(), sample)
+		list, err := newList(r.client.Scheme(), sample)
 		if err != nil {
 			return nil, err
 		}
@@ -416,7 +416,7 @@ func (r *reconciler) memberOwned(subject client.Object, name string, resolve fun
 		if err != nil {
 			return nil, err
 		}
-		list, err := newList(Scheme(), sample)
+		list, err := newList(r.client.Scheme(), sample)
 		if err != nil {
 			return nil, err
 		}

@@ -3,6 +3,7 @@ package scaffold
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -50,7 +51,7 @@ func TestMakeVersionCopiesTheKindIntoTheNewVersionAndWritesTheConversionFiles(t 
 	}
 	written := paths(changes)
 
-	for _, want := range []string{"api/v2/database.go", "api/v2/groupversion.go", "api/v1/conversion.go", "api/v1/conversion_test.go", "api/v1/database.go"} {
+	for _, want := range []string{"api/v2/database.go", "api/v2/groupversion.go", "api/v1/conversion.go", "api/v1/conversion_test.go", "bootstrap/app.go"} {
 		if !strings.Contains(strings.Join(written, " "), want) {
 			t.Errorf("Generate() = %v, want it to contain %s", written, want)
 		}
@@ -67,12 +68,30 @@ func TestMakeVersionCopiesTheKindIntoTheNewVersionAndWritesTheConversionFiles(t 
 			t.Errorf("api/v1/conversion.go lacks %q:\n%s", want, conversion)
 		}
 	}
-	if got := read(t, root, "api/v1/conversion_test.go"); !strings.Contains(got, "operatortest.AssertRoundTrip[v2.Database](t, factory.Database())") {
+	if got := read(t, root, "api/v1/conversion_test.go"); !strings.Contains(got, "operatortest.AssertRoundTrip[v2.Database](t, bootstrap.Options(), factory.Database())") {
 		t.Errorf("api/v1/conversion_test.go lacks the round trip assertion:\n%s", got)
 	}
 }
 
-func TestMakeVersionAddsConvertsToTheInitOfTheOldVersionAfterRegister(t *testing.T) {
+func TestMakeVersionAddsConvertsToTheConversionsOfBootstrapAndWritesNoInit(t *testing.T) {
+	root := projectWithADatabase(t)
+	evolution := newVersion(t, root, "v2", "Database")
+
+	changes, err := evolution.Generate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := read(t, root, "bootstrap/app.go")
+	if !strings.Contains(got, "Conversions: []operator.Conversion{\n\t\t\toperator.Converts(v1.ToV2, v1.FromV2),\n\t\t},") {
+		t.Errorf("bootstrap/app.go lacks the Conversions line:\n%s", got)
+	}
+	if strings.Contains(read(t, root, "api/v1/database.go"), "func init()") || slices.Contains(paths(changes), "api/v1/database.go") {
+		t.Error("make:version edited the kind file of the old version, want it untouched")
+	}
+}
+
+func TestMakeVersionAddsTheNewVersionToTheResourcesOfBootstrap(t *testing.T) {
 	root := projectWithADatabase(t)
 	evolution := newVersion(t, root, "v2", "Database")
 
@@ -80,10 +99,10 @@ func TestMakeVersionAddsConvertsToTheInitOfTheOldVersionAfterRegister(t *testing
 		t.Fatal(err)
 	}
 
-	got := read(t, root, "api/v1/database.go")
-	register, converts := strings.Index(got, "operator.Register(GroupVersion, &Database{})"), strings.Index(got, "operator.Converts(ToV2, FromV2)")
-	if register < 0 || converts < register {
-		t.Errorf("init does not register then convert:\n%s", got)
+	got := read(t, root, "bootstrap/app.go")
+	v1, v2 := strings.Index(got, "operator.KindOf(v1.GroupVersion, &v1.Database{})"), strings.Index(got, "operator.KindOf(v2.GroupVersion, &v2.Database{})")
+	if v1 < 0 || v2 < v1 || !strings.Contains(got, `"app/api/v2"`) {
+		t.Errorf("bootstrap/app.go does not list v1 then v2:\n%s", got)
 	}
 }
 

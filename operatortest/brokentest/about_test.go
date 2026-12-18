@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/capstan-operator/capstan"
-	_ "github.com/capstan-operator/capstan/operatortest/brokentest/fixture"
+	"github.com/capstan-operator/capstan/operatortest/brokentest/fixture"
 )
 
 func TestAboutStillShowsTheRestWhenTheKindsCannotBeListed(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
-	code := operator.Execute(t.Context(), operator.Options{Name: "lonely", Group: "broken.example.com"}, []string{"about"}, strings.NewReader(""), &stdout, &stderr)
+	code := operator.Execute(t.Context(), operator.Options{Name: "lonely", Group: "broken.example.com", Resources: fixture.Resources}, []string{"about"}, strings.NewReader(""), &stdout, &stderr)
 
 	out := stdout.String() + stderr.String()
 	if code != 0 {

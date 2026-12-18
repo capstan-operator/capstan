@@ -33,12 +33,13 @@ func (d deployment) withDefaults(opts Options) deployment {
 	return d
 }
 
-// CustomResourceDefinitions returns one CRD per registered kind, with all its versions, sorted by name.
-func CustomResourceDefinitions(service crd.ConversionService, with ...crd.Option) ([]*apiextensionsv1.CustomResourceDefinition, error) {
-	types := CustomTypes()
-	if err := verifyConversions(types); err != nil {
+// CustomResourceDefinitions returns one CRD per kind in opts.Resources, with all its versions, sorted by name.
+func CustomResourceDefinitions(opts Options, service crd.ConversionService, with ...crd.Option) ([]*apiextensionsv1.CustomResourceDefinition, error) {
+	set := opts.mustKinds()
+	if err := set.verifyConversions(); err != nil {
 		return nil, err
 	}
+	types := set.custom
 	defs := make([]*apiextensionsv1.CustomResourceDefinition, len(types))
 	for i, t := range types {
 		def, err := crd.For(t.GroupVersion, t.Object, with...)
@@ -58,7 +59,7 @@ func CustomResourceDefinitions(service crd.ConversionService, with ...crd.Option
 
 func manifestSpec(opts Options, target deployment) (manifest.Spec, error) {
 	target = target.withDefaults(opts)
-	types := CustomTypes()
+	types := opts.CustomTypes()
 	objs := make([]runtime.Object, len(types))
 	for i, t := range types {
 		objs[i] = t.Object
@@ -70,7 +71,7 @@ func manifestSpec(opts Options, target deployment) (manifest.Spec, error) {
 	}
 	docs := crd.WithDocs(crd.ReadDocs(wd, objs...))
 
-	defs, err := CustomResourceDefinitions(crd.ConversionService{Name: target.service, Namespace: target.namespace}, docs)
+	defs, err := CustomResourceDefinitions(opts, crd.ConversionService{Name: target.service, Namespace: target.namespace}, docs)
 	if err != nil {
 		return manifest.Spec{}, err
 	}

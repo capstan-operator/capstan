@@ -102,7 +102,7 @@ func (a apply) runWith(ctx context.Context, c *console.Console, setup applySetup
 }
 
 func (a apply) run(ctx context.Context, c *console.Console, f applyFlags, args []string, setup applySetup) error {
-	kinds, err := applyKindsOf(f.edit || len(args) == 0 && c.Input != nil)
+	kinds, err := applyKindsOf(a.opts, f.edit || len(args) == 0 && c.Input != nil)
 	if err != nil {
 		return err
 	}

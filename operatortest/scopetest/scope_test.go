@@ -16,8 +16,9 @@ import (
 func zones(t testing.TB) *operatortest.Cluster {
 	t.Helper()
 	opts := operator.Options{
-		Name:  "zones",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "zones",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(fixture.ReconcileZone).Owns[corev1.ConfigMap]().Watches[corev1.Namespace]()
 			c.Reconcile(fixture.ReconcileGauge).Watches[corev1.ConfigMap]()
@@ -107,6 +108,7 @@ func TestListReadsOnlyTheNamespaceOfANamespacedSubjectAndWatchesItsKind(t *testi
 
 func TestListOfAKindThatTheBindingDoesNotDeclareFailsTheReconcile(t *testing.T) {
 	opts := operator.Options{
+		Resources:   fixture.Resources,
 		Name:        "undeclared",
 		Group:       fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) { c.Reconcile(fixture.ReconcileGauge) },
@@ -178,7 +180,7 @@ func TestListWithoutAReaderReturnsAnError(t *testing.T) {
 }
 
 func TestReadsAndWatchesGiveGetListAndWatchOnlyAndOwnsGivesWrite(t *testing.T) {
-	opts := operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	opts := operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(fixture.ReconcileZone).Owns[corev1.ConfigMap]().Watches[corev1.Namespace]().Reads[corev1.Secret]()
 	}}
 
@@ -204,7 +206,7 @@ func TestReadsAndWatchesGiveGetListAndWatchOnlyAndOwnsGivesWrite(t *testing.T) {
 
 func TestDeclaringAKindWithReadsAndWatchesKeepsOneDeclaration(t *testing.T) {
 	var b *operator.Binding
-	_, err := operator.Rules(operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	_, err := operator.Rules(operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		b = c.Reconcile(fixture.ReconcileZone).Reads[corev1.Namespace]().Watches[corev1.Namespace]()
 	}})
 	if err != nil {

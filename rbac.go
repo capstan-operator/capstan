@@ -12,6 +12,7 @@ import (
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
@@ -91,7 +92,10 @@ func eventRules() []rbacv1.PolicyRule {
 	return a.rules()
 }
 
-type scopedAccess struct{ namespaced, cluster, leader access }
+type scopedAccess struct {
+	namespaced, cluster, leader access
+	scheme                      *runtime.Scheme
+}
 
 func (s scopedAccess) of(obj client.Object) access {
 	if clusterScoped(obj) {
@@ -116,7 +120,7 @@ func (s scopedAccess) allowKindReads(kinds []kindRead, all, logs bool) {
 }
 
 func (s scopedAccess) ofKind(gvk schema.GroupVersionKind) access {
-	if obj, err := Scheme().New(gvk); err == nil {
+	if obj, err := s.scheme.New(gvk); err == nil {
 		if o, ok := obj.(client.Object); ok {
 			return s.of(o)
 		}
@@ -130,7 +134,7 @@ func resourceOfKind(gvk schema.GroupVersionKind) (group, resource string) {
 }
 
 func accessOf(opts Options) (scopedAccess, error) {
-	s := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}}
+	s := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}, scheme: opts.Scheme()}
 	s.namespaced.allow("", "events", eventVerbs...)
 	s.namespaced.allow("events.k8s.io", "events", eventVerbs...)
 	s.leader.allow("coordination.k8s.io", "leases", ownedVerbs...)
@@ -165,7 +169,7 @@ func (s scopedAccess) allowWebhook(w *Webhook) error {
 
 func (s scopedAccess) allowBinding(b *Binding) error {
 	subject, owned, reads, patches := b.kinds()
-	group, resource, err := resourceOf(subject)
+	group, resource, err := resourceOf(s.scheme, subject)
 	if err != nil {
 		return err
 	}
@@ -190,7 +194,7 @@ func (s scopedAccess) allowBinding(b *Binding) error {
 
 func (s scopedAccess) allowObjects(objs []client.Object, verbs ...string) error {
 	for _, o := range objs {
-		group, resource, err := resourceOf(o)
+		group, resource, err := resourceOf(s.scheme, o)
 		if err != nil {
 			return err
 		}
@@ -212,10 +216,10 @@ func clusterScoped(obj client.Object) bool {
 	return crd.ScopeOf(obj) == crd.Cluster
 }
 
-func resourceOf(obj client.Object) (group, resource string, err error) {
-	gvk, err := apiutil.GVKForObject(obj, Scheme())
+func resourceOf(scheme *runtime.Scheme, obj client.Object) (group, resource string, err error) {
+	gvk, err := apiutil.GVKForObject(obj, scheme)
 	if err != nil {
-		return "", "", fmt.Errorf("%T is not registered, call operator.Register: %w", obj, err)
+		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", obj, err)
 	}
 
 	return gvk.Group, crd.Resource(gvk.Kind), nil

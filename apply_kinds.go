@@ -34,21 +34,21 @@ func (k applyKind) spec() *apiextensionsv1.JSONSchemaProps {
 	return &spec
 }
 
-func applyKindsOf(withDocs bool) ([]applyKind, error) {
+func applyKindsOf(opts Options, withDocs bool) ([]applyKind, error) {
 	var options []crd.Option
 	if withDocs {
 		wd, err := os.Getwd()
 		if err != nil {
 			return nil, err
 		}
-		types := CustomTypes()
+		types := opts.CustomTypes()
 		objs := make([]runtime.Object, len(types))
 		for i, t := range types {
 			objs[i] = t.Object
 		}
 		options = append(options, crd.WithDocs(crd.ReadDocs(wd, objs...)))
 	}
-	defs, err := CustomResourceDefinitions(crd.ConversionService{Name: "capstan", Namespace: "capstan"}, options...)
+	defs, err := CustomResourceDefinitions(opts, crd.ConversionService{Name: "capstan", Namespace: "capstan"}, options...)
 	if err != nil {
 		return nil, err
 	}

@@ -111,10 +111,17 @@ func (r Resource) GenerateSettings(root string) ([]Change, error) {
 	if err := refuseExisting(root, files); err != nil {
 		return nil, err
 	}
+	bootstrap, err := r.registerKind(root)
+	if err != nil {
+		return nil, err
+	}
 	written, err := writeAll(root, files)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
+	}
 	if err != nil {
 		return nil, errors.Join(err, remove(root, written))
 	}
 
-	return created(written), nil
+	return append(created(written), Change{Path: bootstrapFile, Updated: true}), nil
 }

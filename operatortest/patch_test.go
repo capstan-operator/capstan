@@ -18,6 +18,7 @@ func cachesWith(t testing.TB, bind func(*operator.Router)) *operatortest.Cluster
 	t.Helper()
 
 	return operatortest.New(t, operator.Options{
+		Resources:   fixture.Resources,
 		Name:        "caches",
 		Group:       fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) { bind(c) },
@@ -152,7 +153,7 @@ func TestAPrunedResultThatAppliesNothingDeletesEveryOwnedObjectWhetherReadyIsCom
 }
 
 func TestPatchesGivesGetListWatchAndPatchOnly(t *testing.T) {
-	rules, err := operator.Rules(operator.Options{Controllers: func(c *operator.Router, _ *operator.Config) {
+	rules, err := operator.Rules(operator.Options{Resources: fixture.Resources, Controllers: func(c *operator.Router, _ *operator.Config) {
 		c.Reconcile(patching).Patches[corev1.ConfigMap]()
 	}})
 	if err != nil {

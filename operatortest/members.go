@@ -76,7 +76,7 @@ func (c *Cluster) createExtraNamespaces() {
 	}
 	c.other = ns.Name
 	c.t.Cleanup(func() { _ = c.client.Delete(context.WithoutCancel(c.t.Context()), ns) })
-	c.t.Setenv("WATCH_NAMESPACE", c.namespace+","+c.other)
+	c.opts = c.opts.WithEnv(map[string]string{"WATCH_NAMESPACE": c.namespace + "," + c.other, "POD_NAMESPACE": c.namespace})
 }
 
 func (c *Cluster) startMembers() {
@@ -104,7 +104,7 @@ func (m *Member) start() {
 		t.Fatalf("start member %s: %v", m.name, err)
 	}
 	t.Cleanup(m.Stop)
-	if m.client, err = client.New(m.config, client.Options{Scheme: operator.Scheme()}); err != nil {
+	if m.client, err = client.New(m.config, client.Options{Scheme: m.cluster.opts.Scheme()}); err != nil {
 		t.Fatalf("client of member %s: %v", m.name, err)
 	}
 	for _, name := range m.cluster.watched() {

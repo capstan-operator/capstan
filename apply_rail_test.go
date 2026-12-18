@@ -22,7 +22,7 @@ func scriptedRun(t *testing.T, screen *bytes.Buffer, rail *ui.Rail, setup applyS
 	var stdout, stderr bytes.Buffer
 	c := console.New(strings.NewReader(""), &stdout, &stderr)
 	c.Args = args
-	err := apply{}.runWith(t.Context(), c, setup)
+	err := apply{applyOptions}.runWith(t.Context(), c, setup)
 	rail.Close()
 
 	return railTimes.ReplaceAllString(terminal.StripEscapes(screen.String()), "  <time>") + "STDOUT\n" + stdout.String(), err

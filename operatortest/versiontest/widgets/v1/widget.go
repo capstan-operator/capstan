@@ -50,8 +50,12 @@ func GadgetToV2(in *Gadget, out *v2.Gadget) { out.Spec.Total = in.Spec.Count }
 
 func GadgetFromV2(_ *v2.Gadget, _ *Gadget) {}
 
-func init() {
-	operator.Register(GroupVersion, &Widget{}, &Gadget{})
-	operator.Converts(ToV2, FromV2)
-	operator.Converts(GadgetToV2, GadgetFromV2)
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Widget{}),
+	operator.KindOf(GroupVersion, &Gadget{}),
+}
+
+var Conversions = []operator.Conversion{
+	operator.Converts(ToV2, FromV2),
+	operator.Converts(GadgetToV2, GadgetFromV2),
 }

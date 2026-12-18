@@ -18,8 +18,9 @@ import (
 func caches(t testing.TB, with ...operatortest.Option) *operatortest.Cluster {
 	t.Helper()
 	opts := operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(fixture.Reconcile).Owns[appsv1.StatefulSet]()
 		},
@@ -120,9 +121,10 @@ func TestAHandlerThatAppliesNothingStillWritesItsReadiness(t *testing.T) {
 
 func TestTheControllersSeeTheServicesOfTheOptions(t *testing.T) {
 	opts := operator.Options{
-		Name:     "caches",
-		Group:    fixture.GroupVersion.Group,
-		Services: operator.BuildServices(func(*operator.Env, *operator.App) registry { return registry{Host: "mirror.example.com"} }),
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
+		Services:  operator.BuildServices(func(*operator.Env, *operator.App) registry { return registry{Host: "mirror.example.com"} }),
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(func(r *operator.Request, cache *fixture.Cache) *operator.Result {
 				cache.Status.Seen = operator.ServicesOf[*registry](r.Context()).Host
@@ -245,8 +247,9 @@ func TestAnObjectWithANamespaceKeepsIt(t *testing.T) {
 func TestAHandlerThatAsksToBeRequeuedRunsAgainWithoutAnyChange(t *testing.T) {
 	var runs atomic.Int32
 	opts := operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(func(*operator.Request, *fixture.Cache) *operator.Result {
 				runs.Add(1)

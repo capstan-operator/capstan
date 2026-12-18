@@ -35,11 +35,12 @@ func kubeconfigFor(t *testing.T, cfg *rest.Config) string {
 }
 
 func TestTheRunCommandReconcilesAgainstTheKubeconfigAndStopsCleanlyOnCancel(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches"})
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches"})
 	t.Setenv("KUBECONFIG", kubeconfigFor(t, cluster.RESTConfig()))
 
 	opts := operator.Options{
-		Name: "caches",
+		Resources: fixture.Resources,
+		Name:      "caches",
 		Controllers: func(c *operator.Router, _ *operator.Config) {
 			c.Reconcile(fixture.Reconcile).Owns[appsv1.StatefulSet]()
 		},

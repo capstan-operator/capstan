@@ -243,7 +243,7 @@ The starter also holds `.air.toml` for `capstan dev`, `AGENTS.md` and a `.agents
 
 The operator you build here greets people. A `Greeting` has a name in `spec.greet`, and the operator writes `Hello <name>` in `status.message`.
 
-`capstan make:resource` writes a kind, a reconcile function, a factory and two tests. It adds one line to `controllers/controllers.go`:
+`capstan make:resource` writes a kind, a reconcile function, a factory and two tests. It adds one line to `controllers/controllers.go` and one line to `Resources` in `bootstrap/app.go`:
 
 ```shell
 capstan make:resource Greeting --group=hello.example.com --short=greet --version=v1alpha1 --field=greet
@@ -257,6 +257,7 @@ created controllers/greeting/reconcile_test.go
 created tests/factory/greeting.go
 created tests/feature/greeting_test.go
 updated controllers/controllers.go
+updated bootstrap/app.go
 Next: run capstan build
 ```
 

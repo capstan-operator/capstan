@@ -24,7 +24,7 @@ type billingConfig struct {
 }
 
 func TestScheduleListWithoutSchedulePrintsInfoMessage(t *testing.T) {
-	cluster := operatortest.New(t, operator.Options{Name: "caches"})
+	cluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "caches"})
 
 	out := cluster.Operator().Command("schedule:list").AssertSuccess()
 
@@ -35,7 +35,8 @@ func TestScheduleListWithoutSchedulePrintsInfoMessage(t *testing.T) {
 
 func TestScheduleListPrintsTasksCronAndNextRunUsingTestClockAndConfig(t *testing.T) {
 	opts := operator.Options{
-		Name: "caches",
+		Resources: fixture.Resources,
+		Name:      "caches",
 		Services: operator.BuildServices(func(*operator.Env, *operator.App) billingConfig {
 			return billingConfig{
 				Endpoint: "https://billing.example.test/usage",
@@ -70,7 +71,7 @@ func TestScheduleListPrintsTasksCronAndNextRunUsingTestClockAndConfig(t *testing
 }
 
 func TestScheduleListSaysYesUnderWithoutOverlapForATaskThatSkipsOverlappingRuns(t *testing.T) {
-	opts := operator.Options{Schedule: func(_ context.Context, s *schedule.Schedule) {
+	opts := operator.Options{Resources: fixture.Resources, Schedule: func(_ context.Context, s *schedule.Schedule) {
 		s.Call("guarded", func(context.Context) error { return nil }).Hourly().WithoutOverlapping()
 		s.Call("free", func(context.Context) error { return nil }).Hourly()
 	}}
@@ -90,7 +91,8 @@ func TestScheduleListSaysYesUnderWithoutOverlapForATaskThatSkipsOverlappingRuns(
 
 func TestInvalidScheduleFailsScheduleListAndServe(t *testing.T) {
 	opts := operator.Options{
-		Name: "caches",
+		Resources: fixture.Resources,
+		Name:      "caches",
 		Schedule: func(_ context.Context, s *schedule.Schedule) {
 			s.Call("broken", func(context.Context) error { return nil }).Cron("not-a-cron")
 		},
@@ -102,7 +104,7 @@ func TestInvalidScheduleFailsScheduleListAndServe(t *testing.T) {
 		t.Fatalf("schedule:list code=%d stderr=%q", out.Code, out.Stderr)
 	}
 
-	envCluster := operatortest.New(t, operator.Options{Name: "env"})
+	envCluster := operatortest.New(t, operator.Options{Resources: fixture.Resources, Name: "env"})
 	err := operator.Serve(operator.Local(t.Context()), opts, envCluster.RESTConfig())
 	if err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Fatalf("Serve() err = %v, want error naming broken", err)
@@ -144,8 +146,9 @@ func TestScheduledTaskReadsClientConfigClockAndHTTPFromClusterContext(t *testing
 	}
 
 	opts := operator.Options{
-		Name:  "caches",
-		Group: fixture.GroupVersion.Group,
+		Resources: fixture.Resources,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
 		Services: operator.BuildServices(func(*operator.Env, *operator.App) billingConfig {
 			return billingConfig{
 				Endpoint: "https://billing.example.test/usage",
@@ -186,7 +189,8 @@ func TestScheduledTaskReadsClientConfigClockAndHTTPFromClusterContext(t *testing
 
 func TestClusterClientBootsAndExposesClientAndConfig(t *testing.T) {
 	opts := operator.Options{
-		Name: "caches",
+		Resources: fixture.Resources,
+		Name:      "caches",
 		Services: operator.BuildServices(func(*operator.Env, *operator.App) billingConfig {
 			return billingConfig{Endpoint: "https://api.example.test"}
 		}),

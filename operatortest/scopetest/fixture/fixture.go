@@ -13,8 +13,9 @@ import (
 
 var GroupVersion = schema.GroupVersion{Group: "scope.example.com", Version: "v1"}
 
-func init() {
-	operator.Register(GroupVersion, &Zone{}, &Gauge{})
+var Resources = []operator.Kind{
+	operator.KindOf(GroupVersion, &Zone{}),
+	operator.KindOf(GroupVersion, &Gauge{}),
 }
 
 // Zone is a cluster-scoped kind that puts a ConfigMap in every namespace its selector matches.

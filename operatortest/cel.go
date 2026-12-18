@@ -32,9 +32,9 @@ func newCELScheme() *runtime.Scheme {
 	return scheme
 }
 
-func assertCELRulesCompile(t testing.TB) {
+func assertCELRulesCompile(t testing.TB, opts operator.Options) {
 	t.Helper()
-	defs, err := operator.CustomResourceDefinitions(crd.ConversionService{Name: "operator", Namespace: "operator"})
+	defs, err := operator.CustomResourceDefinitions(opts, crd.ConversionService{Name: "operator", Namespace: "operator"})
 	if err != nil {
 		t.Fatalf("build the CRDs: %v", err)
 	}

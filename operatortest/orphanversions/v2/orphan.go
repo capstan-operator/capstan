@@ -11,6 +11,6 @@ type Orphan struct{ operator.Resource }
 
 func (o *Orphan) DeepCopyObject() runtime.Object { return operator.Copy(o) }
 
-func Register() {
-	operator.Register(schema.GroupVersion{Group: "orphan.example.com", Version: "v2"}, &Orphan{})
+var Resources = []operator.Kind{
+	operator.KindOf(schema.GroupVersion{Group: "orphan.example.com", Version: "v2"}, &Orphan{}),
 }

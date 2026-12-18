@@ -43,11 +43,12 @@ type shortNamer interface{ ShortNames() []string }
 
 func explainKindsOf(opts Options) ([]explainKind, error) {
 	var kinds []explainKind
+	scheme := opts.Scheme()
 	for _, b := range bindingsOf(opts) {
 		subject := b.newSubject()
-		gvk, err := apiutil.GVKForObject(subject, Scheme())
+		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			return nil, fmt.Errorf("%T is not registered, call operator.Register: %w", subject, err)
+			return nil, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", subject, err)
 		}
 		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: crd.ScopeOf(subject) != crd.Cluster}
 		if s, ok := any(subject).(shortNamer); ok {

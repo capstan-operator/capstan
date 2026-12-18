@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -20,10 +19,8 @@ type conversionLink struct {
 	down         func(in, out client.Object)
 }
 
-var conversions = struct {
-	sync.Mutex
-	links []conversionLink
-}{}
+// Conversion links two versions of a kind. Converts makes one, and Options.Conversions lists it.
+type Conversion struct{ link conversionLink }
 
 // Converts links an older version of a kind to a newer one, and keeps what the older one cannot hold in an annotation.
 func Converts[Old, New any, POld interface {
@@ -32,37 +29,22 @@ func Converts[Old, New any, POld interface {
 }, PNew interface {
 	*New
 	client.Object
-}](up func(in *Old, out *New), down func(in *New, out *Old)) {
-	for _, typ := range []reflect.Type{reflect.TypeFor[POld](), reflect.TypeFor[PNew]()} {
-		if !isRegisteredType(typ) {
-			panic(fmt.Sprintf("operator.Converts: %s is not registered, call operator.Register before operator.Converts", typ))
-		}
-	}
-	conversions.Lock()
-	defer conversions.Unlock()
-
-	conversions.links = append(conversions.links, conversionLink{
+}](up func(in *Old, out *New), down func(in *New, out *Old)) Conversion {
+	return Conversion{link: conversionLink{
 		older: reflect.TypeFor[POld](),
 		newer: reflect.TypeFor[PNew](),
 		up:    func(in, out client.Object) { up(in.(POld), out.(PNew)) },
 		down:  func(in, out client.Object) { down(in.(PNew), out.(POld)) },
-	})
+	}}
 }
 
-func isRegisteredType(typ reflect.Type) bool {
-	return slices.ContainsFunc(CustomTypes(), func(t CustomType) bool { return reflect.TypeOf(t.Object) == typ })
+// GroupVersionOf returns the group version that obj has in opts.Resources.
+func GroupVersionOf(opts Options, obj client.Object) (schema.GroupVersion, bool) {
+	return opts.mustKinds().groupVersionOf(obj)
 }
 
-func conversionLinks() []conversionLink {
-	conversions.Lock()
-	defer conversions.Unlock()
-
-	return slices.Clone(conversions.links)
-}
-
-// GroupVersionOf returns the group version that a registered resource has.
-func GroupVersionOf(obj client.Object) (schema.GroupVersion, bool) {
-	for _, t := range CustomTypes() {
+func (s *kindSet) groupVersionOf(obj client.Object) (schema.GroupVersion, bool) {
+	for _, t := range s.custom {
 		if reflect.TypeOf(t.Object) == reflect.TypeOf(obj) {
 			return t.GroupVersion, true
 		}
@@ -71,8 +53,8 @@ func GroupVersionOf(obj client.Object) (schema.GroupVersion, bool) {
 	return schema.GroupVersion{}, false
 }
 
-func registeredType(gvk schema.GroupVersionKind) (reflect.Type, bool) {
-	for _, t := range CustomTypes() {
+func (s *kindSet) typeOf(gvk schema.GroupVersionKind) (reflect.Type, bool) {
+	for _, t := range s.custom {
 		if t.GroupVersion.WithKind(reflect.TypeOf(t.Object).Elem().Name()) == gvk {
 			return reflect.TypeOf(t.Object), true
 		}
@@ -87,8 +69,8 @@ type conversionStep struct {
 	up   bool
 }
 
-func conversionPath(from, to reflect.Type) ([]conversionStep, bool) {
-	links := conversionLinks()
+func (s *kindSet) conversionPath(from, to reflect.Type) ([]conversionStep, bool) {
+	links := s.links
 	type node struct {
 		typ  reflect.Type
 		path []conversionStep
@@ -123,19 +105,23 @@ func conversionPath(from, to reflect.Type) ([]conversionStep, bool) {
 }
 
 // ConvertTo returns obj in the version gv of its kind, the way the conversion webhook does.
-func ConvertTo(obj client.Object, gv schema.GroupVersion) (client.Object, error) {
-	from, ok := GroupVersionOf(obj)
+func ConvertTo(opts Options, obj client.Object, gv schema.GroupVersion) (client.Object, error) {
+	return convertTo(opts.mustKinds(), obj, gv)
+}
+
+func convertTo(set *kindSet, obj client.Object, gv schema.GroupVersion) (client.Object, error) {
+	from, ok := set.groupVersionOf(obj)
 	if !ok {
 		return nil, fmt.Errorf("%T is not a registered resource", obj)
 	}
 	kind := reflect.TypeOf(obj).Elem().Name()
-	target, ok := registeredType(gv.WithKind(kind))
+	target, ok := set.typeOf(gv.WithKind(kind))
 	if !ok {
 		return nil, fmt.Errorf("%s %s is not registered", gv, kind)
 	}
-	steps, ok := conversionPath(reflect.TypeOf(obj), target)
+	steps, ok := set.conversionPath(reflect.TypeOf(obj), target)
 	if !ok {
-		return nil, fmt.Errorf("no conversion from %s to %s of %s: call operator.Converts", from, gv, kind)
+		return nil, fmt.Errorf("no conversion from %s to %s of %s: add operator.Converts to Conversions in bootstrap", from, gv, kind)
 	}
 
 	current := obj
@@ -145,7 +131,7 @@ func ConvertTo(obj client.Object, gv schema.GroupVersion) (client.Object, error)
 		if step.up {
 			fn = step.link.up
 		}
-		if err := convertStep(current, out, fn, !step.up); err != nil {
+		if err := convertStep(set, current, out, fn, !step.up); err != nil {
 			return nil, err
 		}
 		current = out
@@ -159,13 +145,17 @@ func ConvertTo(obj client.Object, gv schema.GroupVersion) (client.Object, error)
 }
 
 // LostFieldsAnnotation is the annotation where a conversion keeps the fields that the other version cannot hold.
-func LostFieldsAnnotation(obj client.Object) string {
-	gv, _ := GroupVersionOf(obj)
+func LostFieldsAnnotation(opts Options, obj client.Object) string {
+	return lostFieldsKey(opts.mustKinds(), obj)
+}
+
+func lostFieldsKey(set *kindSet, obj client.Object) string {
+	gv, _ := set.groupVersionOf(obj)
 
 	return "conversion." + gv.Group + "/lost-fields"
 }
 
-func convertStep(in, out client.Object, fn func(in, out client.Object), down bool) error {
+func convertStep(set *kindSet, in, out client.Object, fn func(in, out client.Object), down bool) error {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -177,7 +167,7 @@ func convertStep(in, out client.Object, fn func(in, out client.Object), down boo
 	delete(fields, "apiVersion")
 	delete(fields, "kind")
 
-	key := LostFieldsAnnotation(in)
+	key := lostFieldsKey(set, in)
 	kept, err := keptFields(in, key)
 	if err != nil {
 		return err
@@ -366,9 +356,9 @@ func copyLeaf(raw json.RawMessage, field reflect.Value) {
 	}
 }
 
-func verifyConversions(types []CustomType) error {
+func (s *kindSet) verifyConversions() error {
 	byKind := map[schema.GroupKind][]CustomType{}
-	for _, t := range types {
+	for _, t := range s.custom {
 		key := schema.GroupKind{Group: t.GroupVersion.Group, Kind: reflect.TypeOf(t.Object).Elem().Name()}
 		byKind[key] = append(byKind[key], t)
 	}
@@ -383,10 +373,10 @@ func verifyConversions(types []CustomType) error {
 			if t.GroupVersion == hub.GroupVersion {
 				continue
 			}
-			_, up := conversionPath(reflect.TypeOf(t.Object), reflect.TypeOf(hub.Object))
-			_, down := conversionPath(reflect.TypeOf(hub.Object), reflect.TypeOf(t.Object))
+			_, up := s.conversionPath(reflect.TypeOf(t.Object), reflect.TypeOf(hub.Object))
+			_, down := s.conversionPath(reflect.TypeOf(hub.Object), reflect.TypeOf(t.Object))
 			if !up || !down {
-				errs = append(errs, fmt.Errorf("%s %s has no conversion to %s: call operator.Converts in the init of %s", kind.Kind, t.GroupVersion.Version, hub.GroupVersion.Version, t.GroupVersion.Version))
+				errs = append(errs, fmt.Errorf("%s %s has no conversion to %s: add operator.Converts(...) to Conversions in bootstrap", kind.Kind, t.GroupVersion.Version, hub.GroupVersion.Version))
 			}
 		}
 	}
