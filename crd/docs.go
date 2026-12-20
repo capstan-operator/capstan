@@ -82,7 +82,7 @@ func collectPackages(t reflect.Type, seen map[string]bool, visited map[reflect.T
 
 func isSpecial(t reflect.Type) bool {
 	return t == quantityType || t == intOrStringTyp || t == rawType || t == objectMetaType ||
-		slices.Contains(timeTypes, t) || slices.Contains(durationTypes, t)
+		slices.Contains(timeTypes, t) || t == durationType
 }
 
 func (d *Docs) addFile(pkgPath string, file *ast.File) {

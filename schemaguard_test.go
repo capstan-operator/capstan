@@ -184,3 +184,102 @@ func TestAddingTheDurationFormatToAReleasedStringFieldIsNotABreakingChange(t *te
 		t.Fatalf("problems = %+v, err = %v", got, err)
 	}
 }
+
+func sizeWith(edit func(*apiextensionsv1.JSONSchemaProps)) *apiextensionsv1.CustomResourceDefinition {
+	def := backupDefinition("the backup")
+	spec := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"]
+	size := spec.Properties["size"]
+	edit(&size)
+	spec.Properties["size"] = size
+	def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"] = spec
+
+	return def
+}
+
+func positive(message string) func(*apiextensionsv1.JSONSchemaProps) {
+	return func(p *apiextensionsv1.JSONSchemaProps) {
+		p.XValidations = apiextensionsv1.ValidationRules{{Rule: "self > 0", Message: message}}
+	}
+}
+
+func immutableSize() func(*apiextensionsv1.JSONSchemaProps) {
+	return func(p *apiextensionsv1.JSONSchemaProps) {
+		p.XValidations = apiextensionsv1.ValidationRules{{Rule: "self == oldSelf", Message: "size is immutable"}}
+	}
+}
+
+func TestEachStructuralChangeCrdifyHasNoCheckForIsABreakingChange(t *testing.T) {
+	preserve := true
+	cases := map[string]struct {
+		released, current func(*apiextensionsv1.JSONSchemaProps)
+		breaking          bool
+	}{
+		"adding a CEL rule": {func(*apiextensionsv1.JSONSchemaProps) {}, immutableSize(), true},
+		"changing a CEL rule": {immutableSize(), func(p *apiextensionsv1.JSONSchemaProps) {
+			p.XValidations = apiextensionsv1.ValidationRules{{Rule: "self > 0"}}
+		}, true},
+		"rewording a CEL message":            {positive("a"), positive("b"), false},
+		"removing a CEL rule":                {immutableSize(), func(*apiextensionsv1.JSONSchemaProps) {}, false},
+		"changing the format":                {func(p *apiextensionsv1.JSONSchemaProps) { p.Format = "int64" }, func(p *apiextensionsv1.JSONSchemaProps) { p.Format = "int32" }, true},
+		"turning on preserve unknown fields": {func(*apiextensionsv1.JSONSchemaProps) {}, func(p *apiextensionsv1.JSONSchemaProps) { p.XPreserveUnknownFields = &preserve }, true},
+		"turning on int or string":           {func(*apiextensionsv1.JSONSchemaProps) {}, func(p *apiextensionsv1.JSONSchemaProps) { p.XIntOrString = true }, true},
+		"changing the list map keys":         {func(p *apiextensionsv1.JSONSchemaProps) { p.XListMapKeys = []string{"a"} }, func(p *apiextensionsv1.JSONSchemaProps) { p.XListMapKeys = []string{"b"} }, true},
+		"a change no check covers":           {func(*apiextensionsv1.JSONSchemaProps) {}, func(p *apiextensionsv1.JSONSchemaProps) { p.MultipleOf = new(2.0) }, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := releasedRoot(t, sizeWith(c.released))
+
+			got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{sizeWith(c.current)})
+
+			if err != nil || (len(got) > 0) != c.breaking {
+				t.Fatalf("breaking = %v, problems = %v, err = %v", c.breaking, got, err)
+			}
+		})
+	}
+}
+
+func TestAVersionRemovedFromTheResourcesIsStillCheckedAgainstItsSchemaFile(t *testing.T) {
+	root := releasedRoot(t, backupDefinition("the backup"))
+	other := backupDefinition("the backup")
+	other.Name = "restores.example.com"
+	other.Spec.Names = apiextensionsv1.CustomResourceDefinitionNames{Kind: "Restore", Plural: "restores", Singular: "restore", ListKind: "RestoreList"}
+	other.Spec.Versions[0].Name = "v2"
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{other})
+
+	if err != nil || len(got) != 1 || got[0].version != "v1" {
+		t.Fatalf("problems = %+v, err = %v", got, err)
+	}
+}
+
+func TestAReleasedSchemaWithAFieldLevelImmutableOnAnOptionalFieldBuildsWithoutABreakingChangeReport(t *testing.T) {
+	root := releasedRoot(t, sizeWith(immutableSize()))
+	current := backupDefinition("the backup")
+	spec := current.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"]
+	spec.XValidations = apiextensionsv1.ValidationRules{{
+		Rule:    "has(self.size) == has(oldSelf.size) && (!has(self.size) || self.size == oldSelf.size)",
+		Message: "size is immutable",
+	}}
+	current.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"] = spec
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
+
+func TestAnImmutableRuleAddedToAnOptionalFieldAfterReleaseIsStillABreakingChange(t *testing.T) {
+	root := releasedRoot(t, backupDefinition("the backup"))
+	current := backupDefinition("the backup")
+	spec := current.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"]
+	spec.XValidations = apiextensionsv1.ValidationRules{{Rule: "has(self.size) == has(oldSelf.size) && (!has(self.size) || self.size == oldSelf.size)"}}
+	current.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"] = spec
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) != 1 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
