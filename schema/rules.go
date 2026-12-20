@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -93,6 +94,9 @@ func (r maxRule) check(t reflect.Type) error { return checkBound(r, r.n, t) }
 func (r patternRule) check(t reflect.Type) error {
 	if base(t).Kind() != reflect.String {
 		return fmt.Errorf("%s needs a string, field is %s", r, t)
+	}
+	if _, err := regexp.Compile(r.re); err != nil {
+		return fmt.Errorf("%s is not a valid regular expression: %w", r, err)
 	}
 
 	return nil
