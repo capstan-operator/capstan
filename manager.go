@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/config"
+	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
@@ -78,7 +79,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err := addSchedule(clientCtx, mgr, opts); err != nil {
 		return err
 	}
-	if err := addHealthServer(ctx, mgr, options, opts); err != nil {
+	if err := addHealthServer(ctx, mgr, options, opts, store); err != nil {
 		return err
 	}
 	if err := attachCluster(ctx, mgr, cfg); err != nil {
@@ -111,7 +112,7 @@ func wireControllers(ctx context.Context, mgr manager.Manager, cfg *rest.Config,
 }
 
 func newManager(ctx context.Context, cfg *rest.Config, opts Options, need webhooksNeeded, store *certStore) (manager.Manager, manager.Options, error) {
-	if err := checkPorts(servedPorts(ctx), need.any() && serves(ctx)); err != nil {
+	if err := checkPorts(servedPorts(ctx), need.any() && serves(ctx) && !hasOpenListener(ctx)); err != nil {
 		return nil, manager.Options{}, err
 	}
 	options := managerOptions(ctx, opts)
@@ -169,14 +170,19 @@ func attachCluster(ctx context.Context, mgr manager.Manager, cfg *rest.Config) e
 	return nil
 }
 
-func addHealthServer(ctx context.Context, mgr manager.Manager, options manager.Options, opts Options) error {
+func addHealthServer(ctx context.Context, mgr manager.Manager, options manager.Options, opts Options, store *certStore) error {
 	served := servedPorts(ctx)
 	app, found := scope.Find[*application](ctx)
 	if !found {
 		return nil
 	}
+	var ready map[string]healthz.Checker
+	if store != nil {
+		ready = map[string]healthz.Checker{"webhook-certificates": store.Ready}
+	}
 	server := func(addr string, part servedPart) *healthServer {
 		return &healthServer{
+			ready:   ready,
 			addr:    addr,
 			part:    part,
 			store:   app.traces,
@@ -251,6 +257,12 @@ func servedPorts(ctx context.Context) ports {
 
 func defaultPorts() ports {
 	return ports{metrics: metricsPort, health: healthPort, webhook: webhookPort, debug: debugPort}
+}
+
+func hasOpenListener(ctx context.Context) bool {
+	l, ok := listenerFrom(ctx)
+
+	return ok && l.Listener != nil
 }
 
 func serves(ctx context.Context) bool {

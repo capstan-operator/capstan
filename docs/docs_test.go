@@ -296,7 +296,7 @@ func anchorsOf(t *testing.T, file string) map[string]bool {
 }
 
 func TestEveryRelativeLinkResolves(t *testing.T) {
-	for _, file := range pageList(t) {
+	for _, file := range pages(t) {
 		lines := readLines(t, file)
 		prose := outsideFences(lines)
 		for i, l := range lines {

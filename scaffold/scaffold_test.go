@@ -502,3 +502,31 @@ func TestGenerateReportsOnlyTheControllersAndBootstrapFilesAsUpdated(t *testing.
 		t.Errorf("updated files = %v, want %v", updated, want)
 	}
 }
+
+func TestNewResourceRefusesKindNamesThatCollideWithGeneratedImportsAndParameters(t *testing.T) {
+	for _, kind := range []string{"Testing", "C", "Cfg"} {
+		if _, err := NewResource(kind, "db.acme.io", ""); err == nil || !strings.Contains(err.Error(), "already import") {
+			t.Errorf("NewResource(%q) error = %v, want it to contain %q", kind, err, "already import")
+		}
+	}
+}
+
+func TestGenerateRestoresTheControllersWhenTheBootstrapCannotBeWritten(t *testing.T) {
+	root := project(t, emptyControllers)
+	bootstrap := filepath.Join(root, bootstrapFile)
+	if err := os.Chmod(bootstrap, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if os.WriteFile(bootstrap, nil, 0o644) == nil {
+		t.Skip("the file system ignores read-only files")
+	}
+	before := snapshot(t, root)
+
+	if _, err := database(t).Generate(root); err == nil {
+		t.Fatal("Generate() error = nil, want the bootstrap write error")
+	}
+
+	if diff := cmp.Diff(before, snapshot(t, root)); diff != "" {
+		t.Errorf("Generate() left files behind (-before +after):\n%s", diff)
+	}
+}

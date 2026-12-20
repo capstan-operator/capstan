@@ -92,8 +92,8 @@ capstan make:version v1 Team
 ```text
 created api/v1/team.go
 created api/v1/groupversion.go
-created api/v1alpha1/conversion.go
-created api/v1alpha1/conversion_test.go
+created api/v1alpha1/team_conversion.go
+created api/v1alpha1/team_conversion_test.go
 updated bootstrap/app.go
 Next: move controllers/team to v1 when you need its new fields
 ```
@@ -103,9 +103,9 @@ The command writes its files once, and it never changes the controller:
 | File | What the command does |
 |---|---|
 | `api/v1/team.go`, `api/v1/groupversion.go` | Writes a copy of the newest version |
-| `api/v1alpha1/conversion.go` | Writes empty `ToV1` and `FromV1` |
-| `bootstrap/app.go` | Adds `operator.KindOf(v1.GroupVersion, &v1.Team{})` to `Resources`, and `operator.Converts(v1alpha1.ToV1, v1alpha1.FromV1)` to `Conversions` |
-| `api/v1alpha1/conversion_test.go` | Writes a round-trip test |
+| `api/v1alpha1/team_conversion.go` | Writes empty `TeamToV1` and `TeamFromV1` |
+| `bootstrap/app.go` | Adds `operator.KindOf(v1.GroupVersion, &v1.Team{})` to `Resources`, and `operator.Converts(v1alpha1.TeamToV1, v1alpha1.TeamFromV1)` to `Conversions` |
+| `api/v1alpha1/team_conversion_test.go` | Writes a round-trip test |
 
 `v1` becomes the stored version and the hub: the version that the API server writes to etcd. Older versions convert to the hub and back. Write a new version only for a kind that really changed, and give the version name a Kubernetes form such as `v1`, `v1beta1` or `v2alpha1`.
 
@@ -121,7 +121,7 @@ Resources: []operator.Kind{
 },
 
 Conversions: []operator.Conversion{
-	operator.Converts(v1alpha1.ToV1, v1alpha1.FromV1),
+	operator.Converts(v1alpha1.TeamToV1, v1alpha1.TeamFromV1),
 },
 ```
 
@@ -135,7 +135,7 @@ With two versions, `capstan build` writes the conversion webhook into the CRD. T
 The command writes both functions empty. Write only what you changed in `api/v1`. Say the `v1` spec drops `allowFrom`, which `v1alpha1` keeps as the old name of `ingressFrom`:
 
 ```go
-// api/v1alpha1/conversion.go
+// api/v1alpha1/team_conversion.go
 package v1alpha1
 
 import (
@@ -144,13 +144,13 @@ import (
 	v1 "team-operator/api/v1"
 )
 
-func ToV1(in *Team, out *v1.Team) {
+func TeamToV1(in *Team, out *v1.Team) {
 	if len(in.Spec.IngressFrom) == 0 {
 		out.Spec.IngressFrom = slices.Clone(in.Spec.AllowFrom)
 	}
 }
 
-func FromV1(in *v1.Team, out *Team) {
+func TeamFromV1(in *v1.Team, out *Team) {
 	out.Spec.AllowFrom = slices.Clone(in.Spec.IngressFrom)
 }
 ```
@@ -195,7 +195,7 @@ The command needs the CRDs installed and a cluster in your kubeconfig. It skips 
 `AssertRoundTrip` converts an object to the hub and back, and it fails the test when the object changed. `make:version` writes this test for you:
 
 ```go
-// api/v1alpha1/conversion_test.go
+// api/v1alpha1/team_conversion_test.go
 package v1alpha1_test
 
 import (
@@ -213,7 +213,7 @@ func TestATeamSurvivesARoundTripThroughV1(t *testing.T) {
 }
 ```
 
-A field that you renamed in `v1` and forgot in `ToV1` fails this test. The factory builds a full object, so the test sees each field.
+A field that you renamed in `v1` and forgot in `TeamToV1` fails this test. The factory builds a full object, so the test sees each field.
 
 The test cluster serves conversions as a real cluster does. Create an object in one version, and read it in the other:
 

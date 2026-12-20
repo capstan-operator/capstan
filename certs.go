@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -128,7 +129,18 @@ type certSync struct {
 
 func (c *certSync) NeedLeaderElection() bool { return false }
 
+func (c *certSync) loadSecret(obj any) {
+	secret, ok := obj.(*corev1.Secret)
+	if !ok {
+		return
+	}
+	if _, err := c.store.load(secret); err != nil {
+		slog.Error("load the webhook certificate", "secret", c.key.String(), "error", err)
+	}
+}
+
 func (c *certSync) Start(ctx context.Context) error {
+	defer func() { _ = os.RemoveAll(c.store.dir) }()
 	secrets, err := cache.New(c.cfg, cache.Options{
 		Scheme:            c.scheme,
 		DefaultNamespaces: map[string]cache.Config{c.key.Namespace: {}},
@@ -143,11 +155,7 @@ func (c *certSync) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	load := func(obj any) {
-		if secret, ok := obj.(*corev1.Secret); ok {
-			_, _ = c.store.load(secret)
-		}
-	}
+	load := c.loadSecret
 	if _, err := informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
 		AddFunc:    load,
 		UpdateFunc: func(_, obj any) { load(obj) },
@@ -177,10 +185,6 @@ func ensureCertSecret(ctx context.Context, cfg *rest.Config, key types.Namespace
 func addCertificates(mgr manager.Manager, opts Options, id webhookIdentity, store *certStore, gate chan struct{}, hooks []rotator.WebhookInfo) error {
 	key := id.secret()
 	if err := mgr.Add(&certSync{store: store, cfg: mgr.GetConfig(), key: key, scheme: opts.Scheme()}); err != nil {
-		return err
-	}
-
-	if err := mgr.AddReadyzCheck("webhook-certificates", store.Ready); err != nil {
 		return err
 	}
 

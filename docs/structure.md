@@ -123,7 +123,7 @@ team-operator/
 
 A kind file holds the resource, its spec and status types, and its `Rules()`. See [Resources](resources.md) and [Schema Rules](rules.md).
 
-A second version lives in `api/v1/`, next to a `conversion.go` in `api/v1alpha1/`. See [API Versions](versions.md).
+A second version lives in `api/v1/`, next to a `<kind>_conversion.go` in `api/v1alpha1/`. See [API Versions](versions.md).
 
 <a name="the-controllers-directory"></a>
 ## The controllers directory
@@ -216,7 +216,7 @@ See [Deployment](deployment.md).
 | Where do I add a webhook on a built-in kind? | Its own directory under `controllers/`, and one line in `controllers.go` |
 | Where do I build an outside client? | `services/services.go` |
 | Where do I add a console command? | `commands/commands.go` |
-| Where do I add a second API version? | `api/v1/`, and `api/v1alpha1/conversion.go` |
+| Where do I add a second API version? | `api/v1/`, and `api/v1alpha1/<kind>_conversion.go` |
 | Where do I write a test of one reconcile? | Next to the reconcile, in `controllers/<kind>/` |
 | Where do I write a test of the whole operator? | `tests/feature/` |
 

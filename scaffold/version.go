@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -18,8 +18,6 @@ import (
 	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/stubs"
 )
-
-var packageClause = regexp.MustCompile(`(?m)^package\s+\w+`)
 
 // Evolution holds the names a new version of an existing kind is generated from.
 type Evolution struct {
@@ -39,7 +37,7 @@ type versionData struct {
 func (v Evolution) data() versionData {
 	upper := strings.ToUpper(v.To[:1]) + v.To[1:]
 
-	return versionData{Evolution: v, Version: v.To, Lower: strings.ToLower(v.Kind), ToFunc: "To" + upper, FromFunc: "From" + upper, ToUpper: upper}
+	return versionData{Evolution: v, Version: v.To, Lower: strings.ToLower(v.Kind), ToFunc: v.Kind + "To" + upper, FromFunc: v.Kind + "From" + upper, ToUpper: upper}
 }
 
 // NewVersion validates the names, finds the newest version of the kind under api/ and reads the group. It sets Module from go.mod.
@@ -140,11 +138,16 @@ func (v Evolution) Generate(root string) ([]Change, error) {
 		return nil, err
 	}
 
-	files := []file{{path: fmt.Sprintf("api/%s/%s.go", v.To, lower), content: packageClause.ReplaceAll(original, []byte("package "+v.To))}}
+	copied, err := renamePackage(original, v.To)
+	if err != nil {
+		return nil, err
+	}
+
+	files := []file{{path: fmt.Sprintf("api/%s/%s.go", v.To, lower), content: copied}}
 	for _, s := range []struct{ stub, path string }{
 		{"groupversion.go.tmpl", fmt.Sprintf("api/%s/groupversion.go", v.To)},
-		{"conversion.go.tmpl", fmt.Sprintf("api/%s/conversion.go", v.From)},
-		{"conversion_test.go.tmpl", fmt.Sprintf("api/%s/conversion_test.go", v.From)},
+		{"conversion.go.tmpl", fmt.Sprintf("api/%s/%s_conversion.go", v.From, lower)},
+		{"conversion_test.go.tmpl", fmt.Sprintf("api/%s/%s_conversion_test.go", v.From, lower)},
 	} {
 		f, err := v.renderStub(s.stub, s.path)
 		if err != nil {
@@ -169,6 +172,17 @@ func (v Evolution) Generate(root string) ([]Change, error) {
 	}
 
 	return append(created(written), Change{Path: bootstrapFile, Updated: true}), nil
+}
+
+func renamePackage(src []byte, name string) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "", src, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil {
+		return nil, &diag.Diagnostic{Message: "cannot parse the kind file to copy", Cause: err, Helps: []string{"fix the syntax of the file and run the command again"}}
+	}
+	from, to := fset.Position(file.Name.Pos()).Offset, fset.Position(file.Name.End()).Offset
+
+	return slices.Concat(src[:from], []byte(name), src[to:]), nil
 }
 
 func (v Evolution) registerKind(root string) ([]byte, error) {
