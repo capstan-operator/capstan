@@ -42,6 +42,12 @@ func render(ctx context.Context, chrome, shader, dir string, config renderConfig
 	html := strings.NewReplacer("{{CONFIG}}", string(encoded), "{{SHADER}}", shader).Replace(page)
 
 	finished := make(chan error, 1)
+	finish := func(err error) {
+		select {
+		case finished <- err:
+		default:
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -50,15 +56,15 @@ func render(ctx context.Context, chrome, shader, dir string, config renderConfig
 	mux.HandleFunc("/frame", func(w http.ResponseWriter, r *http.Request) {
 		if err := saveFrame(dir, r); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
-			finished <- err
+			finish(err)
 
 			return
 		}
 	})
-	mux.HandleFunc("/done", func(http.ResponseWriter, *http.Request) { finished <- nil })
+	mux.HandleFunc("/done", func(http.ResponseWriter, *http.Request) { finish(nil) })
 	mux.HandleFunc("/fail", func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		finished <- fmt.Errorf("page failed: %s", body)
+		finish(fmt.Errorf("page failed: %s", body))
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -84,7 +90,15 @@ func render(ctx context.Context, chrome, shader, dir string, config renderConfig
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	defer func() { cancel(); _ = cmd.Wait() }()
+	exited := make(chan struct{})
+	go func() {
+		err := cmd.Wait()
+		if runCtx.Err() == nil {
+			finish(fmt.Errorf("chrome exited before the page finished: %w", err))
+		}
+		close(exited)
+	}()
+	defer func() { cancel(); <-exited }()
 
 	select {
 	case err := <-finished:

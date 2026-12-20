@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -77,7 +78,28 @@ func fetchLatest(repository, branch, dir string) (commit, version, date string, 
 	return
 }
 
-func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string, rules []rewriteRule) error {
+type usage struct{ excluded, rewritten map[string]bool }
+
+func (u usage) unmatched(exclude map[string]string, rules []rewriteRule) error {
+	var missing []string
+	for path := range exclude {
+		if !u.excluded[path] {
+			missing = append(missing, "exclude "+path)
+		}
+	}
+	for _, r := range rules {
+		if !u.rewritten[r.From] {
+			missing = append(missing, "rewrite "+r.From)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("UPSTREAM entries match nothing upstream: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string, rules []rewriteRule, used usage) error {
 	src := filepath.Join(srcRoot, filepath.FromSlash(path))
 	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
 	if _, err := os.Stat(src); err != nil {
@@ -94,7 +116,9 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 		if err != nil {
 			return err
 		}
-		if _, skipped := exclude[filepath.ToSlash(filepath.Join(path, rel))]; skipped {
+		key := filepath.ToSlash(filepath.Join(path, rel))
+		if _, skipped := exclude[key]; skipped {
+			used.excluded[key] = true
 			return nil
 		}
 		data, err := os.ReadFile(p)
@@ -102,7 +126,7 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 			return err
 		}
 		if strings.HasSuffix(p, ".go") {
-			if data, err = rewriteSource(data, p, localModule, rules); err != nil {
+			if data, err = rewriteSource(data, p, localModule, rules, used.rewritten); err != nil {
 				return err
 			}
 		}
@@ -152,16 +176,20 @@ func runSync(root, source, branch string) error {
 		if u.Commit, u.Version, u.Date, err = fetchLatest(source, branch, tmp); err != nil {
 			return err
 		}
-		if err := writeUpstream(file, u); err != nil {
-			return err
-		}
 	} else if err := fetchCommit(source, u.Commit, tmp); err != nil {
 		return err
 	}
+	used := usage{excluded: map[string]bool{}, rewritten: map[string]bool{}}
 	for _, p := range u.Paths {
-		if err := copyPath(tmp, root, p, module, u.Exclude, u.Rewrite); err != nil {
+		if err := copyPath(tmp, root, p, module, u.Exclude, u.Rewrite, used); err != nil {
 			return err
 		}
+	}
+	if err := used.unmatched(u.Exclude, u.Rewrite); err != nil {
+		return err
+	}
+	if err := writeUpstream(file, u); err != nil {
+		return err
 	}
 	return record(root)
 }

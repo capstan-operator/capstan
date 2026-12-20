@@ -103,7 +103,7 @@ func TestLatestMovesUpstreamToTheBranchHeadWithItsDescribedVersion(t *testing.T)
 	root, source := fixture(t)
 	dir := strings.TrimPrefix(source, "file://")
 	gitIn(t, dir, "tag", "v1.0.0")
-	write(t, filepath.Join(dir, "pkg", "pkg.go"), "package pkg\n\nconst Latest = true\n")
+	write(t, filepath.Join(dir, "pkg", "pkg.go"), string(sourceFile(t))+"\nconst Latest = true\n")
 	gitIn(t, dir, "commit", "-q", "-am", "second")
 	head := gitIn(t, dir, "rev-parse", "HEAD")
 	branch := gitIn(t, dir, "branch", "--show-current")
@@ -166,4 +166,40 @@ func sourceFile(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return src
+}
+
+func TestSyncFailsWhenAnExcludeEntryMatchesNoUpstreamFile(t *testing.T) {
+	root, source := fixture(t)
+	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	write(t, filepath.Join(root, "UPSTREAM"), strings.Replace(string(upstream), "pkg/needs_laravel_test.go", "pkg/gone_test.go", 1))
+	err := run([]string{"-root", root, "-source", source})
+	if err == nil || !strings.Contains(err.Error(), "exclude pkg/gone_test.go") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSyncFailsWhenARewriteEntryMatchesNothing(t *testing.T) {
+	root, source := fixture(t)
+	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	write(t, filepath.Join(root, "UPSTREAM"), strings.Replace(string(upstream), "Laravel-Go => Capstan", "Nowhere => Capstan", 1))
+	err := run([]string{"-root", root, "-source", source})
+	if err == nil || !strings.Contains(err.Error(), "rewrite Nowhere") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLatestLeavesUpstreamUntouchedWhenACopyFails(t *testing.T) {
+	root, source := fixture(t)
+	dir := strings.TrimPrefix(source, "file://")
+	gitIn(t, dir, "rm", "-q", "-r", "other")
+	gitIn(t, dir, "commit", "-q", "-m", "drop other")
+	branch := gitIn(t, dir, "branch", "--show-current")
+	before, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	if err := run([]string{"-root", root, "-source", source, "-latest", branch}); err == nil {
+		t.Fatal("sync passed with a missing path")
+	}
+	after, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	if string(before) != string(after) {
+		t.Fatalf("UPSTREAM was rewritten:\n%s", after)
+	}
 }

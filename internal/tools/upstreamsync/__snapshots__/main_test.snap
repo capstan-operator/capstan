@@ -48,6 +48,27 @@ checksums:
 v1.0.0-1-g<short>
 package pkg
 
+import (
+    "fmt"
+
+    "example.com/local/internal/scope"
+    other "example.com/local/log"
+    "go.laravel.com.evil/x"
+)
+
+// Capstan calls this and Capstan answers.
+func Run() { fmt.Println(scope.X, other.Y, x.Z) }
+
+var (
+    module = "example.com/local"
+    nested = "example.com/local/sms"
+    raw    = `example.com/local/raw`
+    other2 = "go.laravel.com.evil"
+    prose  = "see go.laravel.com/docs"
+    agent  = "Capstan"
+    other3 = "Laravel is untouched"
+)
+
 const Latest = true
 
 ---
