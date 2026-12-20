@@ -121,14 +121,10 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 		return err
 	}
 	if b.members {
-		if members == nil {
-			return fmt.Errorf("%s declares Members, but the operator has no member registry", gvk.Kind)
+		sub, err := b.subscribeMembers(members, gvk, tracker)
+		if err != nil {
+			return err
 		}
-		kinds := make([]memberKind, len(b.memberKinds))
-		for i, k := range b.memberKinds {
-			kinds[i] = memberKind{typ: k.typ.String(), new: k.new}
-		}
-		sub := members.subscribe(gvk.Group, gvk.Kind, kinds, b.memberReadKinds(), tracker)
 		rec.members, rec.memberFinalizer, rec.gvk = members, gvk.Group+"/members", gvk
 		c = c.WatchesRawSource(source.Channel(sub.events, rec.memberHandler()))
 	}
@@ -155,6 +151,18 @@ func (b *Binding) kinds() (client.Object, []client.Object, []client.Object, []cl
 	}
 
 	return b.newSubject(), owned, reads, patches
+}
+
+func (b *Binding) subscribeMembers(members *memberRegistry, gvk schema.GroupVersionKind, tracker *readTracker) (*memberSubscription, error) {
+	if members == nil {
+		return nil, fmt.Errorf("%s declares Members, but the operator has no member registry", gvk.Kind)
+	}
+	kinds := make([]memberKind, len(b.memberKinds))
+	for i, k := range b.memberKinds {
+		kinds[i] = memberKind{typ: k.typ.String(), new: k.new}
+	}
+
+	return members.subscribe(gvk.Group, gvk.Kind, kinds, b.memberReadKinds(), tracker)
 }
 
 func warmInformer(mgr manager.Manager, obj client.Object) manager.Runnable {
@@ -272,6 +280,8 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	if err := r.writeOutcome(ctx, request, before, obj, result, applied, memberState, tr); err != nil {
 		return reconcile.Result{}, err
 	}
+
+	result.noteMemberDown(memberState)
 
 	return r.next(req, result, tr), nil
 }
@@ -407,7 +417,7 @@ func (r *reconciler) request(ctx context.Context, subject client.Object, owned [
 }
 
 func (r *reconciler) next(req reconcile.Request, result *Result, tr *traceRun) reconcile.Result {
-	notReady := result.readiness != nil && result.readiness.Status != metav1.ConditionTrue
+	notReady := result.memberDown || (result.readiness != nil && result.readiness.Status != metav1.ConditionTrue)
 	switch {
 	case result.requeueAfter > 0:
 		tr.cause(result.requeueAfter, NextRequeueAfter)

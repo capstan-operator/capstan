@@ -51,6 +51,7 @@ type Result struct {
 	keep         bool
 	released     bool
 	retry        bool
+	memberDown   bool
 	misuse       string
 	err          error
 }

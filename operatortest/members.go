@@ -3,7 +3,6 @@ package operatortest
 import (
 	"context"
 	"fmt"
-	"net"
 	"sync"
 	"testing"
 
@@ -27,14 +26,14 @@ func WithMember(name string) Option {
 
 // Member is a member cluster of the test operator.
 type Member struct {
-	cluster    *Cluster
-	name       string
-	env        *envtest.Environment
-	config     *rest.Config
-	client     client.Client
-	stop       sync.Once
-	secret     *corev1.Secret
-	kubeconfig []byte
+	cluster *Cluster
+	name    string
+	env     *envtest.Environment
+	config  *rest.Config
+	client  client.Client
+	stop    sync.Once
+	secret  *corev1.Secret
+	proxy   *memberProxy
 }
 
 // Member returns the member cluster added with WithMember, and fails the test when there is none with that name.
@@ -114,11 +113,14 @@ func (m *Member) start() {
 		}
 	}
 
-	kubeconfig, err := kubeconfigOf(m.config)
+	if m.proxy, err = newMemberProxy(m.config.Host); err != nil {
+		t.Fatalf("proxy of member %s: %v", m.name, err)
+	}
+	t.Cleanup(m.proxy.refuse)
+	kubeconfig, err := m.kubeconfigVia(m.config)
 	if err != nil {
 		t.Fatalf("kubeconfig of member %s: %v", m.name, err)
 	}
-	m.kubeconfig = kubeconfig
 	m.secret = operator.NewMemberSecret(m.cluster.opts, m.cluster.namespace, m.name, kubeconfig)
 	if err := m.cluster.client.Create(t.Context(), m.secret.DeepCopy()); err != nil {
 		t.Fatalf("register member %s: %v", m.name, err)
@@ -128,68 +130,48 @@ func (m *Member) start() {
 func (m *Member) writeKubeconfig(kubeconfig []byte) {
 	t := m.cluster.t
 	t.Helper()
+	var version string
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		current := &corev1.Secret{}
 		if err := m.cluster.client.Get(t.Context(), client.ObjectKeyFromObject(m.secret), current); err != nil {
 			return err
 		}
 		current.Data = map[string][]byte{"kubeconfig": kubeconfig}
+		if err := m.cluster.client.Update(t.Context(), current); err != nil {
+			return err
+		}
+		version = current.ResourceVersion
 
-		return m.cluster.client.Update(t.Context(), current)
+		return nil
 	})
 	if err != nil {
 		t.Fatalf("write the kubeconfig of member %s: %v", m.name, err)
 	}
+	m.cluster.eventually(fmt.Sprintf("member %s to serve the connection of its Secret version %s", m.name, version), func(context.Context) (bool, string) {
+		return m.cluster.hasConnected(m.name, version), "the operator has not connected yet"
+	})
 }
 
-// Disconnect points the kubeconfig of the member at an address that refuses connections, so the operator cannot reach it.
+func (m *Member) kubeconfigVia(cfg *rest.Config) ([]byte, error) {
+	proxied := rest.CopyConfig(cfg)
+	proxied.Host = "https://" + m.proxy.address
+
+	return kubeconfigOf(proxied)
+}
+
+// Disconnect makes the member refuse connections, so the operator cannot reach it. Reconnect undoes it.
 func (m *Member) Disconnect() {
 	m.cluster.t.Helper()
-	broken := rest.CopyConfig(m.config)
-	broken.Host = "https://127.0.0.1:1"
-	kubeconfig, err := kubeconfigOf(broken)
-	if err != nil {
-		m.cluster.t.Fatalf("kubeconfig of member %s: %v", m.name, err)
-	}
-	m.writeKubeconfig(kubeconfig)
+	m.proxy.refuse()
 }
 
-// Hang points the kubeconfig of the member at an address that accepts connections and never answers.
+// Hang makes the member accept connections and never answer. Reconnect undoes it.
 func (m *Member) Hang() {
 	t := m.cluster.t
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for member %s: %v", m.name, err)
+	if err := m.proxy.hold(); err != nil {
+		t.Fatalf("hang member %s: %v", m.name, err)
 	}
-	var mu sync.Mutex
-	var held []net.Conn
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			mu.Lock()
-			held = append(held, conn)
-			mu.Unlock()
-		}
-	}()
-	t.Cleanup(func() {
-		_ = listener.Close()
-		mu.Lock()
-		defer mu.Unlock()
-		for _, conn := range held {
-			_ = conn.Close()
-		}
-	})
-	broken := rest.CopyConfig(m.config)
-	broken.Host = "https://" + listener.Addr().String()
-	kubeconfig, err := kubeconfigOf(broken)
-	if err != nil {
-		t.Fatalf("kubeconfig of member %s: %v", m.name, err)
-	}
-	m.writeKubeconfig(kubeconfig)
 }
 
 // Limit makes the operator reach the member as a user that holds only these rules, so a read outside them is forbidden.
@@ -212,17 +194,20 @@ func (m *Member) Limit(rules ...rbacv1.PolicyRule) {
 			t.Fatalf("limit member %s: %v", m.name, err)
 		}
 	}
-	kubeconfig, err := kubeconfigOf(user.Config())
+	kubeconfig, err := m.kubeconfigVia(user.Config())
 	if err != nil {
 		t.Fatalf("kubeconfig of member %s: %v", m.name, err)
 	}
 	m.writeKubeconfig(kubeconfig)
 }
 
-// Reconnect restores the kubeconfig that Disconnect replaced.
+// Reconnect restores the connection that Disconnect or Hang took away.
 func (m *Member) Reconnect() {
-	m.cluster.t.Helper()
-	m.writeKubeconfig(m.kubeconfig)
+	t := m.cluster.t
+	t.Helper()
+	if err := m.proxy.open(); err != nil {
+		t.Fatalf("reconnect member %s: %v", m.name, err)
+	}
 }
 
 // Secret returns the Secret that registers the member, as the test created it.
@@ -272,6 +257,7 @@ func kubeconfigOf(cfg *rest.Config) ([]byte, error) {
 // Stop shuts the API server of the member down, so the operator cannot reach it.
 func (m *Member) Stop() {
 	m.stop.Do(func() {
+		m.proxy.refuse()
 		if err := m.env.Stop(); err != nil {
 			m.cluster.t.Logf("stop member %s: %v", m.name, err)
 		}
