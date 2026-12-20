@@ -135,7 +135,12 @@ func (h *healthServer) explain(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	found, ok := h.store.find(kind, q.Get("group"), q.Get("namespace"), name)
+	found, ok, err := h.store.find(kind, q.Get("group"), q.Get("namespace"), name)
+	if err != nil {
+		reply(w, http.StatusConflict, ExplainError{Error: err.Error()})
+
+		return
+	}
 	if !ok {
 		reply(w, http.StatusNotFound, ExplainError{Error: errNoTrace})
 

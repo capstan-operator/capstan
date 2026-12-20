@@ -42,3 +42,19 @@ func TestARunOfAScheduledTaskIsOneSpanNamedAfterItAndItsOwnSpansNestUnderIt(t *t
 		t.Fatalf("the failed task has status %v", failed.Status)
 	}
 }
+
+func TestAPanickingBeforeHookFailsTheSpanOfItsTask(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	ctx := telemetry.WithTracer(t.Context(), sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter)).Tracer("test"))
+	s := schedule.New()
+	s.Call("send-digest", func(context.Context) error { return nil }).Before(func(context.Context) error { panic("boom") })
+
+	if _, err := s.RunDue(ctx, utc(2026, 1, 5, 8, 0)); err == nil {
+		t.Fatal("the panic was not reported")
+	}
+
+	spans := exporter.GetSpans()
+	if len(spans) != 1 || spans[0].Status.Code != codes.Error {
+		t.Fatalf("spans = %v", spans)
+	}
+}

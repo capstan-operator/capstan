@@ -111,3 +111,29 @@ func TestAClusterInstallsARequiredKindOfAProtectedGroupAndAppliesIt(t *testing.T
 		t.Fatalf("hostname = %q", got)
 	}
 }
+
+func TestAClusterReadsAClusterScopedRequiredKind(t *testing.T) {
+	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+		region, err := r.Require[fixture.Region]("eu")
+		if err != nil {
+			return operator.Fail(err)
+		}
+		cache.Status.Seen = region.Spec.Zone
+
+		return operator.Apply()
+	}
+	cluster := operatortest.New(t, operator.Options{
+		Resources: fixture.Resources,
+		Requires:  fixture.RequiredRegions,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
+		Controllers: func(c *operator.Router, _ *operator.Config) {
+			c.Reconcile(handler).Reads[fixture.Region]()
+		},
+	})
+	cluster.Create(&fixture.Region{Name: "eu", Spec: fixture.RegionSpec{Zone: "paris"}})
+
+	cluster.Create(cache(1))
+
+	cluster.AssertThat[fixture.Cache]("sessions", "the zone of the region", func(c *fixture.Cache) bool { return c.Status.Seen == "paris" })
+}

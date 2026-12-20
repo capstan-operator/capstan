@@ -203,6 +203,7 @@ func (r *Runner) Start(ctx context.Context) error {
 	}
 
 	logger := scope.Logger(runCtx)
+	var gate minuteGate
 
 	for {
 		now := scope.Now(runCtx).UTC()
@@ -218,10 +219,29 @@ func (r *Runner) Start(ctx context.Context) error {
 		}
 
 		tick := scope.Now(runCtx).UTC()
+		if !gate.admit(tick) {
+			continue
+		}
 		wg.Go(func() {
-			if _, err := r.schedule.RunDue(runCtx, tick); err != nil && !errors.Is(err, context.Canceled) {
+			if _, err := r.schedule.RunDue(runCtx, tick); err != nil && !stoppedByCancel(runCtx, err) {
 				logger.ErrorContext(runCtx, "scheduled tasks failed", "err", err)
 			}
 		})
 	}
+}
+
+type minuteGate struct{ last time.Time }
+
+func (g *minuteGate) admit(tick time.Time) bool {
+	minute := tick.Truncate(time.Minute)
+	if !minute.After(g.last) {
+		return false
+	}
+	g.last = minute
+
+	return true
+}
+
+func stoppedByCancel(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && errors.Is(err, context.Canceled)
 }

@@ -35,7 +35,10 @@ const (
 	scope        = "github.com/capstan-operator/capstan"
 )
 
-var installed atomic.Pointer[Tracing]
+var (
+	installed atomic.Pointer[Tracing]
+	installMu sync.Mutex
+)
 
 // Tracing is the tracer provider of the process and what it exports to.
 type Tracing struct {
@@ -56,7 +59,7 @@ type Config struct {
 
 // Enabled tells whether the environment turns tracing on.
 func Enabled() bool {
-	return os.Getenv(EndpointEnv) != "" && !strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
+	return EndpointFromEnv() != "" && !strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
 }
 
 // ProtocolFromEnv returns the OTLP protocol the environment asks for, grpc when it names none.
@@ -93,6 +96,8 @@ func Install(ctx context.Context, cfg Config) (*Tracing, error) {
 	if !Enabled() {
 		return nil, nil
 	}
+	installMu.Lock()
+	defer installMu.Unlock()
 	if existing := installed.Load(); existing != nil {
 		return existing, nil
 	}
@@ -119,6 +124,8 @@ func newExporter(ctx context.Context, protocol string) (sdktrace.SpanExporter, e
 func start(ctx context.Context, exporter sdktrace.SpanExporter, protocol string, cfg Config) (*Tracing, error) {
 	res, err := newResource(ctx, cfg.Name)
 	if err != nil {
+		_ = exporter.Shutdown(ctx)
+
 		return nil, fmt.Errorf("describe the service: %w", err)
 	}
 	p := &Tracing{Endpoint: EndpointFromEnv(), Protocol: protocol}

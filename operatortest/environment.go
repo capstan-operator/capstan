@@ -58,7 +58,7 @@ func (e environment) installCRDs(opts operator.Options) error {
 	if err != nil {
 		return err
 	}
-	required, err := requiredDefinitions(opts)
+	required, err := requiredDefinitions(opts.RequiredTypes())
 	if err != nil {
 		return err
 	}
@@ -92,9 +92,9 @@ func protectedGroup(group string) bool {
 	return false
 }
 
-func requiredDefinitions(opts operator.Options) ([]*apiextensionsv1.CustomResourceDefinition, error) {
+func requiredDefinitions(types []operator.CustomType) ([]*apiextensionsv1.CustomResourceDefinition, error) {
 	var defs []*apiextensionsv1.CustomResourceDefinition
-	for _, t := range opts.RequiredTypes() {
+	for _, t := range types {
 		def, err := crd.For(t.GroupVersion, t.Object)
 		if err != nil {
 			return nil, err
