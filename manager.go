@@ -19,7 +19,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/capstan-operator/capstan/crd"
 	"github.com/capstan-operator/capstan/date"
 	"github.com/capstan-operator/capstan/internal/scope"
 	"github.com/capstan-operator/capstan/schedule"
@@ -262,7 +261,7 @@ func serves(ctx context.Context) bool {
 func hasClusterScopedSubject(opts Options) bool {
 	for _, b := range bindingsOf(opts) {
 		subject, _, _, _ := b.kinds()
-		if crd.ScopeOf(subject) == crd.Cluster {
+		if clusterScoped(subject) {
 			return true
 		}
 	}

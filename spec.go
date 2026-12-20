@@ -75,7 +75,7 @@ func manifestSpec(opts Options, target deployment) (manifest.Spec, error) {
 	if err != nil {
 		return manifest.Spec{}, err
 	}
-	validating, mutating, err := WebhookConfigurations(opts, target.service, target.namespace)
+	validating, mutating, err := webhookConfigurations(opts, target)
 	if err != nil {
 		return manifest.Spec{}, err
 	}
@@ -184,7 +184,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		return nil, err
 	}
 	roles := []runtime.Object{role(opts.Name, target.watchNamespace, slices.Concat(scoped.Namespaced, opts.Permissions))}
-	if validating && target.watchNamespace != target.namespace {
+	if (validating || mutating) && target.watchNamespace != target.namespace {
 		roles = append(roles, role(opts.Name+"-events", target.namespace, eventRules()))
 	}
 	if cluster := append(scoped.Cluster, certs.cluster...); len(cluster) > 0 {
