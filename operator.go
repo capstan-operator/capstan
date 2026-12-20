@@ -34,6 +34,8 @@ type Options struct {
 	Permissions []rbacv1.PolicyRule
 	Schedule    func(ctx context.Context, s *schedule.Schedule)
 
+	AllowInsecureMembers bool
+
 	environ map[string]string
 }
 

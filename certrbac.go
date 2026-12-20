@@ -21,7 +21,7 @@ func conversionNames(defs []*apiextensionsv1.CustomResourceDefinition) []string 
 	return names
 }
 
-func certificateRules(opts Options, defs []*apiextensionsv1.CustomResourceDefinition, validating, mutating bool) certificateAccess {
+func certificateRules(opts Options, service string, defs []*apiextensionsv1.CustomResourceDefinition, validating, mutating bool) certificateAccess {
 	var access certificateAccess
 	watch := func(group, resource string, names ...string) {
 		access.cluster = append(access.cluster,
@@ -39,7 +39,10 @@ func certificateRules(opts Options, defs []*apiextensionsv1.CustomResourceDefini
 		watch("apiextensions.k8s.io", "customresourcedefinitions", names...)
 	}
 	if len(access.cluster) > 0 {
-		access.namespaced = []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get", "list", "watch", "create", "update", "patch"}}}
+		access.namespaced = []rbacv1.PolicyRule{
+			{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get", "list", "watch", "create"}},
+			{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{service + "-certs"}, Verbs: []string{"update", "patch"}},
+		}
 	}
 
 	return access
