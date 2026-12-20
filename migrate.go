@@ -96,6 +96,9 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 	if slices.Equal(versions, []string{stored}) {
 		return noMigration, nil
 	}
+	if !storesVersion(live, stored) {
+		return 0, notStoredYet(def.Name, stored)
+	}
 
 	count, err := rewriteAll(ctx, api, def.Name, schema.GroupVersionKind{Group: def.Spec.Group, Version: stored, Kind: def.Spec.Names.Kind})
 	if err != nil {
@@ -116,6 +119,20 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 	}
 
 	return count, nil
+}
+
+func storesVersion(live *unstructured.Unstructured, version string) bool {
+	versions, _, _ := unstructured.NestedSlice(live.Object, "spec", "versions")
+	for _, v := range versions {
+		entry, _ := v.(map[string]any)
+		name, _ := entry["name"].(string)
+		storage, _ := entry["storage"].(bool)
+		if name == version && storage {
+			return true
+		}
+	}
+
+	return false
 }
 
 func rewriteAll(ctx context.Context, api client.Client, crdName string, gvk schema.GroupVersionKind) (int, error) {
@@ -151,6 +168,14 @@ func crdNotInstalled(name string, cause error) *diag.Diagnostic {
 		Cause:   cause,
 		Notes:   []string{"migrate rewrites the objects of a CRD that is in the cluster"},
 		Helps:   []string{"run `capstan install` to apply the CRDs, then run the command again"},
+	}
+}
+
+func notStoredYet(name, version string) *diag.Diagnostic {
+	return &diag.Diagnostic{
+		Message: "the CRD " + name + " in the cluster does not store " + version,
+		Notes:   []string{"migrate rewrites objects so they are saved in " + version + ", and the cluster CRD must already store that version"},
+		Helps:   []string{"run `capstan install` to apply the new CRDs, then run the command again"},
 	}
 }
 

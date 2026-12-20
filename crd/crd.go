@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 
 	ruleschema "github.com/capstan-operator/capstan/schema"
@@ -158,6 +160,9 @@ func constrainValidations(root *apiextensionsv1.JSONSchemaProps, sample any, kin
 		if ScopeOf(sample) != Cluster {
 			return fmt.Errorf("%s has a Singleton name, so it must be cluster-scoped", kind)
 		}
+		if problems := validation.IsDNS1123Subdomain(name); len(problems) > 0 {
+			return fmt.Errorf("%s has the Singleton name %q, which is not a valid object name: %s", kind, name, strings.Join(problems, ", "))
+		}
 		root.XValidations = append(root.XValidations, apiextensionsv1.ValidationRule{
 			Rule:    fmt.Sprintf("self.metadata.name == %q", name),
 			Message: "the only allowed name is " + name,
@@ -193,11 +198,11 @@ func versionOf(gv schema.GroupVersion, root apiextensionsv1.JSONSchemaProps, sam
 		version.Deprecated = true
 		version.DeprecationWarning = new(d.Deprecated())
 	}
+	version.AdditionalPrinterColumns = printerColumns(sample, hasConditions(root.Properties["status"]))
 	if status, ok := root.Properties["status"]; ok {
 		version.Subresources = &apiextensionsv1.CustomResourceSubresources{
 			Status: &apiextensionsv1.CustomResourceSubresourceStatus{},
 		}
-		version.AdditionalPrinterColumns = printerColumns(sample, hasConditions(status))
 		if hasReplicas(root.Properties["spec"]) && hasReplicas(status) {
 			version.Subresources.Scale = &apiextensionsv1.CustomResourceSubresourceScale{
 				SpecReplicasPath:   ".spec.replicas",
@@ -259,6 +264,7 @@ func applyTo(target *props, rules ruleschema.Rules) error {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
 		}
 	}
+	errs = append(errs, defaultConflicts(target, rules)...)
 	for _, item := range rules.Items() {
 		if err := update(target, strings.Split(item.Path, "."), func(_ *props, _ string, slice *props) error {
 			if slice.Items == nil || slice.Items.Schema == nil {
@@ -275,6 +281,27 @@ func applyTo(target *props, rules ruleschema.Rules) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+func defaultConflicts(target *props, rules ruleschema.Rules) []error {
+	var errs []error
+	for _, f := range rules.Fields() {
+		if !f.Constraints().HasDefault {
+			continue
+		}
+		err := update(target, strings.Split(f.Path, "."), func(_ *props, _ string, field *props) error {
+			if field.Type == "object" && hasChildDefault(*field) {
+				return errors.New("has a default and its fields have defaults too: remove the default here and put the defaults on its fields, the framework computes the default of the object")
+			}
+
+			return nil
+		})
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
+		}
+	}
+
+	return errs
 }
 
 func update(p *props, path []string, edit func(parent *props, name string, child *props) error) error {
@@ -315,9 +342,6 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 		field.Enum = append(field.Enum, apiextensionsv1.JSON{Raw: raw})
 	}
 	if c.HasDefault {
-		if field.Type == "object" && hasChildDefault(*field) {
-			return errors.New("has a default and its fields have defaults too: remove the default here and put the defaults on its fields, the framework computes the default of the object")
-		}
 		raw, err := json.Marshal(c.Default)
 		if err != nil {
 			return err
@@ -334,10 +358,48 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 		field.Description = strings.TrimSpace("Deprecated: " + c.Deprecated + "\n" + field.Description)
 	}
 	if c.Immutable {
-		field.XValidations = append(field.XValidations, apiextensionsv1.ValidationRule{Rule: immutableRule, Message: f.Path + " is immutable"})
+		if err := makeImmutable(parent, name, field, f.Path); err != nil {
+			return err
+		}
 	}
 
 	return nil
+}
+
+func makeImmutable(parent *props, name string, field *props, path string) error {
+	message := path + " is immutable"
+	if slices.Contains(parent.Required, name) {
+		field.XValidations = append(field.XValidations, apiextensionsv1.ValidationRule{Rule: immutableRule, Message: message})
+
+		return nil
+	}
+	ident, ok := celIdentifier(name)
+	if !ok {
+		return fmt.Errorf("the field name %q cannot be used in a CEL rule, so Immutable cannot guard it", name)
+	}
+	parent.XValidations = append(parent.XValidations, apiextensionsv1.ValidationRule{Rule: optionalImmutableRule(ident), Message: message})
+
+	return nil
+}
+
+func optionalImmutableRule(ident string) string {
+	return fmt.Sprintf("has(self.%[1]s) == has(oldSelf.%[1]s) && (!has(self.%[1]s) || self.%[1]s == oldSelf.%[1]s)", ident)
+}
+
+var (
+	celName     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	celReserved = []string{"true", "false", "null", "in", "as", "break", "const", "continue", "else", "for", "function", "if", "import", "let", "loop", "package", "namespace", "return", "var", "void", "while"}
+)
+
+func celIdentifier(name string) (string, bool) {
+	switch {
+	case !celName.MatchString(name) || strings.Contains(name, "__"):
+		return "", false
+	case slices.Contains(celReserved, name):
+		return "__" + name + "__", true
+	}
+
+	return name, true
 }
 
 func hasChildDefault(p props) bool {

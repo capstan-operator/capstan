@@ -213,7 +213,7 @@ func TestTheWebhooksOfAnOwnKindFailClosedAndThoseOfABuiltInKindFailOpenAndLeaveO
 		t.Fatalf("built-in kind: policy %v, namespaces %v, objects %v", *builtIn.FailurePolicy, builtIn.NamespaceSelector, builtIn.ObjectSelector)
 	}
 	for _, wh := range []admissionregistrationv1.SideEffectClass{*own.SideEffects, *builtIn.SideEffects} {
-		if wh != admissionregistrationv1.SideEffectClassNone {
+		if wh != admissionregistrationv1.SideEffectClassNoneOnDryRun {
 			t.Fatalf("side effects = %s", wh)
 		}
 	}
