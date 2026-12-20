@@ -193,9 +193,13 @@ func (r *reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	gvk := r.gvkOf()
 	ctx, span := startReconcileSpan(ctx, gvk, req)
 	tr := newTraceRun(ctx, req, gvk)
-	res, err := r.run(ctx, req, tr)
-	tr.finish(res, err)
-	endReconcileSpan(span, res, err)
+	var res reconcile.Result
+	err := errReconcilePanicked
+	defer func() {
+		tr.finish(res, err)
+		endReconcileSpan(span, res, err)
+	}()
+	res, err = r.run(ctx, req, tr)
 
 	return res, err
 }

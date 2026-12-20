@@ -279,3 +279,57 @@ func TestStartPutsTheInstalledTracerOnTheContextItReturns(t *testing.T) {
 		t.Fatal("the returned context does not carry the installed tracer")
 	}
 }
+
+func TestOnlyTheTracesEndpointTurnsTracingOn(t *testing.T) {
+	t.Setenv(EndpointEnv, "")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://collector:4318/v1/traces")
+
+	if !Enabled() {
+		t.Fatal("Enabled = false with only OTEL_EXPORTER_OTLP_TRACES_ENDPOINT set")
+	}
+}
+
+type closingExporter struct{ closed bool }
+
+func (e *closingExporter) ExportSpans(context.Context, []sdktrace.ReadOnlySpan) error { return nil }
+
+func (e *closingExporter) Shutdown(context.Context) error {
+	e.closed = true
+
+	return nil
+}
+
+func TestTheExporterIsShutDownWhenTheServiceCannotBeDescribed(t *testing.T) {
+	t.Setenv(EndpointEnv, "http://collector:4317")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "broken")
+	exporter := &closingExporter{}
+
+	p, err := start(t.Context(), exporter, protocolGRPC, Config{Name: "caches"})
+
+	if err == nil || p != nil || !exporter.closed {
+		t.Fatalf("provider = %v, err = %v, exporter closed = %v", p, err, exporter.closed)
+	}
+}
+
+func TestConcurrentInstallsShareOneProvider(t *testing.T) {
+	t.Setenv(EndpointEnv, "http://collector:4317")
+	got := make([]*Tracing, 8)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() {
+			p, err := Install(t.Context(), Config{Name: "caches"})
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = p
+		})
+	}
+	wg.Wait()
+	t.Cleanup(func() { _ = got[0].Shutdown(context.Background()) })
+
+	for _, p := range got {
+		if p == nil || p != got[0] {
+			t.Fatalf("installs returned %v, want one shared provider", got)
+		}
+	}
+}

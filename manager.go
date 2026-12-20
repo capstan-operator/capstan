@@ -53,6 +53,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err != nil {
 		return fmt.Errorf("cannot start: %w", err)
 	}
+	defer flushTracing(ctx)
 	logOnce.Do(func() { log.SetLogger(logr.FromSlogHandler(slog.Default().Handler())) })
 	if err := checkRequiredServed(cfg, opts); err != nil {
 		return err
@@ -84,8 +85,6 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err := attachCluster(ctx, mgr, cfg); err != nil {
 		return err
 	}
-
-	defer flushTracing(ctx)
 
 	return mgr.Start(clientCtx)
 }

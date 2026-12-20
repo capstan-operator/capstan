@@ -16,36 +16,48 @@ import (
 type series[V prometheus.Collector] struct {
 	labels int
 	build  func() V
-
-	mu   sync.Mutex
-	vecs map[metrics.RegistererGatherer]V
 }
 
+type vecSet struct {
+	mu   sync.Mutex
+	vecs map[any]any
+}
+
+var sharedVecs = &vecSet{vecs: map[any]any{}}
+
 func newSeries[V prometheus.Collector](labels []string, build func() V) *series[V] {
-	return &series[V]{labels: len(labels), build: build, vecs: map[metrics.RegistererGatherer]V{}}
+	return &series[V]{labels: len(labels), build: build}
+}
+
+func vecsOf(ctx context.Context) *vecSet {
+	if app, ok := scope.Find[*application](ctx); ok {
+		return app.vecSet()
+	}
+
+	return sharedVecs
 }
 
 func (s *series[V]) delete(ctx context.Context, values []string, drop func(V, ...string) bool) bool {
 	if len(values) != s.labels {
 		panic(fmt.Sprintf("operator: metric has %d labels, got %d values", s.labels, len(values)))
 	}
-	registry := metricsRegistryOf(ctx)
-	s.mu.Lock()
-	vec, ok := s.vecs[registry]
-	s.mu.Unlock()
+	set := vecsOf(ctx)
+	set.mu.Lock()
+	vec, ok := set.vecs[s].(V)
+	set.mu.Unlock()
 
 	return ok && drop(vec, values...)
 }
 
 func (s *series[V]) in(ctx context.Context) V {
-	registry := metricsRegistryOf(ctx)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if vec, ok := s.vecs[registry]; ok {
+	set := vecsOf(ctx)
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	if vec, ok := set.vecs[s].(V); ok {
 		return vec
 	}
-	vec := register(registry, s.build())
-	s.vecs[registry] = vec
+	vec := register(metricsRegistryOf(ctx), s.build())
+	set.vecs[s] = vec
 
 	return vec
 }
