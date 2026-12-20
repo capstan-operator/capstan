@@ -266,15 +266,15 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 
 	applied, err := r.applyResult(ctx, obj, owned, result, tr)
 	if err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 	memberState, err := r.reconcileMembers(ctx, obj, before, result, tr)
 	if err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 
 	if err := r.writeOutcome(ctx, request, before, obj, result, applied, memberState, tr); err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 
 	return r.next(req, result, tr), nil

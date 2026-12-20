@@ -167,3 +167,40 @@ func TestADowngradedCertLineIsDroppedWhenTheLevelIsError(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 }
+
+func TestAnAttributeAddedWithWithIsRedactedWhenTheLineIsLoggedWithTheRequest(t *testing.T) {
+	r := NewRequest(sessionsConfigMap())
+	Redact(r, "s3cret-token")
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) {
+		l.With("token", "s3cret-token").WithGroup("vault").With("again", "s3cret-token").InfoContext(r, "synced", "plain", "ok")
+	})
+
+	if strings.Contains(out, "s3cret-token") || !strings.Contains(out, "token=[redacted]") || !strings.Contains(out, "vault.again=[redacted]") || !strings.Contains(out, "vault.plain=ok") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestTheRequestFieldsStayOutsideTheGroupOfWithGroup(t *testing.T) {
+	r := NewRequest(sessionsConfigMap())
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) { l.WithGroup("g").InfoContext(r, "synced", "keys", 3) })
+
+	if !strings.Contains(out, " kind=ConfigMap namespace=cache name=sessions") || !strings.Contains(out, "g.keys=3") || strings.Contains(out, "g.kind") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+func TestSlicesMapsAndStructsInALogLineAreRedacted(t *testing.T) {
+	r := NewRequest(sessionsConfigMap())
+	Redact(r, "s3cret-token")
+	type login struct{ Token string }
+
+	out := logged(t, slog.LevelInfo, func(l *slog.Logger) {
+		l.InfoContext(r, "login", "list", []string{"a", "s3cret-token"}, "map", map[string]string{"k": "s3cret-token"}, "struct", login{Token: "s3cret-token"})
+	})
+
+	if strings.Contains(out, "s3cret-token") || strings.Count(out, "[redacted]") < 3 {
+		t.Fatalf("out = %q", out)
+	}
+}
