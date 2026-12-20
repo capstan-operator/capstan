@@ -461,8 +461,17 @@ func (t *traceRun) finishRead(entry TraceRead, err error) {
 	t.read(entry)
 }
 
+func isNilWorkload(workload client.Object) bool {
+	if workload == nil {
+		return true
+	}
+	v := reflect.ValueOf(workload)
+
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
 func (t *traceRun) pods(workload client.Object, count int, err error) {
-	if t == nil || reflect.ValueOf(workload).IsNil() {
+	if t == nil || isNilWorkload(workload) {
 		return
 	}
 	entry := TracePods{Member: t.memberName, Workload: kindName(workload), Namespace: workload.GetNamespace(), Name: workload.GetName(), Count: count}

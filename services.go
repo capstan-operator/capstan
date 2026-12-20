@@ -48,13 +48,16 @@ func BuildServices[S any](build func(env *Env, app *App) S) func(env *Env, app *
 func ServicesOf[T any](ctx context.Context) T {
 	app := scope.Get[*application](ctx, "operator.ServicesOf")
 	for _, s := range app.getServices() {
+		if s == nil {
+			continue
+		}
 		if found, ok := s.(T); ok {
 			return found
 		}
 	}
 	if typ := reflect.TypeFor[T](); typ.Kind() != reflect.Pointer {
 		for _, s := range app.getServices() {
-			if v := reflect.ValueOf(s); v.Type() == reflect.PointerTo(typ) && !v.IsNil() {
+			if v := reflect.ValueOf(s); s != nil && v.Type() == reflect.PointerTo(typ) && !v.IsNil() {
 				return v.Elem().Interface().(T)
 			}
 		}
