@@ -90,6 +90,7 @@ type Cluster struct {
 
 	start     sync.Once
 	namespace string
+	bootedAt  metav1.Time
 	client    client.Client
 	config    *rest.Config
 	stopped   chan struct{}
@@ -287,6 +288,7 @@ func (c *Cluster) boot() {
 			c.t.Fatalf("create the test namespace: %v", err)
 		}
 		c.namespace = ns.Name
+		c.bootedAt = ns.CreationTimestamp
 		c.opts = c.opts.WithEnv(map[string]string{"WATCH_NAMESPACE": c.namespace, "POD_NAMESPACE": c.namespace})
 		c.createExtraNamespaces()
 		c.startMembers()
@@ -694,7 +696,11 @@ func (c *Cluster) eventsAbout(ctx context.Context) ([]eventsv1.Event, error) {
 		if err := c.client.List(ctx, &list, client.InNamespace(namespace)); err != nil {
 			return nil, err
 		}
-		events = append(events, list.Items...)
+		for _, ev := range list.Items {
+			if namespace == c.namespace || !ev.CreationTimestamp.Before(&c.bootedAt) {
+				events = append(events, ev)
+			}
+		}
 	}
 
 	return events, nil

@@ -10,7 +10,10 @@ import (
 	"time"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	corev1 "k8s.io/api/core/v1"
+	eventsv1 "k8s.io/api/events/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
@@ -123,5 +126,35 @@ func TestTwoWebhookClustersRunningInParallelDoNotShareAListener(t *testing.T) {
 			})
 			cluster.AssertCreateRejected(&fixture.Cache{Name: "sessions"}, "no")
 		})
+	}
+}
+
+func TestAnOldEventInDefaultForTheSameNameIsNotMatched(t *testing.T) {
+	env, err := sharedEnvironment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := client.New(env.cfg, client.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := &eventsv1.Event{
+		GenerateName: "stale-", Namespace: metav1.NamespaceDefault,
+		EventTime: metav1.NewMicroTime(time.Now()), Type: "Normal", Reason: "Seen", Action: "Seen",
+		ReportingController: "test", ReportingInstance: "test",
+		Regarding: corev1.ObjectReference{Kind: "CacheSettings", Name: "cluster"},
+	}
+	if err := api.Create(t.Context(), stale); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = api.Delete(context.WithoutCancel(t.Context()), stale) })
+	time.Sleep(1100 * time.Millisecond)
+
+	cluster := New(t, operator.Options{Resources: fixture.Resources, Name: "caches", Group: fixture.GroupVersion.Group})
+	cluster.boot()
+	events, err := cluster.eventsAbout(t.Context())
+
+	if err != nil || slices.ContainsFunc(events, func(ev eventsv1.Event) bool { return ev.Name == stale.Name }) {
+		t.Fatalf("events = %d, err = %v", len(events), err)
 	}
 }
