@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/capstan-operator/capstan/httpclient"
 )
@@ -123,4 +125,49 @@ func TestRedactNeedsTheRequestOfAReconcile(t *testing.T) {
 	}()
 
 	Redact(t.Context(), "value-without-request")
+}
+
+func TestJoinedHTTPClientErrorsAllDropTheirBodies(t *testing.T) {
+	err := errors.Join(
+		fmt.Errorf("first: %w", &httpclient.StatusError{Response: vaultResponse(403, "body-one")}),
+		&httpclient.StatusError{Response: vaultResponse(500, "body-two")},
+	)
+
+	got := plain(err)
+
+	if strings.Contains(got, "body-one") || strings.Contains(got, "body-two") {
+		t.Fatalf("plain = %q", got)
+	}
+}
+
+func TestARequestRedactsTheSecretsOfTheSubjectAndOfTheObjectsItOwns(t *testing.T) {
+	subject := &corev1.Secret{Name: "creds", Namespace: "ns", UID: "u1", Data: map[string][]byte{"k": []byte("subject-value")}}
+	owned := &corev1.Secret{Name: "child", Namespace: "ns", Data: map[string][]byte{"k": []byte("owned-value")}}
+	owned.OwnerReferences = []metav1.OwnerReference{{UID: "u1", Controller: new(true)}}
+
+	r := NewRequest(subject, owned)
+
+	if got := r.redactor.apply("subject-value owned-value"); got != "[redacted] [redacted]" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestARefusedAdmissionDropsTheBodyOfAnHTTPClientErrorAndRedactsSecrets(t *testing.T) {
+	r := NewRequest(&corev1.ConfigMap{Name: "sessions", Namespace: "ns"})
+	Redact(r, "s3cret-token")
+	h := &admissionHandler{group: &webhookGroup{}}
+	err := errors.Join(
+		&httpclient.StatusError{Response: vaultResponse(403, "vault body s3cret-token")},
+		&httpclient.StatusError{Response: vaultResponse(500, "second body")},
+	)
+
+	resp := h.refuse(r, admission.Request{}, err)
+
+	got := resp.Result.Message
+	for _, c := range resp.Result.Details.Causes {
+		got += " " + c.Message
+	}
+	if strings.Contains(got, "body") || strings.Contains(got, "s3cret-token") || !strings.Contains(got, "returned 403 Forbidden") {
+		t.Fatalf("response = %q", got)
+	}
 }

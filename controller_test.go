@@ -4,14 +4,18 @@ import (
 	"context"
 	"errors"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 func TestApplyReturnsOwnershipConflictWithoutModifyingUnownedObject(t *testing.T) {
@@ -180,4 +184,31 @@ func TestTheSubjectWatchIgnoresAnUpdateThatOnlyChangedTheStatus(t *testing.T) {
 			t.Errorf("%s: update passes = %v, want %v", name, got, tt.want)
 		}
 	}
+}
+
+func TestAnErrorFromApplyingObjectsHidesTheSecretsOfTheSubject(t *testing.T) {
+	subject := &corev1.Secret{Name: "creds", Namespace: "default", UID: "uid-creds", Data: map[string][]byte{"token": []byte("s3cret-token")}}
+	c := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(subject).WithRESTMapper(namespacedCoreMapper()).WithInterceptorFuncs(interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return errors.New("the server rejected s3cret-token")
+		},
+	}).Build()
+	binding := (&Router{bindings: &[]*Binding{}}).Reconcile(func(_ *Request, _ *corev1.Secret) *Result {
+		return Apply(&corev1.ConfigMap{Name: "out", Namespace: "default"})
+	})
+	rec := &reconciler{binding: binding, client: c, cache: c, api: c, tracker: newReadTracker(), fieldManager: "test"}
+
+	_, err := rec.Reconcile(t.Context(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
+
+	if err == nil || strings.Contains(err.Error(), "s3cret-token") || !strings.Contains(err.Error(), "[redacted]") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func namespacedCoreMapper() meta.RESTMapper {
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(corev1.SchemeGroupVersion.WithKind("Secret"), meta.RESTScopeNamespace)
+	mapper.Add(corev1.SchemeGroupVersion.WithKind("ConfigMap"), meta.RESTScopeNamespace)
+
+	return mapper
 }

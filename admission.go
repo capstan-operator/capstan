@@ -167,7 +167,7 @@ func (h *admissionHandler) refuse(request *Request, req admission.Request, err e
 	var causes []metav1.StatusCause
 	var messages []string
 	for _, e := range flatten(err) {
-		message := request.redactor.apply(e.Error())
+		message := request.redactor.apply(plain(e))
 		messages = append(messages, message)
 		cause := metav1.StatusCause{Type: metav1.CauseTypeFieldValueInvalid, Message: message}
 		if fe, ok := errors.AsType[*FieldError](e); ok {

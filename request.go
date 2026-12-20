@@ -127,11 +127,13 @@ func NewRequestWithContext(ctx context.Context, subject client.Object, owned ...
 func newRequest(ctx context.Context, subject client.Object, owned ...client.Object) *Request {
 	ctx = withLogFields(withRedactor(withApplication(ctx)), subject)
 	r := &Request{subject: subject, ctx: ctx, redactor: redactorOf(ctx)}
+	r.redactor.noteObjects(subject)
 	for _, o := range owned {
 		if metav1.IsControlledBy(o, subject) {
 			r.owned = append(r.owned, o)
 		}
 	}
+	r.redactor.noteObjects(r.owned...)
 	r.get = memoryGetter(r.owned)
 
 	return r
@@ -184,6 +186,8 @@ func (r *Request) Events() []Event {
 func (r *Request) Owned[U any]() *U {
 	for _, o := range r.owned {
 		if u, ok := any(o).(*U); ok {
+			r.redactor.noteObjects(o)
+
 			return u
 		}
 	}
