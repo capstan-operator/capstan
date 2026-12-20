@@ -114,3 +114,33 @@ func unstructuredIn(gvk schema.GroupVersionKind, namespace, name string) *unstru
 
 	return u
 }
+
+func TestLogsWithInAllNamespacesIsAnErrorThatNamesTheOption(t *testing.T) {
+	r := NewRequestWithContext(WithLogs(t.Context(), &recordedLogs{}), sessions())
+
+	_, err := r.Logs("web-0", InAllNamespaces())
+
+	if err == nil || !strings.Contains(err.Error(), "InAllNamespaces") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestMemberLogsWithInAllNamespacesIsAnErrorThatNamesTheOption(t *testing.T) {
+	r := NewRequest(sessions()).ReadingIn("eu-1")
+
+	_, err := r.Member("eu-1").Logs("web-0", InAllNamespaces())
+
+	if err == nil || !strings.Contains(err.Error(), "InAllNamespaces") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestMemberListInAllNamespacesSeesEveryNamespaceOfTheMember(t *testing.T) {
+	r := NewRequest(sessions()).ReadingIn("eu-1", secretsInThreeNamespaces()...)
+
+	got, err := r.Member("eu-1").List[corev1.Secret](nil, InAllNamespaces())
+
+	if want := []string{"blue/one", "cache/own", "green/two"}; err != nil || !slices.Equal(namesOf(got), want) {
+		t.Fatalf("got %v, err %v, want %v", namesOf(got), err, want)
+	}
+}

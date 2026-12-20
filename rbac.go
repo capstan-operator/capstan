@@ -3,14 +3,11 @@ package operator
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
-	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
-	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	schedulingv1 "k8s.io/api/scheduling/v1"
-	storagev1 "k8s.io/api/storage/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -111,7 +108,7 @@ func (s scopedAccess) allowKindReads(kinds []kindRead, all, logs bool) {
 	}
 	for _, k := range kinds {
 		group, resource := resourceOfKind(k.gvk)
-		s.ofKind(k.gvk).allow(group, resource, readVerbs...)
+		s.ofKind(k).allow(group, resource, readVerbs...)
 	}
 	if all {
 		s.namespaced.allow("*", "*", readVerbs...)
@@ -119,8 +116,11 @@ func (s scopedAccess) allowKindReads(kinds []kindRead, all, logs bool) {
 	}
 }
 
-func (s scopedAccess) ofKind(gvk schema.GroupVersionKind) access {
-	if obj, err := s.scheme.New(gvk); err == nil {
+func (s scopedAccess) ofKind(k kindRead) access {
+	if k.cluster {
+		return s.cluster
+	}
+	if obj, err := s.scheme.New(k.gvk); err == nil {
 		if o, ok := obj.(client.Object); ok {
 			return s.of(o)
 		}
@@ -205,21 +205,75 @@ func (s scopedAccess) allowObjects(objs []client.Object, verbs ...string) error 
 }
 
 func clusterScoped(obj client.Object) bool {
-	switch obj.(type) {
-	case *corev1.Namespace, *corev1.Node, *corev1.PersistentVolume,
-		*rbacv1.ClusterRole, *rbacv1.ClusterRoleBinding, *storagev1.StorageClass,
-		*schedulingv1.PriorityClass, *apiextensionsv1.CustomResourceDefinition,
-		*admissionregistrationv1.ValidatingWebhookConfiguration, *admissionregistrationv1.MutatingWebhookConfiguration:
+	if _, ok := obj.(*apiextensionsv1.CustomResourceDefinition); ok {
+		return true
+	}
+	if builtinClusterScoped(reflect.TypeOf(obj)) {
 		return true
 	}
 
 	return crd.ScopeOf(obj) == crd.Cluster
 }
 
+const builtinAPIPrefix = "k8s.io/api/"
+
+var builtinClusterKinds = map[string]bool{
+	"admissionregistration/MutatingAdmissionPolicy":          true,
+	"admissionregistration/MutatingAdmissionPolicyBinding":   true,
+	"admissionregistration/MutatingWebhookConfiguration":     true,
+	"admissionregistration/ValidatingAdmissionPolicy":        true,
+	"admissionregistration/ValidatingAdmissionPolicyBinding": true,
+	"admissionregistration/ValidatingWebhookConfiguration":   true,
+	"apiserverinternal/StorageVersion":                       true,
+	"authentication/SelfSubjectReview":                       true,
+	"authentication/TokenReview":                             true,
+	"authorization/SelfSubjectAccessReview":                  true,
+	"authorization/SelfSubjectRulesReview":                   true,
+	"authorization/SubjectAccessReview":                      true,
+	"certificates/CertificateSigningRequest":                 true,
+	"certificates/ClusterTrustBundle":                        true,
+	"core/ComponentStatus":                                   true,
+	"core/Namespace":                                         true,
+	"core/Node":                                              true,
+	"core/PersistentVolume":                                  true,
+	"flowcontrol/FlowSchema":                                 true,
+	"flowcontrol/PriorityLevelConfiguration":                 true,
+	"imagepolicy/ImageReview":                                true,
+	"networking/IPAddress":                                   true,
+	"networking/IngressClass":                                true,
+	"networking/ServiceCIDR":                                 true,
+	"node/RuntimeClass":                                      true,
+	"rbac/ClusterRole":                                       true,
+	"rbac/ClusterRoleBinding":                                true,
+	"resource/DeviceClass":                                   true,
+	"resource/DeviceTaintRule":                               true,
+	"resource/ResourcePoolStatusRequest":                     true,
+	"resource/ResourceSlice":                                 true,
+	"scheduling/PriorityClass":                               true,
+	"storage/CSIDriver":                                      true,
+	"storage/CSINode":                                        true,
+	"storage/StorageClass":                                   true,
+	"storage/VolumeAttachment":                               true,
+	"storage/VolumeAttributesClass":                          true,
+	"storagemigration/StorageVersionMigration":               true,
+}
+
+func builtinClusterScoped(t reflect.Type) bool {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || !strings.HasPrefix(t.PkgPath(), builtinAPIPrefix) {
+		return false
+	}
+	group, _, _ := strings.Cut(strings.TrimPrefix(t.PkgPath(), builtinAPIPrefix), "/")
+
+	return builtinClusterKinds[group+"/"+t.Name()]
+}
+
 func resourceOf(scheme *runtime.Scheme, obj client.Object) (group, resource string, err error) {
 	gvk, err := apiutil.GVKForObject(obj, scheme)
 	if err != nil {
-		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", obj, err)
+		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap, or to Requires when another project defines it: %w", obj, err)
 	}
 
 	return gvk.Group, crd.Resource(gvk.Kind), nil

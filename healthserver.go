@@ -107,7 +107,7 @@ func (h *healthServer) Start(ctx context.Context) error {
 
 // ExplainHandler serves the explain endpoints for the application of ctx, as the leader.
 func ExplainHandler(ctx context.Context) http.Handler {
-	app, _ := scope.Find[*application](ctx)
+	app := scope.Get[*application](ctx, "operator.ExplainHandler")
 	h := &healthServer{store: app.traces, elected: func() bool { return true }, now: func() time.Time { return date.Now(ctx) }}
 
 	return h.handler()
@@ -135,7 +135,12 @@ func (h *healthServer) explain(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	found, ok := h.store.find(kind, q.Get("group"), q.Get("namespace"), name)
+	found, ok, err := h.store.find(kind, q.Get("group"), q.Get("namespace"), name)
+	if err != nil {
+		reply(w, http.StatusConflict, ExplainError{Error: err.Error()})
+
+		return
+	}
 	if !ok {
 		reply(w, http.StatusNotFound, ExplainError{Error: errNoTrace})
 

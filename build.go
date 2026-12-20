@@ -95,6 +95,9 @@ func (b build) execute(_ context.Context, c *console.Console, flags buildFlags) 
 		if err := checkFiles(flags.out, files); err != nil {
 			return err
 		}
+		if err := checkSchemas(root, schemas); err != nil {
+			return err
+		}
 		c.Successf("%s is up to date", flags.out)
 
 		return nil
@@ -111,6 +114,34 @@ func checkFiles(out string, want map[string][]byte) error {
 	if diff := manifest.Differences(want, have); len(diff) > 0 {
 		return &diag.Diagnostic{
 			Message: out + " is out of date",
+			Notes:   []string{strings.Join(diff, "\n")},
+			Helps:   []string{"run `capstan build` to write the files again, then commit them"},
+		}
+	}
+
+	return nil
+}
+
+func checkSchemas(root string, want map[string][]byte) error {
+	paths, err := filepath.Glob(filepath.Join(root, schemaPath("*")))
+	if err != nil {
+		return err
+	}
+	have := map[string][]byte{}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		have[filepath.ToSlash(rel)] = data
+	}
+	if diff := manifest.Differences(want, have); len(diff) > 0 {
+		return &diag.Diagnostic{
+			Message: "the api schema snapshots are out of date",
 			Notes:   []string{strings.Join(diff, "\n")},
 			Helps:   []string{"run `capstan build` to write the files again, then commit them"},
 		}

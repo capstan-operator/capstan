@@ -69,9 +69,6 @@ spec:
               name:
                 pattern: ^[a-z]+$
                 type: string
-                x-kubernetes-validations:
-                - message: name is immutable
-                  rule: self == oldSelf
               port:
                 anyOf:
                 - type: integer
@@ -113,6 +110,9 @@ spec:
             - region
             type: object
             x-kubernetes-validations:
+            - message: name is immutable
+              rule: has(self.name) == has(oldSelf.name) && (!has(self.name) || self.name
+                == oldSelf.name)
             - message: an enabled widget needs replicas
               rule: self.replicas > 0 || !self.enabled
           status:

@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,6 +23,7 @@ type application struct {
 	clock   *scope.Clock
 	kinds   *kindSet
 	metrics metrics.RegistererGatherer
+	vecs    *vecSet
 	http    *httpclient.Client
 
 	mu             sync.RWMutex
@@ -82,6 +84,17 @@ func (a *application) setMetrics(registry metrics.RegistererGatherer) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.metrics = registry
+	a.vecs = nil
+}
+
+func (a *application) vecSet() *vecSet {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.vecs == nil {
+		a.vecs = &vecSet{vecs: map[any]any{}}
+	}
+
+	return a.vecs
 }
 
 func (a *application) scheme() *runtime.Scheme {
@@ -189,12 +202,17 @@ func (a *application) clone(httpClient *httpclient.Client) *application {
 	defer a.bootMu.Unlock()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	a.wakeMu.Lock()
+	defer a.wakeMu.Unlock()
 
 	return &application{
 		clock:          a.clock,
+		kinds:          a.kinds,
+		metrics:        a.metrics,
+		wakes:          slices.Clone(a.wakes),
 		http:           httpClient,
 		client:         a.client,
-		services:       a.services,
+		services:       slices.Clone(a.services),
 		exec:           a.exec,
 		override:       a.override,
 		logs:           a.logs,

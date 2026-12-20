@@ -103,6 +103,7 @@ func (m *Member) start() {
 		t.Fatalf("start member %s: %v", m.name, err)
 	}
 	t.Cleanup(m.Stop)
+	m.installRequired()
 	if m.client, err = client.New(m.config, client.Options{Scheme: m.cluster.opts.Scheme()}); err != nil {
 		t.Fatalf("client of member %s: %v", m.name, err)
 	}
@@ -124,6 +125,23 @@ func (m *Member) start() {
 	m.secret = operator.NewMemberSecret(m.cluster.opts, m.cluster.namespace, m.name, kubeconfig)
 	if err := m.cluster.client.Create(t.Context(), m.secret.DeepCopy()); err != nil {
 		t.Fatalf("register member %s: %v", m.name, err)
+	}
+}
+
+func (m *Member) installRequired() {
+	t := m.cluster.t
+	t.Helper()
+	defs, err := requiredDefinitions(m.cluster.opts.RequiredInMembers())
+	if err != nil {
+		t.Fatalf("required kinds of member %s: %v", m.name, err)
+	}
+	if len(defs) == 0 {
+		return
+	}
+	crdInstall.Lock()
+	defer crdInstall.Unlock()
+	if _, err := envtest.InstallCRDs(m.config, envtest.CRDInstallOptions{CRDs: defs}); err != nil {
+		t.Fatalf("install the required kinds in member %s: %v", m.name, err)
 	}
 }
 

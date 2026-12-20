@@ -95,17 +95,32 @@ func newKindSet(resources, requires []Kind, conversions []Conversion) (*kindSet,
 }
 
 func refuseSharedKinds(resources, requires []Kind) error {
-	owned := map[reflect.Type]bool{}
+	owned := map[string]bool{}
 	for _, k := range resources {
-		owned[reflect.TypeOf(k.obj)] = true
+		owned[groupKindOf(k)] = true
 	}
+	seen := map[string]schema.GroupVersion{}
 	for _, k := range requires {
-		if t := reflect.TypeOf(k.obj); owned[t] {
-			return fmt.Errorf("%s is in both Resources and Requires: Resources is for kinds this operator defines, Requires for kinds another project defines", t.Elem().Name())
+		key := groupKindOf(k)
+		if owned[key] {
+			return fmt.Errorf("%s is in both Resources and Requires: Resources is for kinds this operator defines, Requires for kinds another project defines", key)
 		}
+		if gv, ok := seen[key]; ok && gv != k.gv {
+			return fmt.Errorf("%s is in Requires in two versions, %s and %s: list the one version the operator uses", key, gv.Version, k.gv.Version)
+		}
+		seen[key] = k.gv
 	}
 
 	return nil
+}
+
+func groupKindOf(k Kind) string {
+	kind := reflect.TypeOf(k.obj).Elem().Name()
+	if k.gv.Group == "" {
+		return kind
+	}
+
+	return kind + "." + k.gv.Group
 }
 
 func (s *kindSet) addAll(kinds []Kind, required bool) error {
@@ -187,6 +202,14 @@ func (s *kindSet) listsOf(objs []runtime.Object) (map[string]runtime.Object, err
 
 func (s *kindSet) isCustom(obj client.Object) bool {
 	return s.owned[reflect.TypeOf(obj)]
+}
+
+func (s *kindSet) describe(obj client.Object) string {
+	if s.seen[reflect.TypeOf(obj)] {
+		return "required kind"
+	}
+
+	return "built-in kind"
 }
 
 func (s *kindSet) isRegistered(obj client.Object) bool {

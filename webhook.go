@@ -173,7 +173,14 @@ func (w *Webhook) Reads[U any, PU interface {
 // ReadsKind declares that the handler reads objects of these kinds with Request.GetKind and Request.ListKind, without a Go type.
 // The kinds are cached as unstructured objects.
 func (w *Webhook) ReadsKind(gvks ...schema.GroupVersionKind) *Webhook {
-	w.kindReads = withKindReads(w.kindReads, gvks, false)
+	w.kindReads = withKindReads(w.kindReads, gvks, false, false)
+
+	return w
+}
+
+// ReadsClusterKind is ReadsKind for cluster-scoped kinds the scheme does not know. Build puts the read permission in the ClusterRole.
+func (w *Webhook) ReadsClusterKind(gvks ...schema.GroupVersionKind) *Webhook {
+	w.kindReads = withKindReads(w.kindReads, gvks, false, true)
 
 	return w
 }
@@ -226,10 +233,6 @@ func (g *webhookGroup) suffix() string {
 	return fmt.Sprintf("-%d", g.index+1)
 }
 
-func (g *webhookGroup) onDelete() bool {
-	return slices.Contains(g.operations, admissionregistrationv1.Delete)
-}
-
 func (g *webhookGroup) path() string {
 	return fmt.Sprintf("/%s/%s/%s/%s%s", g.phase, g.groupOrCore(), g.gvk.Version, strings.ToLower(g.gvk.Kind), g.suffix())
 }
@@ -261,12 +264,12 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 		subject := w.newSubject()
 		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", subject, err))
+			errs = append(errs, fmt.Errorf("%T is not in Options.Resources or Options.Requires, add operator.KindOf(...) to one of them in bootstrap: %w", subject, err))
 			continue
 		}
 		custom := kinds.isCustom(subject)
 		if !custom && len(w.objectLabels) == 0 && len(w.namespaceLabels) == 0 {
-			errs = append(errs, fmt.Errorf("%s %s handler on the built-in kind %s needs WhereLabel or WhereNamespaceLabel, or it would run on every object of the cluster", w.phase, gvk.Kind, gvk.Kind))
+			errs = append(errs, fmt.Errorf("%s %s handler on the %s %s needs WhereLabel or WhereNamespaceLabel, or it would run on every object of the cluster", w.phase, gvk.Kind, kinds.describe(subject), gvk.Kind))
 			continue
 		}
 
@@ -295,10 +298,7 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 	if g.custom {
 		policy = admissionregistrationv1.Fail
 	}
-	sideEffects := admissionregistrationv1.SideEffectClassNone
-	if g.onDelete() {
-		sideEffects = admissionregistrationv1.SideEffectClassNoneOnDryRun
-	}
+	sideEffects := admissionregistrationv1.SideEffectClassNoneOnDryRun
 	match := admissionregistrationv1.Equivalent
 
 	wh := admissionregistrationv1.ValidatingWebhook{
@@ -338,8 +338,24 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 		}
 		wh.NamespaceSelector = selector
 	}
+	if target.watchNamespace != "" {
+		wh.NamespaceSelector = watchNamespaceSelector(wh.NamespaceSelector, target.watchNamespace)
+	}
 
 	return wh, nil
+}
+
+func watchNamespaceSelector(selector *metav1.LabelSelector, watchNamespace string) *metav1.LabelSelector {
+	if selector == nil {
+		selector = &metav1.LabelSelector{}
+	}
+	selector.MatchExpressions = append(selector.MatchExpressions, metav1.LabelSelectorRequirement{
+		Key:      namespaceNameLabel,
+		Operator: metav1.LabelSelectorOpIn,
+		Values:   []string{watchNamespace},
+	})
+
+	return selector
 }
 
 func webhookConfigurations(opts Options, target deployment) (*admissionregistrationv1.ValidatingWebhookConfiguration, *admissionregistrationv1.MutatingWebhookConfiguration, error) {

@@ -456,7 +456,6 @@ func TestADefaultOnAnObjectWhoseChildrenHaveDefaultsTellsToDefaultTheChildren(t 
 
 type timerSpec struct {
 	Every metav1.Duration `json:"every"`
-	Grace *time.Duration  `json:"grace,omitempty"`
 	Name  string          `json:"name"`
 }
 
@@ -476,7 +475,27 @@ func TestDurationFieldsGetTheDurationFormatAndOtherStringsDoNot(t *testing.T) {
 
 	spec := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties
 
-	if spec["every"].Format != "duration" || spec["grace"].Format != "duration" || spec["name"].Format != "" {
-		t.Errorf("formats = %q, %q, %q", spec["every"].Format, spec["grace"].Format, spec["name"].Format)
+	if spec["every"].Format != "duration" || spec["name"].Format != "" {
+		t.Errorf("formats = %q, %q", spec["every"].Format, spec["name"].Format)
+	}
+}
+
+type stdTimerSpec struct {
+	Grace time.Duration `json:"grace"`
+}
+
+type stdTimer struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              stdTimerSpec `json:"spec"`
+}
+
+func (t *stdTimer) DeepCopyObject() runtime.Object { return t }
+
+func TestAStdlibDurationFieldIsRejectedAndPointsToMetav1Duration(t *testing.T) {
+	_, err := crd.For(group, &stdTimer{})
+
+	if err == nil || !strings.Contains(err.Error(), "Grace") || !strings.Contains(err.Error(), "metav1.Duration") {
+		t.Fatalf("err = %v", err)
 	}
 }
