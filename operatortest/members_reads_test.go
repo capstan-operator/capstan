@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -631,4 +632,29 @@ func TestAReconcileTestThatOnlyFakesMemberLogsStillReadsThem(t *testing.T) {
 	if got := outcome.Applied[corev1.ConfigMap]("probe"); got.Data["out"] != "boot ok" {
 		t.Fatalf("data = %v", got.Data)
 	}
+}
+
+func TestAMemberReadsARequiredKindInstalledInTheMember(t *testing.T) {
+	probe := func(r *operator.Request) (string, error) {
+		got, err := r.Member("eu-1").Require[fixture.Gadget]("lever")
+		if err != nil {
+			return "", err
+		}
+
+		return strconv.Itoa(int(got.Spec.Size)), nil
+	}
+	cluster := operatortest.New(t, operator.Options{
+		Resources: fixture.Resources,
+		Requires:  fixture.Required,
+		Name:      "caches",
+		Group:     fixture.GroupVersion.Group,
+		Controllers: func(c *operator.Router, _ *operator.Config) {
+			c.Reconcile(probing(probe)).Members().ReadsInMembers[fixture.Gadget]().Owns[corev1.ConfigMap]()
+		},
+	}, operatortest.WithMember("eu-1"))
+	inMember(t, cluster, "eu-1", &fixture.Gadget{Name: "lever", Spec: fixture.GadgetSpec{Size: 7}})
+
+	cluster.Create(namedCache("web"))
+
+	probeOut(t, cluster, "7")
 }

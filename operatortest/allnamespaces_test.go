@@ -1,6 +1,7 @@
 package operatortest_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,7 +67,7 @@ func TestAClusterListInAllNamespacesSeesAnotherWatchedNamespaceAndNotAnUnwatched
 	if err := cluster.Client().Create(t.Context(), unwatched); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cluster.Client().Delete(t.Context(), unwatched) })
+	t.Cleanup(func() { _ = cluster.Client().Delete(context.WithoutCancel(t.Context()), unwatched) })
 	own, other := cluster.Namespace(), cluster.OtherNamespace()
 	cluster.Create(probeConfigMap("", "own"))
 	cluster.Create(probeConfigMap(other, "elsewhere"))

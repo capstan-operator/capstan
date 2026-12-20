@@ -27,7 +27,7 @@ func TestTheApprovalAnnotationIsSetOnlyForProtectedGroups(t *testing.T) {
 }
 
 func TestRequiredDefinitionsAnnotateAKindOfAProtectedGroupAndNoOther(t *testing.T) {
-	defs, err := requiredDefinitions(operator.Options{Requires: append(fixture.RequiredRoutes, fixture.Required...)})
+	defs, err := requiredDefinitions(operator.Options{Requires: append(fixture.RequiredRoutes, fixture.Required...)}.RequiredTypes())
 	if err != nil {
 		t.Fatal(err)
 	}

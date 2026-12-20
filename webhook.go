@@ -264,12 +264,12 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 		subject := w.newSubject()
 		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", subject, err))
+			errs = append(errs, fmt.Errorf("%T is not in Options.Resources or Options.Requires, add operator.KindOf(...) to one of them in bootstrap: %w", subject, err))
 			continue
 		}
 		custom := kinds.isCustom(subject)
 		if !custom && len(w.objectLabels) == 0 && len(w.namespaceLabels) == 0 {
-			errs = append(errs, fmt.Errorf("%s %s handler on the built-in kind %s needs WhereLabel or WhereNamespaceLabel, or it would run on every object of the cluster", w.phase, gvk.Kind, gvk.Kind))
+			errs = append(errs, fmt.Errorf("%s %s handler on the %s %s needs WhereLabel or WhereNamespaceLabel, or it would run on every object of the cluster", w.phase, gvk.Kind, kinds.describe(subject), gvk.Kind))
 			continue
 		}
 
