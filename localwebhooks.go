@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -126,14 +127,40 @@ func hasWebhooks(opts Options) (bool, error) {
 }
 
 func removeLocalWebhooks(ctx context.Context, cfg *rest.Config, opts Options) error {
+	return deleteWebhookConfigurations(ctx, cfg, opts, &admissionregistrationv1.ValidatingWebhookConfiguration{Name: opts.Name}, &admissionregistrationv1.MutatingWebhookConfiguration{Name: opts.Name})
+}
+
+func staleLocalWebhooks(opts Options) ([]client.Object, error) {
+	validating, mutating, err := WebhookConfigurations(opts, opts.Name, opts.Name)
+	if err != nil {
+		return nil, err
+	}
+	var stale []client.Object
+	if validating == nil {
+		stale = append(stale, &admissionregistrationv1.ValidatingWebhookConfiguration{Name: opts.Name})
+	}
+	if mutating == nil {
+		stale = append(stale, &admissionregistrationv1.MutatingWebhookConfiguration{Name: opts.Name})
+	}
+
+	return stale, nil
+}
+
+func removeStaleLocalWebhooks(ctx context.Context, cfg *rest.Config, opts Options) error {
+	stale, err := staleLocalWebhooks(opts)
+	if err != nil {
+		return err
+	}
+
+	return deleteWebhookConfigurations(ctx, cfg, opts, stale...)
+}
+
+func deleteWebhookConfigurations(ctx context.Context, cfg *rest.Config, opts Options, objs ...client.Object) error {
 	cl, err := client.New(cfg, client.Options{Scheme: opts.Scheme()})
 	if err != nil {
 		return err
 	}
-	for _, obj := range []client.Object{
-		&admissionregistrationv1.ValidatingWebhookConfiguration{Name: opts.Name},
-		&admissionregistrationv1.MutatingWebhookConfiguration{Name: opts.Name},
-	} {
+	for _, obj := range objs {
 		if err := cl.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("delete %T %s: %w", obj, obj.GetName(), err)
 		}
@@ -248,6 +275,9 @@ func readLocalCA(dir string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKe
 	if err != nil {
 		return nil, nil, err
 	}
+	if _, err := tls.LoadX509KeyPair(filepath.Join(dir, localCAFile), filepath.Join(dir, localCAKeyFile)); err != nil {
+		return nil, nil, fmt.Errorf("the CA and its key do not match: %w", err)
+	}
 
 	return ca, key, nil
 }
@@ -257,7 +287,7 @@ func localLeafServes(dir, host string, ca *x509.Certificate, now time.Time) bool
 	if err != nil {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(dir, keyFile)); err != nil {
+	if _, err := tls.LoadX509KeyPair(filepath.Join(dir, certFile), filepath.Join(dir, keyFile)); err != nil {
 		return false
 	}
 	pool := x509.NewCertPool()

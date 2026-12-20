@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	jsonpatch "github.com/evanphx/json-patch/v5"
 	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -46,13 +47,13 @@ func declaredBinding(router *Router) *Binding {
 	for _, b := range *router.bindings {
 		declared.owned = append(declared.owned, b.owned...)
 		declared.reads = append(declared.reads, b.reads...)
-		declared.kindReads = withKindReads(declared.kindReads, kindsOf(b.kindReads), false)
+		declared.kindReads = withKindReads(declared.kindReads, kindsOf(b.kindReads), false, false)
 		declared.allKinds = declared.allKinds || b.allKinds
 		declared.logs = declared.logs || b.logs
 	}
 	for _, w := range *router.webhooks {
 		declared.reads = append(declared.reads, w.reads...)
-		declared.kindReads = withKindReads(declared.kindReads, kindsOf(w.kindReads), false)
+		declared.kindReads = withKindReads(declared.kindReads, kindsOf(w.kindReads), false, false)
 		declared.allKinds = declared.allKinds || w.allKinds
 		declared.logs = declared.logs || w.logs
 	}
@@ -130,6 +131,10 @@ func (h *admissionHandler) request(ctx context.Context, obj client.Object) *Requ
 }
 
 func (h *admissionHandler) mutate(request *Request, req admission.Request, obj client.Object) admission.Response {
+	before, err := json.Marshal(obj)
+	if err != nil {
+		return admission.Errored(http.StatusInternalServerError, fmt.Errorf("encode the object: %w", err))
+	}
 	for _, w := range h.group.handlers {
 		if err := w.run(request, obj, nil); err != nil {
 			return h.refuse(request, req, err)
@@ -143,7 +148,16 @@ func (h *admissionHandler) mutate(request *Request, req admission.Request, obj c
 		return admission.Errored(http.StatusInternalServerError, fmt.Errorf("encode the object: %w", err))
 	}
 
-	return admission.PatchResponseFromRaw(req.Object.Raw, mutated)
+	mergePatch, err := jsonpatch.CreateMergePatch(before, mutated)
+	if err != nil {
+		return admission.Errored(http.StatusInternalServerError, fmt.Errorf("diff the object: %w", err))
+	}
+	patched, err := jsonpatch.MergePatch(req.Object.Raw, mergePatch)
+	if err != nil {
+		return admission.Errored(http.StatusInternalServerError, fmt.Errorf("apply the changes to the object: %w", err))
+	}
+
+	return admission.PatchResponseFromRaw(req.Object.Raw, patched)
 }
 
 func (h *admissionHandler) validate(request *Request, req admission.Request, obj, old client.Object) admission.Response {
