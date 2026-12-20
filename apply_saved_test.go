@@ -3,9 +3,13 @@ package operator
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
+	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
 )
 
@@ -160,5 +164,108 @@ func TestASavedObjectWithNumbersPassesTheCELRulesThatCompareThem(t *testing.T) {
 	}
 	if !strings.Contains(a.stdout.String(), "  backup:\n    hourly: 2\n    keep: 5\n") {
 		t.Errorf("got:\n%s", a.stdout.String())
+	}
+}
+
+func TestAFileKeepsItsLabelsAndAnnotations(t *testing.T) {
+	a := newApplyTest(t)
+	file := a.dir + "/orders.yaml"
+	body := strings.Replace(databaseYAML, "metadata:\n", "metadata:\n  labels:\n    team: core\n  annotations:\n    note: hi\n", 1) + "  engine: mysql\n  storage:\n    class: fast\n"
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.runWithoutTerminal(t, "-f", file, "--dry-run")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"team: core", "note: hi"} {
+		if !strings.Contains(a.stdout.String(), want) {
+			t.Errorf("%q is lost:\n%s", want, a.stdout.String())
+		}
+	}
+}
+
+func TestAFileWhoseGroupOnlyStartsLikeAKnownGroupIsRefused(t *testing.T) {
+	a := newApplyTest(t)
+	file := a.dir + "/orders.yaml"
+	body := strings.Replace(databaseYAML, "apply.example.com/v1", "apply.example.com.evil/v1", 1) + "  engine: mysql\n  storage:\n    class: fast\n"
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.runWithoutTerminal(t, "-f", file, "--dry-run")
+
+	if err == nil || !strings.Contains(err.Error(), "unknown kind") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestASetOnASavedObjectWithoutASpecIsKept(t *testing.T) {
+	a := newApplyTest(t)
+	path := legacySavedPath(filepath.Join(a.dir, savedRoot), "Database", "orders")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "apiVersion: apply.example.com/v1\nkind: Database\nmetadata:\n  name: orders\n  namespace: db\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.runWithoutTerminal(t, "Database", "orders", "--dry-run", "-n", "db", "--set", "engine=mysql", "--set", "storage.class=fast", "--set", "storage.size=1Gi")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(a.stdout.String(), "engine: mysql") || !strings.Contains(a.stdout.String(), "class: fast") {
+		t.Errorf("the --set values are lost:\n%s", a.stdout.String())
+	}
+}
+
+func TestTwoGroupsWithTheSameKindSaveToDifferentPaths(t *testing.T) {
+	first := applyKind{Kind: "Database", Group: "a.example.com"}
+	second := applyKind{Kind: "Database", Group: "b.example.com"}
+
+	if savedPath("root", first, "orders") == savedPath("root", second, "orders") {
+		t.Error("both groups save to the same path")
+	}
+}
+
+func TestAnObjectSavedBeforeTheGroupWasInThePathIsStillFoundForItsOwnGroupOnly(t *testing.T) {
+	root := t.TempDir()
+	mine := applyKind{Kind: "Database", Group: "a.example.com"}
+	other := applyKind{Kind: "Database", Group: "b.example.com"}
+	path := legacySavedPath(root, "Database", "orders")
+	if err := writeObjectFile(path, map[string]any{"apiVersion": "a.example.com/v1", "kind": "Database"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, foundMine, _ := loadSaved(root, mine, "orders")
+	_, foundOther, _ := loadSaved(root, other, "orders")
+
+	if !foundMine || foundOther {
+		t.Errorf("own group found %v, other group found %v", foundMine, foundOther)
+	}
+}
+
+func TestAFileOfAKindWhoseSchemaHasNoSpecIsAppliedWithoutPanicking(t *testing.T) {
+	a := newApplyTest(t)
+	kind := applyKind{
+		Kind: "Flag", Group: "apply.example.com", Namespaced: true,
+		Version: "v1",
+		Schema: &apiextensionsv1.JSONSchemaProps{
+			Type:       "object",
+			Properties: map[string]apiextensionsv1.JSONSchemaProps{"data": {Type: "string"}},
+		},
+	}
+	c := console.New(nil, &a.stdout, &a.stderr)
+	run := &applyRun{c: c, kinds: []applyKind{kind}, flags: applyFlags{dryRun: true}}
+	target := applyTarget{kind: kind, namespace: "db", name: "one"}
+
+	err := run.applyDocument(t.Context(), target, map[string]any{"x": int64(1)})
+
+	if err != nil {
+		t.Fatal(err)
 	}
 }

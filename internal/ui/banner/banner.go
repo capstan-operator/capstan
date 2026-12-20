@@ -117,6 +117,16 @@ type player struct {
 }
 
 func (p *player) run(ctx context.Context) {
+	if caught := p.play(ctx); caught != nil {
+		p.interrupt(caught)
+	}
+}
+
+func (p *player) play(ctx context.Context) os.Signal {
+	defer func() {
+		p.keys.close()
+		p.write("\x1b[?25h")
+	}()
 	last := len(p.drawing.Frames) - 1
 	p.write("\x1b[?25l" + p.firstFrame())
 	if row, ok := p.keys.cursorRow(); ok && row > p.drawing.Rows {
@@ -137,11 +147,8 @@ func (p *player) run(ctx context.Context) {
 		p.write(p.frame(next))
 		shown = next
 	}
-	p.keys.close()
-	p.write("\x1b[?25h")
-	if caught != nil {
-		p.interrupt(caught)
-	}
+
+	return caught
 }
 
 func (p *player) waitUntil(ctx context.Context, at time.Time) (bool, os.Signal) {

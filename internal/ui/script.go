@@ -11,6 +11,7 @@ var errScriptEnded = errors.New("the scripted answers ended")
 
 var namedKeys = map[string]tea.KeyPressMsg{
 	"enter": {Code: tea.KeyEnter},
+	"esc":   {Code: tea.KeyEscape},
 	"down":  {Code: tea.KeyDown},
 	"up":    {Code: tea.KeyUp},
 	"space": {Code: tea.KeySpace, Text: " "},

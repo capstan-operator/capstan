@@ -273,3 +273,36 @@ func main() {
 }
 
 ---
+
+[TestFmtCheckWithoutGolangciLintKeepsAPathWithASpaceInOneLine - 1]
+exit 1
+
+-- stdout --
+--- a/work/main.go
++++ b/work/main.go
+@@ -4,9 +4,9 @@
+ 
+ func main() {
+ 	n := 3
+-	for i := 0; i < n; i++ {
++	for i := range n {
+ 		fmt.Println(i)
+ 	}
+-  x := 1
+-	fmt.Println( x )
++	x := 1
++	fmt.Println(x)
+ }
+<root>/my file.go
+install golangci-lint for the full run: brew install golangci-lint
+
+-- stderr --
+golangci-lint is not on PATH
+go fix -diff: 1 file would change  <time>
+gofmt: 1 file would change  <time>
+
+-- commands --
+go fix -diff ./...
+gofmt -l <root>/a.go <root>/internal/b.go
+
+---

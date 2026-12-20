@@ -141,8 +141,8 @@ func defaultHint(n *node) string {
 		return ""
 	}
 	text := string(n.Default.Raw)
-	if len(text) > 24 {
-		text = text[:23] + "…"
+	if runes := []rune(text); len(runes) > 24 {
+		text = string(runes[:23]) + "…"
 	}
 
 	return "default " + text
@@ -204,22 +204,29 @@ func (f *form) object(ctx context.Context, at fieldAt, current any) (any, bool, 
 	return out, err == nil, err
 }
 
+const maxRechecks = 20
+
 func (f *form) recheck(ctx context.Context, at fieldAt, asked []string, out map[string]any) error {
 	if len(at.node.XValidations) == 0 {
 		return nil
 	}
-	for {
+	for range maxRechecks {
 		errs, err := celErrors(ctx, at.node, field.NewPath(at.title()), out)
 		if err != nil || len(errs) == 0 {
 			return err
 		}
 		names := f.explain(at, errs, asked)
+		if len(names) == 0 {
+			return fmt.Errorf("%s: %s, and no field of it can be asked again", at.title(), errs[0].Detail)
+		}
 		for _, name := range names {
 			if err := f.ask(ctx, at, name, out); err != nil {
 				return err
 			}
 		}
 	}
+
+	return fmt.Errorf("%s: rules still fail after %d attempts", at.title(), maxRechecks)
 }
 
 func (f *form) explain(at fieldAt, errs field.ErrorList, asked []string) []string {
@@ -233,8 +240,11 @@ func (f *form) explain(at fieldAt, errs field.ErrorList, asked []string) []strin
 		}
 	}
 	if len(names) == 0 {
-		return asked
+		names = asked
 	}
+	names = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		return f.givenUnder(joinPath(append(slices.Clone(at.path), pathStep{key: name})))
+	})
 	slices.Sort(names)
 
 	return names
@@ -304,8 +314,14 @@ func (f *form) objectList(ctx context.Context, at fieldAt, existing []any) (any,
 		var seed map[string]any
 		if i < len(existing) {
 			seed, _ = existing[i].(map[string]any)
-		} else if !f.wantsAnother(ctx, at, noun, i) {
-			break
+		} else {
+			again, err := f.wantsAnother(ctx, at, noun, i)
+			if err != nil {
+				return nil, false, err
+			}
+			if !again {
+				break
+			}
 		}
 		ui.Section(f.c, at.item(i).title())
 		item, err := f.section(ctx, at.item(i), seed)
@@ -318,9 +334,9 @@ func (f *form) objectList(ctx context.Context, at fieldAt, existing []any) (any,
 	return list, len(list) > 0 || at.required, nil
 }
 
-func (f *form) wantsAnother(ctx context.Context, at fieldAt, noun string, count int) bool {
+func (f *form) wantsAnother(ctx context.Context, at fieldAt, noun string, count int) (bool, error) {
 	if at.node.MinItems != nil && int64(count) < *at.node.MinItems {
-		return true
+		return true, nil
 	}
 	question := "Add a " + noun + "?"
 	if count > 0 {
@@ -328,7 +344,11 @@ func (f *form) wantsAnother(ctx context.Context, at fieldAt, noun string, count 
 	}
 	again, err := ui.Confirm(ctx, f.c, question, false)
 
-	return err == nil && again
+	if errors.Is(err, ui.ErrCancelled) {
+		return false, err
+	}
+
+	return err == nil && again, nil
 }
 
 func singular(name string) string {

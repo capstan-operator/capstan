@@ -613,3 +613,16 @@ func kubeconfigFixture(t *testing.T) []byte {
 	}
 	return config
 }
+
+func TestAServerThatAnswersHealthzWithAnErrorIsNotTakenForTheOperator(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	number, _ := strconv.Atoi(port)
+
+	_, err := probeLocalSource(t.Context(), number, "local")
+
+	if err == nil || !strings.Contains(err.Error(), "not the operator") {
+		t.Fatalf("got %v", err)
+	}
+}

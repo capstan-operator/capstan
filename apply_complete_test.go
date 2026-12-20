@@ -1,9 +1,12 @@
 package operator
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/client-go/rest"
 
@@ -105,5 +108,25 @@ func TestCompletingASetValueOffersTheEnumAndTheBooleans(t *testing.T) {
 	}
 	if !slices.Equal(paused, []string{"paused=true"}) {
 		t.Errorf("paused %v", paused)
+	}
+}
+
+func TestCompletingTheNameGivesUpOnAClusterThatDoesNotAnswer(t *testing.T) {
+	a := newApplyTest(t)
+	writeSaved(t, a.dir, "orders", validSpec)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	previous := completionTimeout
+	completionTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { completionTimeout = previous })
+	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return &rest.Config{Host: server.URL}, nil }}
+
+	started := time.Now()
+	got := a.complete(t, setup, "-n", "db", "Database", "")
+
+	if !slices.Equal(got, []string{"orders"}) || time.Since(started) > 3*time.Second {
+		t.Errorf("got %v after %v", got, time.Since(started))
 	}
 }

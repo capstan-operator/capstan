@@ -10,6 +10,8 @@ import (
 
 var spinnerFrames = []string{"⠂", "⠒", "⠐", "⠰", "⠠", "⠤", "⠄", "⠆"}
 
+var raise = func(sig syscall.Signal) { _ = syscall.Kill(os.Getpid(), sig) }
+
 const frameDelay = 80 * time.Millisecond
 
 type spinner struct {
@@ -25,7 +27,9 @@ func (r *Rail) startSpinner(label string) *spinner {
 	_, _ = io.WriteString(r.w, r.begin()+"\x1b[?25l")
 	r.draw(0, label)
 	r.mu.Unlock()
-	go s.run()
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go s.run(signals)
 
 	return s
 }
@@ -34,10 +38,8 @@ func (r *Rail) draw(frame int, label string) {
 	_, _ = io.WriteString(r.w, "\r\x1b[K"+Accent.Paint(spinnerFrames[frame%len(spinnerFrames)], r.colors)+"  "+label)
 }
 
-func (s *spinner) run() {
+func (s *spinner) run(signals chan os.Signal) {
 	defer close(s.done)
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 	ticker := time.NewTicker(frameDelay)
 	defer ticker.Stop()
@@ -45,11 +47,13 @@ func (s *spinner) run() {
 		select {
 		case <-s.stop:
 			return
-		case <-signals:
+		case sig := <-signals:
 			s.r.mu.Lock()
 			_, _ = io.WriteString(s.r.w, "\x1b[?25h\n")
 			s.r.mu.Unlock()
-			os.Exit(130)
+			signal.Reset(os.Interrupt, syscall.SIGTERM)
+			raise(sig.(syscall.Signal))
+			return
 		case <-ticker.C:
 			s.r.mu.Lock()
 			s.r.draw(frame, s.label)

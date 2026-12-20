@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/capstan-operator/capstan/console"
@@ -286,5 +287,22 @@ func TestCapstanTestWithAMissingPackageNamesThePattern(t *testing.T) {
 
 	if code != 1 || !strings.Contains(out, "no package matches ./nothere") || strings.Contains(out, "Build errors") || strings.Contains(out, "│") {
 		t.Fatalf("capstan test (%d):\n%s", code, out)
+	}
+}
+
+func TestErrIsSafeWhenStdoutAndStderrGoroutinesCallItTogether(t *testing.T) {
+	report := &testReport{}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 100 {
+				_ = report.Err("line")
+			}
+		})
+	}
+	wg.Wait()
+
+	if len(report.stderr) != 800 {
+		t.Errorf("kept %d lines, want 800", len(report.stderr))
 	}
 }

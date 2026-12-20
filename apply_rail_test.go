@@ -2,6 +2,7 @@ package operator
 
 import (
 	"bytes"
+	"errors"
 	"github.com/gkampitakis/go-snaps/snaps"
 	"k8s.io/client-go/rest"
 	"regexp"
@@ -71,4 +72,23 @@ func TestApplyAndWaitDrawTheTaskLinesOnTheRailAndAWarningForTheCELMessage(t *tes
 		t.Fatalf("%v\n%s", err, got)
 	}
 	snaps.WithConfig(snaps.Raw(), snaps.Filename("apply_rail_test")).MatchSnapshot(t, got)
+}
+
+func TestCancellingTheAddAnotherQuestionStopsTheFormInsteadOfMovingOn(t *testing.T) {
+	var screen bytes.Buffer
+	rail := ui.NewRail(&screen, 80).Script(
+		[]string{"n", "enter"},
+		[]string{"n", "enter"},
+		[]string{"esc"},
+	)
+
+	got, err := scriptedRun(t, &screen, rail, applySetup{dir: t.TempDir(), restCfg: noCluster}, "Database", "orders", "-n", "db", "--dry-run",
+		"--set", "engine=mysql", "--set", "replicas=2", "--set", "storage.class=fast", "--set", "storage.size=1Gi", "--set", "tags=a", "--set", "labels.a=b")
+
+	if !errors.Is(err, ui.ErrCancelled) {
+		t.Fatalf("got %v\n%s", err, got)
+	}
+	if !strings.Contains(got, "Add a schema?") {
+		t.Errorf("the form never reached the list question:\n%s", got)
+	}
 }

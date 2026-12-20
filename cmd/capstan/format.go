@@ -188,7 +188,7 @@ func (f formatter) withoutLint(ctx context.Context) int {
 			ui.Errorf(f.out, "%s", firstLine(err.Error()))
 			return 1
 		}
-		unformatted := strings.Fields(listed)
+		unformatted := slices.DeleteFunc(strings.Split(listed, "\n"), func(line string) bool { return strings.TrimSpace(line) == "" })
 		if len(unformatted) > 0 {
 			task.Warn(fmt.Sprintf("gofmt: %d %s would change", len(unformatted), plural(len(unformatted), "file")))
 			ui.Line(f.out, strings.Join(unformatted, "\n"))

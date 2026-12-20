@@ -140,6 +140,9 @@ type applyTarget struct {
 	kind      applyKind
 	namespace string
 	name      string
+
+	labels      map[string]any
+	annotations map[string]any
 }
 
 func (t applyTarget) label() string { return t.kind.Kind + " " + subjectLabel(t.namespace, t.name) }
@@ -148,6 +151,12 @@ func (t applyTarget) object(spec map[string]any) map[string]any {
 	meta := map[string]any{"name": t.name}
 	if t.kind.Namespaced && t.namespace != "" {
 		meta["namespace"] = t.namespace
+	}
+	if len(t.labels) > 0 {
+		meta["labels"] = t.labels
+	}
+	if len(t.annotations) > 0 {
+		meta["annotations"] = t.annotations
 	}
 
 	return map[string]any{"apiVersion": t.kind.apiVersion(), "kind": t.kind.Kind, "metadata": meta, "spec": spec}
@@ -296,6 +305,7 @@ func (r *applyRun) one(ctx context.Context, args []string) error {
 	if err := set.applyAll(kind.Kind, r.flags.set); err != nil {
 		return err
 	}
+	begin.spec = set.obj
 	spec, err := r.compose(ctx, target, begin, set.given)
 	if err != nil {
 		return err
@@ -423,6 +433,10 @@ func (r *applyRun) deliver(ctx context.Context, t applyTarget, spec map[string]a
 		task.DoneAs("Applied " + label)
 	}
 	if err := r.save(t, object); err != nil {
+		if combined {
+			task.Fail()
+		}
+
 		return err
 	}
 	if r.flags.noWait {
@@ -442,7 +456,7 @@ func (r *applyRun) save(t applyTarget, object map[string]any) error {
 		dirs = append(dirs, r.flags.save)
 	}
 	for _, dir := range dirs {
-		if err := writeObjectFile(savedPath(dir, t.kind.Kind, t.name), object); err != nil {
+		if err := writeObjectFile(savedPath(dir, t.kind, t.name), object); err != nil {
 			return err
 		}
 	}
@@ -553,7 +567,8 @@ func (r *applyRun) targetOf(doc map[string]any) (applyTarget, map[string]any, er
 	}
 	i := slices.IndexFunc(r.kinds, func(k applyKind) bool {
 		apiVersion, _ := doc["apiVersion"].(string)
-		return k.Kind == kindName && strings.HasPrefix(apiVersion, k.Group)
+		group, _, _ := strings.Cut(apiVersion, "/")
+		return k.Kind == kindName && group == k.Group
 	})
 	if i < 0 {
 		return applyTarget{}, nil, unknownApplyKind(kindName, r.kinds)
@@ -572,7 +587,10 @@ func (r *applyRun) targetOf(doc map[string]any) (applyTarget, map[string]any, er
 		spec = map[string]any{}
 	}
 
-	return applyTarget{kind: kind, namespace: namespace, name: name}, spec, nil
+	labels, _, _ := unstructured.NestedMap(doc, "metadata", "labels")
+	annotations, _, _ := unstructured.NestedMap(doc, "metadata", "annotations")
+
+	return applyTarget{kind: kind, namespace: namespace, name: name, labels: labels, annotations: annotations}, spec, nil
 }
 
 func (r *applyRun) applyDocument(ctx context.Context, t applyTarget, spec map[string]any) error {
@@ -583,7 +601,9 @@ func (r *applyRun) applyDocument(ctx context.Context, t applyTarget, spec map[st
 	before := runtime.DeepCopyJSON(spec)
 	probe := map[string]any{"spec": spec}
 	schema.prune(probe)
-	spec = probe["spec"].(map[string]any)
+	if spec, _ = probe["spec"].(map[string]any); spec == nil {
+		spec = map[string]any{}
+	}
 	if dropped := droppedPaths(before, spec, ""); len(dropped) > 0 {
 		ui.Warnf(r.c, "%s: dropped %s, the schema does not have them", t.label(), strings.Join(dropped, ", "))
 	}

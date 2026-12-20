@@ -130,6 +130,9 @@ func probeLocalSource(ctx context.Context, port int, label string) (*devSource, 
 		return nil, fmt.Errorf("nothing answers on localhost:%d, the operator is not running", port)
 	}
 	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("localhost:%d answered %s, it is not the operator", port, resp.Status)
+	}
 
 	return source, nil
 }

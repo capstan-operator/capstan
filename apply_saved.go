@@ -19,8 +19,31 @@ type savedObject struct {
 	path string
 }
 
-func savedPath(root, kind, name string) string {
+func savedDirName(kind applyKind) string {
+	if kind.Group == "" {
+		return strings.ToLower(kind.Kind)
+	}
+
+	return strings.ToLower(kind.Kind) + "." + kind.Group
+}
+
+func savedPath(root string, kind applyKind, name string) string {
+	return filepath.Join(root, savedDirName(kind), name+".yaml")
+}
+
+func legacySavedPath(root, kind, name string) string {
 	return filepath.Join(root, strings.ToLower(kind), name+".yaml")
+}
+
+func legacyBelongsTo(path string, kind applyKind) bool {
+	obj, err := readObjectFile(path)
+	if err != nil {
+		return false
+	}
+	apiVersion, _ := obj["apiVersion"].(string)
+	group, _, _ := strings.Cut(apiVersion, "/")
+
+	return group == kind.Group
 }
 
 func readObjectFile(path string) (map[string]any, error) {
@@ -49,9 +72,13 @@ func writeObjectFile(path string, obj map[string]any) error {
 }
 
 func loadSaved(dir string, kind applyKind, name string) (map[string]any, bool, error) {
-	obj, err := readObjectFile(savedPath(dir, kind.Kind, name))
+	obj, err := readObjectFile(savedPath(dir, kind, name))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
+		legacy := legacySavedPath(dir, kind.Kind, name)
+		if !legacyBelongsTo(legacy, kind) {
+			return nil, false, nil
+		}
+		obj, err = readObjectFile(legacy)
 	}
 
 	return obj, err == nil, err
@@ -60,13 +87,20 @@ func loadSaved(dir string, kind applyKind, name string) (map[string]any, bool, e
 func listSaved(dir string, kinds []applyKind) []savedObject {
 	var found []savedObject
 	for _, kind := range kinds {
-		entries, err := os.ReadDir(filepath.Join(dir, strings.ToLower(kind.Kind)))
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			if name, ok := strings.CutSuffix(e.Name(), ".yaml"); ok && !e.IsDir() {
-				found = append(found, savedObject{kind: kind.Kind, name: name, path: filepath.Join(dir, strings.ToLower(kind.Kind), e.Name())})
+		seen := map[string]bool{}
+		for _, folder := range []string{savedDirName(kind), strings.ToLower(kind.Kind)} {
+			entries, err := os.ReadDir(filepath.Join(dir, folder))
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				name, ok := strings.CutSuffix(e.Name(), ".yaml")
+				path := filepath.Join(dir, folder, e.Name())
+				if !ok || e.IsDir() || seen[name] || folder != savedDirName(kind) && !legacyBelongsTo(path, kind) {
+					continue
+				}
+				seen[name] = true
+				found = append(found, savedObject{kind: kind.Kind, name: name, path: path})
 			}
 		}
 	}

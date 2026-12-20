@@ -278,3 +278,14 @@ func copyTo(t *testing.T, from, to string) {
 		t.Fatal(err)
 	}
 }
+
+func TestFmtCheckWithoutGolangciLintKeepsAPathWithASpaceInOneLine(t *testing.T) {
+	_, out := formatWith(t, true, notOnPath,
+		fmtRule{"go fix -diff", exited(1, recorded(t, "go_fix.diff"))},
+		fmtRule{"gofmt -l", ok("<root>/my file.go\n")},
+	)
+
+	if !strings.Contains(out, "my file.go") || !strings.Contains(out, "1 file would change") {
+		t.Errorf("got:\n%s", out)
+	}
+}

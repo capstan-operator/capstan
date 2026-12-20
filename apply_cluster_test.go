@@ -144,8 +144,8 @@ func TestApplyCreatesTheObjectWithTheCapstanFieldManagerAndSavesIt(t *testing.T)
 		t.Errorf("field managers %v", managers)
 	}
 	for _, path := range []string{
-		filepath.Join(a.dir, "bin", "apis", "database", "created.yaml"),
-		filepath.Join(a.dir, "samples", "database", "created.yaml"),
+		filepath.Join(a.dir, "bin", "apis", "database.apply.example.com", "created.yaml"),
+		filepath.Join(a.dir, "samples", "database.apply.example.com", "created.yaml"),
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil {
