@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"gotest.tools/gotestsum/testjson"
@@ -26,6 +27,7 @@ type testReport struct {
 	out      *console.Console
 	coverage map[string]string
 	cached   map[string]bool
+	mu       sync.Mutex
 	stderr   []string
 }
 
@@ -84,6 +86,8 @@ func (r *testReport) Event(event testjson.TestEvent, execution *testjson.Executi
 }
 
 func (r *testReport) Err(text string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.stderr = append(r.stderr, text)
 
 	return nil

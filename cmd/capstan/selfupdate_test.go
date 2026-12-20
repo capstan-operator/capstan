@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -374,5 +376,24 @@ func TestSelfUpdateFormatsDownloadSizesForPeople(t *testing.T) {
 		if got := formatSize(bytes); got != want {
 			t.Errorf("formatSize(%d) = %q, want %q", bytes, got, want)
 		}
+	}
+}
+
+func TestAnArchiveWithABinaryOverTheCapIsRefusedInsteadOfTruncated(t *testing.T) {
+	previous := maxBinarySize
+	maxBinarySize = 1024
+	t.Cleanup(func() { maxBinarySize = previous })
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	_ = tw.WriteHeader(&tar.Header{Name: "capstan", Mode: 0o755, Size: 4096, Typeflag: tar.TypeReg})
+	_, _ = tw.Write(make([]byte, 4096))
+	_ = tw.Close()
+	_ = gz.Close()
+
+	_, err := extractBinary(buf.Bytes())
+
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("got %v", err)
 	}
 }

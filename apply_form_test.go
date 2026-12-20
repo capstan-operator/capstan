@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 )
 
 func answers(lines ...string) string { return strings.Join(lines, "\n") + "\n" }
@@ -150,7 +153,7 @@ func TestACELRuleThatFailsAsksAgainOnlyTheFieldsItReferences(t *testing.T) {
 
 func writeSaved(t *testing.T, dir, name, spec string) {
 	t.Helper()
-	path := savedPath(filepath.Join(dir, savedRoot), "Database", name)
+	path := legacySavedPath(filepath.Join(dir, savedRoot), "Database", name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -170,5 +173,27 @@ func TestADurationFieldRefusesFiveMinutesAndAcceptsFiveM(t *testing.T) {
 	}
 	if !strings.Contains(a.stderr.String(), `"5 minutes" is not a duration`) || !strings.Contains(a.stdout.String(), "  every: 5m\n") {
 		t.Errorf("stdout:\n%s\nstderr:\n%s", a.stdout.String(), a.stderr.String())
+	}
+}
+
+func TestACELRuleThatFailsOnlyOnFieldsGivenWithSetStopsWithAnErrorInsteadOfLooping(t *testing.T) {
+	a := newApplyTest(t)
+	input := answers("1", "n", "n", "n", "")
+
+	err := a.run(t, input, "Database", "orders", "--dry-run", "--set", "backup.hourly=5", "--set", "backup.keep=1", "--set", "labels.a=b", "--set", "storage.class=fast", "--set", "storage.size=1Gi")
+
+	if err == nil || !strings.Contains(err.Error(), "keep must be at least hourly") {
+		t.Fatalf("got %v\n%s", err, a.stderr.String())
+	}
+}
+
+func TestADefaultHintCutsAtACharacterNotInTheMiddleOfOne(t *testing.T) {
+	n := &node{}
+	n.Default = &apiextensionsv1.JSON{Raw: []byte(`"` + strings.Repeat("é", 30) + `"`)}
+
+	got := defaultHint(n)
+
+	if !utf8.ValidString(got) {
+		t.Errorf("invalid UTF-8: %q", got)
 	}
 }

@@ -107,9 +107,11 @@ func (s *setter) apply(expr string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := assignAt(s.spec, s.obj, steps, 0, raw); err != nil {
+	assigned, err := assignAt(s.spec, s.obj, steps, 0, raw)
+	if err != nil {
 		return err
 	}
+	s.obj, _ = assigned.(map[string]any)
 	s.given[joinPath(steps)] = true
 
 	return nil

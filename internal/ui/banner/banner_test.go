@@ -415,3 +415,16 @@ func TestAReleaseVersionIsShownAsItIs(t *testing.T) {
 		t.Fatalf("got\n%s", text)
 	}
 }
+
+func TestAPanicWhileDrawingStillRestoresTheTerminalAndTheCursor(t *testing.T) {
+	p, out, keys := newPlayer(10, func(int) bool { panic("boom") })
+
+	func() {
+		defer func() { _ = recover() }()
+		p.run(context.Background())
+	}()
+
+	if !keys.closed || !strings.HasSuffix(out.String(), "\x1b[?25h") {
+		t.Errorf("terminal state or cursor not restored: closed=%v out=%q", keys.closed, out.String())
+	}
+}

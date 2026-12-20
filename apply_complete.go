@@ -4,9 +4,20 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+	"k8s.io/client-go/rest"
 )
+
+var completionTimeout = 5 * time.Second
+
+func withTimeout(cfg *rest.Config) *rest.Config {
+	limited := rest.CopyConfig(cfg)
+	limited.Timeout = completionTimeout
+
+	return limited
+}
 
 func (a apply) kindFor(args []string) (applyKind, bool) {
 	if len(args) == 0 {
@@ -53,7 +64,10 @@ func (a apply) completeNames(ctx context.Context, f *applyFlags, setup applySetu
 		return nil
 	}
 	names := savedNames(setup.dir+"/"+savedRoot, kind)
+	ctx, cancel := context.WithTimeout(ctx, completionTimeout)
+	defer cancel()
 	if cfg, err := setup.restCfg(f.cluster()); err == nil {
+		cfg = withTimeout(cfg)
 		if cl, err := newApplyCluster(cfg); err == nil {
 			namespace := f.namespace
 			if namespace == "" && kind.Namespaced {
@@ -88,11 +102,13 @@ func (a apply) completeFlags(cmd *cobra.Command, f *applyFlags, setup applySetup
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		cl, err := newApplyCluster(cfg)
+		cl, err := newApplyCluster(withTimeout(cfg))
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		names, _ := cl.namespaces(c.Context())
+		ctx, cancel := context.WithTimeout(c.Context(), completionTimeout)
+		defer cancel()
+		names, _ := cl.namespaces(ctx)
 		out := make([]cobra.Completion, len(names))
 		for i, n := range names {
 			out[i] = cobra.Completion(n)

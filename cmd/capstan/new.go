@@ -317,15 +317,40 @@ func downloadStarter(url, dst string) error {
 		return fmt.Errorf("%s: %s", url, resp.Status)
 	}
 
-	return extractStarter(resp.Body, dst)
+	return extractStarter(&cappedReader{r: resp.Body, left: maxStarterSize}, dst)
 }
+
+var maxStarterSize int64 = 64 << 20
+
+type cappedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.left < 0 {
+		return 0, errStarterTooLarge
+	}
+	if int64(len(p)) > c.left+1 {
+		p = p[:c.left+1]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	if c.left < 0 {
+		return n, errStarterTooLarge
+	}
+
+	return n, err
+}
+
+var errStarterTooLarge = errors.New("the starter archive is too large")
 
 func extractStarter(r io.Reader, dst string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return err
 	}
-	reader := tar.NewReader(gz)
+	reader := tar.NewReader(&cappedReader{r: gz, left: maxStarterSize})
 	for {
 		header, err := reader.Next()
 		if errors.Is(err, io.EOF) {
@@ -333,6 +358,9 @@ func extractStarter(r io.Reader, dst string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if strings.Contains(header.Name, `\`) {
+			return fmt.Errorf("the starter archive has an entry with a backslash in its path: %q", header.Name)
 		}
 		_, rel, found := strings.Cut(path.Clean(header.Name), "/")
 		if !found || !fs.ValidPath(rel) || slices.ContainsFunc(strings.Split(rel, "/"), func(p string) bool { return skipped[p] }) {

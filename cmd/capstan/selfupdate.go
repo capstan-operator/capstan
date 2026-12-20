@@ -25,7 +25,7 @@ import (
 	"github.com/capstan-operator/capstan/process"
 )
 
-const maxBinarySize = 256 << 20
+var maxBinarySize int64 = 256 << 20
 
 const homebrewCask = "capstan-operator/tap/capstan"
 
@@ -280,7 +280,12 @@ func extractBinary(archive []byte) ([]byte, error) {
 			return nil, err
 		}
 		if header.Typeflag == tar.TypeReg && filepath.Base(header.Name) == "capstan" {
-			return io.ReadAll(io.LimitReader(reader, maxBinarySize))
+			binary, err := io.ReadAll(io.LimitReader(reader, maxBinarySize+1))
+			if err == nil && int64(len(binary)) > maxBinarySize {
+				return nil, fmt.Errorf("the binary in the archive is larger than %d MiB", maxBinarySize>>20)
+			}
+
+			return binary, err
 		}
 	}
 }

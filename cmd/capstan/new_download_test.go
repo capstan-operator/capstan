@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -125,4 +126,41 @@ func TestTheNextStepsAfterNewAreOneLinePerStep(t *testing.T) {
 	printNextSteps(console.New(strings.NewReader(""), &out, io.Discard), nextPlan{name: "tunnels", group: "tunnels.capstan-operator.github.io"})
 
 	matchSnapshot(t, out.String())
+}
+
+func tarOf(t *testing.T, name string, body []byte) io.Reader {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tw.Write(body)
+	_ = tw.Close()
+	_ = gz.Close()
+
+	return &buf
+}
+
+func TestAStarterArchiveWithABackslashInAnEntryPathIsRefused(t *testing.T) {
+	dst := t.TempDir()
+
+	err := extractStarter(tarOf(t, `starter/..\evil.txt`, []byte("x")), dst)
+
+	if err == nil || !strings.Contains(err.Error(), "backslash") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAStarterArchiveLargerThanTheCapIsRefusedInsteadOfCutShort(t *testing.T) {
+	previous := maxStarterSize
+	maxStarterSize = 1024
+	t.Cleanup(func() { maxStarterSize = previous })
+
+	err := extractStarter(tarOf(t, "starter/big.bin", make([]byte, 4096)), t.TempDir())
+
+	if !errors.Is(err, errStarterTooLarge) {
+		t.Fatalf("got %v", err)
+	}
 }
