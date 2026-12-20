@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	corev1 "k8s.io/api/core/v1"
@@ -96,10 +97,41 @@ func (e *podExecutor) Exec(ctx context.Context, namespace, pod, container string
 		return "", err
 	}
 
-	var stdout, stderr bytes.Buffer
-	if err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdout: &stdout, Stderr: &stderr}); err != nil {
-		return stdout.String(), fmt.Errorf("exec %s in %s/%s: %w: %s", strings.Join(command, " "), namespace, pod, err, strings.TrimSpace(stderr.String()))
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultExecTimeout)
+		defer cancel()
+	}
+	stdout, stderr := &cappedBuffer{limit: execOutputLimit}, &cappedBuffer{limit: execOutputLimit}
+	if err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdout: stdout, Stderr: stderr}); err != nil {
+		return stdout.String(), fmt.Errorf("exec %s in %s/%s: %w: %s", commandName(command), namespace, pod, err, strings.TrimSpace(stderr.String()))
 	}
 
 	return stdout.String(), nil
+}
+
+const (
+	execOutputLimit    = 1 << 20
+	defaultExecTimeout = 5 * time.Minute
+)
+
+type cappedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if room := b.limit - b.Len(); room > 0 {
+		b.Buffer.Write(p[:min(len(p), room)])
+	}
+
+	return len(p), nil
+}
+
+func commandName(command []string) string {
+	if len(command) == 0 {
+		return "(empty command)"
+	}
+
+	return command[0]
 }

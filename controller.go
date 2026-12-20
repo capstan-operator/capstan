@@ -3,6 +3,8 @@ package operator
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"reflect"
@@ -106,6 +108,7 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 		c = c.WithOptions(controller.Options{MaxConcurrentReconciles: b.concurrency})
 	}
 
+	fieldManager = cmp.Or(fieldManager, strings.ToLower(gvk.Kind))
 	rec := &reconciler{
 		binding:      b,
 		tracker:      tracker,
@@ -115,7 +118,7 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 		mapper:       mgr.GetRESTMapper(),
 		fieldManager: fieldManager,
 		finalizer:    finalizer,
-		recorder:     mgr.GetEventRecorder(cmp.Or(fieldManager, strings.ToLower(gvk.Kind))),
+		recorder:     mgr.GetEventRecorder(fieldManager),
 	}
 	if err := b.checkMemberReads(gvk.Kind); err != nil {
 		return err
@@ -375,7 +378,7 @@ func (r *reconciler) applyResult(ctx context.Context, obj client.Object, owned [
 	if err != nil {
 		return appliedObjects{}, err
 	}
-	patched, err := r.patch(ctx, result.patched, tr)
+	patched, err := r.patch(ctx, obj, result.patched, tr)
 	if err != nil {
 		return appliedObjects{}, err
 	}
@@ -808,6 +811,7 @@ func (r *reconciler) applyOne(ctx context.Context, subject, obj client.Object, g
 	defer func() { end(err) }()
 	if owned {
 		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
+		existing.GetObjectKind().SetGroupVersionKind(gvk)
 		err = r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing)
 		if err == nil && !metav1.IsControlledBy(existing, subject) {
 			return fmt.Errorf("%s %s/%s: %w", gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
@@ -830,7 +834,7 @@ func (r *reconciler) applyOne(ctx context.Context, subject, obj client.Object, g
 	return nil
 }
 
-func (r *reconciler) patch(ctx context.Context, objs []client.Object, tr *traceRun) ([]client.Object, error) {
+func (r *reconciler) patch(ctx context.Context, subject client.Object, objs []client.Object, tr *traceRun) ([]client.Object, error) {
 	scheme := r.client.Scheme()
 	patched := make([]client.Object, 0, len(objs))
 	for _, original := range objs {
@@ -842,7 +846,7 @@ func (r *reconciler) patch(ctx context.Context, objs []client.Object, tr *traceR
 		if !r.binding.patches(obj) {
 			return nil, fmt.Errorf("patch %s %s: %T is not declared on the binding, add Patches", gvk.Kind, obj.GetName(), obj)
 		}
-		found, err := r.patchOne(ctx, obj, gvk, tr)
+		found, err := r.patchOne(ctx, subject, obj, gvk, tr)
 		if err != nil {
 			return nil, err
 		}
@@ -854,11 +858,12 @@ func (r *reconciler) patch(ctx context.Context, objs []client.Object, tr *traceR
 	return patched, nil
 }
 
-func (r *reconciler) patchOne(ctx context.Context, obj client.Object, gvk schema.GroupVersionKind, tr *traceRun) (found bool, err error) {
+func (r *reconciler) patchOne(ctx context.Context, subject, obj client.Object, gvk schema.GroupVersionKind, tr *traceRun) (found bool, err error) {
 	ctx, end := startObjectSpan(ctx, "patch", obj)
 	defer func() { end(err) }()
 	existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
-	if err := r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
+	existing.GetObjectKind().SetGroupVersionKind(gvk)
+	if err := r.liveReader().Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
@@ -867,7 +872,11 @@ func (r *reconciler) patchOne(ctx context.Context, obj client.Object, gvk schema
 	}
 	obj.GetObjectKind().SetGroupVersionKind(gvk)
 	obj.SetManagedFields(nil)
-	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(r.fieldManager), client.ForceOwnership); err != nil {
+	obj.SetResourceVersion(existing.GetResourceVersion())
+	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(subjectFieldManager(r.fieldManager, subject)), client.ForceOwnership); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
 		tr.applyFailed(obj, "", err)
 
 		return false, fmt.Errorf("patch %s %s: %w", gvk.Kind, obj.GetName(), err)
@@ -875,6 +884,27 @@ func (r *reconciler) patchOne(ctx context.Context, obj client.Object, gvk schema
 	tr.apply(obj, "", "patch")
 
 	return true, nil
+}
+
+func (r *reconciler) liveReader() client.Reader {
+	if r.api != nil {
+		return r.api
+	}
+
+	return r.client
+}
+
+const maxFieldManagerLength = 128
+
+func subjectFieldManager(base string, subject client.Object) string {
+	manager := base + "/" + subject.GetNamespace() + "/" + subject.GetName()
+	if len(manager) <= maxFieldManagerLength {
+		return manager
+	}
+	sum := sha256.Sum256([]byte(manager))
+	suffix := "/" + hex.EncodeToString(sum[:8])
+
+	return manager[:maxFieldManagerLength-len(suffix)] + suffix
 }
 
 func applyMode(owned bool) string {

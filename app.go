@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -201,12 +202,17 @@ func (a *application) clone(httpClient *httpclient.Client) *application {
 	defer a.bootMu.Unlock()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	a.wakeMu.Lock()
+	defer a.wakeMu.Unlock()
 
 	return &application{
 		clock:          a.clock,
+		kinds:          a.kinds,
+		metrics:        a.metrics,
+		wakes:          slices.Clone(a.wakes),
 		http:           httpClient,
 		client:         a.client,
-		services:       a.services,
+		services:       slices.Clone(a.services),
 		exec:           a.exec,
 		override:       a.override,
 		logs:           a.logs,

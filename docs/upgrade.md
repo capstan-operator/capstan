@@ -151,3 +151,13 @@ What to do: remove any workaround, such as a test CRD you installed yourself. No
 `schema.Field(&s.Labels, schema.Default(map[string]string{"tier": "gold"}))` is valid. The CRD carries the map as the default of the field, and the API server fills it in, also for the object of a settings kind. `build` refuses a map whose key or value type does not fit the field.
 
 What to do: move the default from the reconcile to `Rules()`, then run `capstan build` and apply the CRDs again.
+
+## v0.1.20
+
+### `Patch` uses one field manager per subject
+
+**Search for:** `.Patch(` in a controller, on an object that more than one subject patches.
+
+Each subject now server-side applies with its own field manager, `<name>/<namespace>/<subject>`, so two subjects that patch different keys of one shared object keep each other's keys. Keys written by an earlier release stay owned by the old shared manager. A key that no subject sends any more is therefore never removed.
+
+What to do: nothing, unless a subject stopped sending a key before this upgrade. Remove such a key by hand once, with `kubectl edit` or a patch.

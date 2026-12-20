@@ -37,6 +37,7 @@ type readRun struct {
 	tracker *readTracker
 	subject types.NamespacedName
 	seen    map[readRef]struct{}
+	mu      *sync.Mutex
 	member  string
 }
 
@@ -51,7 +52,7 @@ func (run *readRun) in(member string) *readRun {
 }
 
 func (t *readTracker) begin(subject types.NamespacedName) *readRun {
-	return &readRun{tracker: t, subject: subject, seen: map[readRef]struct{}{}}
+	return &readRun{tracker: t, subject: subject, seen: map[readRef]struct{}{}, mu: &sync.Mutex{}}
 }
 
 func (run *readRun) get(sample client.Object, namespace, name string) {
@@ -75,6 +76,8 @@ func (run *readRun) note(ref readRef) {
 		return
 	}
 	ref.member = run.member
+	run.mu.Lock()
+	defer run.mu.Unlock()
 	if _, ok := run.seen[ref]; ok {
 		return
 	}
@@ -82,7 +85,11 @@ func (run *readRun) note(ref readRef) {
 	run.tracker.add(run.subject, ref)
 }
 
-func (run *readRun) finish() { run.tracker.replace(run.subject, run.seen) }
+func (run *readRun) finish() {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	run.tracker.replace(run.subject, run.seen)
+}
 
 func (t *readTracker) add(subject types.NamespacedName, ref readRef) {
 	t.mu.Lock()

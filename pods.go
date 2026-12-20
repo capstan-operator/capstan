@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -62,7 +61,7 @@ func podsOf(workload client.Object, list func(selector map[string]string, namesp
 }
 
 func workloadSelector(workload client.Object) (*metav1.LabelSelector, error) {
-	if workload == nil || reflect.ValueOf(workload).IsNil() {
+	if isNilWorkload(workload) {
 		return nil, errors.New("PodsOf needs a workload, got nil")
 	}
 	var selector *metav1.LabelSelector
