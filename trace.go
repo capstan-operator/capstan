@@ -3,6 +3,7 @@ package operator
 import (
 	"container/list"
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -232,23 +233,30 @@ func (s *traceStore) get(key subjectKey) (Explanation, bool) {
 	return Explanation{Subject: subjectOf(entry), Traces: traces}, true
 }
 
-func (s *traceStore) find(kind, group, namespace, name string) (Explanation, bool) {
+func (s *traceStore) find(kind, group, namespace, name string) (Explanation, bool, error) {
 	s.mu.Lock()
-	var found subjectKey
-	ok := false
+	var matches []subjectKey
 	for key := range s.subjects {
 		if strings.EqualFold(key.kind, kind) && (group == "" || key.group == group) && key.namespace == namespace && key.name == name {
-			found, ok = key, true
-
-			break
+			matches = append(matches, key)
 		}
 	}
 	s.mu.Unlock()
-	if !ok {
-		return Explanation{}, false
-	}
+	switch len(matches) {
+	case 0:
+		return Explanation{}, false, nil
+	case 1:
+		found, ok := s.get(matches[0])
 
-	return s.get(found)
+		return found, ok, nil
+	}
+	groups := make([]string, len(matches))
+	for i, key := range matches {
+		groups[i] = key.group
+	}
+	slices.Sort(groups)
+
+	return Explanation{}, false, fmt.Errorf("%s %q matches several groups (%s): pass the group", kind, name, strings.Join(groups, ", "))
 }
 
 func (s *traceStore) subjectsOf(kind, group string) []TraceSubject {

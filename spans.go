@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -105,6 +106,11 @@ func startCommandSpan(ctx context.Context, commands []Command, args []string) (c
 	return otel.Start(ctx, "command "+name, attribute.String("command", name))
 }
 
+var (
+	errWebhookPanicked   = errors.New("the webhook panicked")
+	errReconcilePanicked = errors.New("the reconcile panicked")
+)
+
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -121,13 +127,14 @@ func tracedWebhook(path string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, end := otel.Start(telemetry.Continue(r.Context(), propagation.HeaderCarrier(r.Header)), "webhook "+path, attribute.String("path", path))
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		failed := errWebhookPanicked
+		defer func() { end(failed) }()
 		next.ServeHTTP(sw, r.WithContext(ctx))
 		trace.SpanFromContext(ctx).SetAttributes(attribute.Int("http.response.status_code", sw.status))
-		var failed error
+		failed = nil
 		if sw.status >= http.StatusInternalServerError {
 			failed = fmt.Errorf("the webhook answered %d", sw.status)
 		}
-		end(failed)
 	})
 }
 

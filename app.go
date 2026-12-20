@@ -22,6 +22,7 @@ type application struct {
 	clock   *scope.Clock
 	kinds   *kindSet
 	metrics metrics.RegistererGatherer
+	vecs    *vecSet
 	http    *httpclient.Client
 
 	mu             sync.RWMutex
@@ -82,6 +83,17 @@ func (a *application) setMetrics(registry metrics.RegistererGatherer) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.metrics = registry
+	a.vecs = nil
+}
+
+func (a *application) vecSet() *vecSet {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.vecs == nil {
+		a.vecs = &vecSet{vecs: map[any]any{}}
+	}
+
+	return a.vecs
 }
 
 func (a *application) scheme() *runtime.Scheme {
