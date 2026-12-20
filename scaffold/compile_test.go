@@ -44,6 +44,8 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 		}
 	}
 
+	generateSettings(t, root, module)
+
 	cmd := exec.Command("go", "test", "-count=1", "./"+filepath.ToSlash(filepath.Join(root, "...")))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -68,5 +70,17 @@ func writeSupportFiles(t *testing.T, root, module string) {
 			t.Fatal(err)
 		}
 		write(t, root, target, replacer.Replace(string(content)))
+	}
+}
+
+func generateSettings(t *testing.T, root, module string) {
+	t.Helper()
+	settings, err := NewResourceWithVersion("LimitsSettings", compileGroup, "v1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Module = module
+	if _, err := settings.GenerateSettings(root); err != nil {
+		t.Fatalf("GenerateSettings(): %v", err)
 	}
 }

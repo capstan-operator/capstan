@@ -116,7 +116,7 @@ var takenNames = map[string]bool{
 	"outcome": true, "ready": true, "cluster": true, "modify": true, "new": true,
 }
 
-var importedPackages = map[string]bool{"operator": true, "operatortest": true, "factory": true}
+var importedPackages = map[string]bool{"operator": true, "operatortest": true, "factory": true, "testing": true, "c": true, "cfg": true}
 
 // Var is the kind as a variable name, or "subject" when the name is already used in the generated files.
 func (r Resource) Var() string {
