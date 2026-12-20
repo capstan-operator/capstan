@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
@@ -50,8 +49,8 @@ func TestAMemberKubeconfigWithAFileOrPluginCredentialIsRejectedAndNamesTheField(
 			}
 			registry := newMemberRegistry(nil, nil, "ns", "acme")
 			secret := &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "member-eu"},
-				Data:       map[string][]byte{memberKubeconfigKey: memberKubeconfig(strings.ReplaceAll(tc.cluster, "FILE", file), strings.ReplaceAll(tc.user, "FILE", file))},
+				Name: "member-eu",
+				Data: map[string][]byte{memberKubeconfigKey: memberKubeconfig(strings.ReplaceAll(tc.cluster, "FILE", file), strings.ReplaceAll(tc.user, "FILE", file))},
 			}
 
 			m := registry.connect("eu", secret)
@@ -81,7 +80,7 @@ func TestInsecureMemberKubeconfigIsAcceptedOnlyWhenTheAuthorOptsIn(t *testing.T)
 }
 
 func TestAMemberKubeconfigWithInlineTokenAndCertificateDataIsAccepted(t *testing.T) {
-	cfg := &rest.Config{BearerToken: "t", TLSClientConfig: rest.TLSClientConfig{CAData: []byte("ca")}}
+	cfg := &rest.Config{BearerToken: "t", CAData: []byte("ca")}
 
 	if err := rejectUnsafeMemberConfig(cfg, false); err != nil {
 		t.Fatal(err)
