@@ -55,7 +55,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	}
 	defer flushTracing(ctx)
 	logOnce.Do(func() { log.SetLogger(logr.FromSlogHandler(slog.Default().Handler())) })
-	if err := checkRequiredServed(cfg, opts); err != nil {
+	if err := checkRequiredServed(ctx, cfg, opts); err != nil {
 		return err
 	}
 

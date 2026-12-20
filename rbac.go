@@ -273,7 +273,7 @@ func builtinClusterScoped(t reflect.Type) bool {
 func resourceOf(scheme *runtime.Scheme, obj client.Object) (group, resource string, err error) {
 	gvk, err := apiutil.GVKForObject(obj, scheme)
 	if err != nil {
-		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap: %w", obj, err)
+		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap, or to Requires when another project defines it: %w", obj, err)
 	}
 
 	return gvk.Group, crd.Resource(gvk.Kind), nil

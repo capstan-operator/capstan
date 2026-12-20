@@ -28,6 +28,10 @@ func embedsResource(typ reflect.Type) bool {
 }
 
 func usedKinds(router *Router) []client.Object {
+	return append(hubKinds(router), memberUsedKinds(router)...)
+}
+
+func hubKinds(router *Router) []client.Object {
 	var used []client.Object
 	for _, b := range *router.bindings {
 		subject, owned, reads, patches := b.kinds()
@@ -35,16 +39,24 @@ func usedKinds(router *Router) []client.Object {
 		used = append(used, owned...)
 		used = append(used, reads...)
 		used = append(used, patches...)
-		for _, k := range b.memberKinds {
-			used = append(used, k.new())
-		}
-		for _, k := range b.memberReads {
-			used = append(used, k.new())
-		}
 	}
 	for _, w := range *router.webhooks {
 		used = append(used, w.newSubject())
 		for _, k := range w.reads {
+			used = append(used, k.new())
+		}
+	}
+
+	return used
+}
+
+func memberUsedKinds(router *Router) []client.Object {
+	var used []client.Object
+	for _, b := range *router.bindings {
+		for _, k := range b.memberKinds {
+			used = append(used, k.new())
+		}
+		for _, k := range b.memberReads {
 			used = append(used, k.new())
 		}
 	}
@@ -66,7 +78,7 @@ func checkResources(opts Options) error {
 			continue
 		}
 		reported[typ] = true
-		errs = append(errs, fmt.Errorf("%s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap", typ.Elem().Name(), pkgOf(typ), typ.Elem().String()))
+		errs = append(errs, fmt.Errorf("%s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap, or to Requires when another project defines it", typ.Elem().Name(), pkgOf(typ), typ.Elem().String()))
 	}
 
 	errs = append(errs, unlistedConversions(set)...)
@@ -89,7 +101,7 @@ func unlistedConversions(set *kindSet) []error {
 			if listed[typ] {
 				continue
 			}
-			errs = append(errs, fmt.Errorf("operator.Converts links %s and %s, but %s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap", l.older.Elem(), l.newer.Elem(), typ.Elem().Name(), pkgOf(typ), typ.Elem()))
+			errs = append(errs, fmt.Errorf("operator.Converts links %s and %s, but %s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap, or to Requires when another project defines it", l.older.Elem(), l.newer.Elem(), typ.Elem().Name(), pkgOf(typ), typ.Elem()))
 		}
 	}
 
