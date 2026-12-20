@@ -11,6 +11,7 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
@@ -114,14 +115,14 @@ func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Op
 	}
 	for _, w := range *router.webhooks {
 		for _, k := range w.reads {
-			if err := mgr.Add(warmInformer(mgr, k.new())); err != nil {
+			if err := mgr.Add(warmWebhookInformer(mgr, k.new())); err != nil {
 				return err
 			}
 		}
 		for _, k := range w.kindReads {
 			u := &unstructured.Unstructured{}
 			u.SetGroupVersionKind(k.gvk)
-			if err := mgr.Add(warmInformer(mgr, u)); err != nil {
+			if err := mgr.Add(warmWebhookInformer(mgr, u)); err != nil {
 				return err
 			}
 		}
@@ -134,6 +135,14 @@ func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Op
 	}
 
 	return addCertificates(mgr, opts, id, store, gate, rotatorTargets(opts, need))
+}
+
+type warmer struct{ manager.Runnable }
+
+func (warmer) NeedLeaderElection() bool { return false }
+
+func warmWebhookInformer(mgr manager.Manager, obj client.Object) manager.Runnable {
+	return warmer{warmInformer(mgr, obj)}
 }
 
 func rotatorTargets(opts Options, need webhooksNeeded) []rotator.WebhookInfo {

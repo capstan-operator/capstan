@@ -136,6 +136,9 @@ func (r *reconciler) kindGetter(reads *readRun) getKindFunc {
 		obj.SetGroupVersionKind(gvk)
 		ctx, end := startKindSpan(ctx, "get", gvk.Kind, key.Namespace, name)
 		err = source.reader.Get(ctx, key, obj)
+		if r.webhook && r.api != nil && apierrors.IsNotFound(err) {
+			err = r.api.Get(ctx, key, obj)
+		}
 		end(client.IgnoreNotFound(err))
 		if err != nil {
 			if apierrors.IsNotFound(err) {
