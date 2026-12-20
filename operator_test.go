@@ -453,6 +453,9 @@ func TestMakeSettingsWritesTheKindWithTheGroupOfTheProject(t *testing.T) {
 	if err := os.WriteFile("bootstrap/app.go", []byte(bootstrapFile), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile("go.mod", []byte("module app\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	_, _, stderr := execute(t, operator.Options{}, "make:settings", "PostgresSettings")
 

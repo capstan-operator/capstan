@@ -71,7 +71,7 @@ func (r Resource) Generate(root string) ([]Change, error) {
 	if err := refuseExisting(root, files); err != nil {
 		return nil, err
 	}
-	controllers, err := r.register(root)
+	original, controllers, err := r.register(root)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (r Resource) Generate(root string) ([]Change, error) {
 		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
 	}
 	if err != nil {
-		return nil, errors.Join(err, remove(root, written))
+		return nil, errors.Join(err, remove(root, written), os.WriteFile(filepath.Join(root, controllersFile), original, 0o644))
 	}
 
 	return append(created(written), Change{Path: controllersFile, Updated: true}, Change{Path: bootstrapFile, Updated: true}), nil
@@ -115,13 +115,15 @@ func (r Resource) keepGroupVersion(root string, files []file) ([]file, error) {
 	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil
 }
 
-func (r Resource) register(root string) ([]byte, error) {
+func (r Resource) register(root string) (original, updated []byte, err error) {
 	src, err := os.ReadFile(filepath.Join(root, controllersFile))
 	if err != nil {
-		return nil, &diag.Diagnostic{Message: "cannot read " + controllersFile, Cause: err, Helps: []string{"run the command from the root of your operator"}}
+		return nil, nil, &diag.Diagnostic{Message: "cannot read " + controllersFile, Cause: err, Helps: []string{"run the command from the root of your operator"}}
 	}
 
-	return AddController(src, r)
+	updated, err = AddController(src, r)
+
+	return src, updated, err
 }
 
 func (r Resource) render() ([]file, error) { return r.renderStubs(stubFiles) }

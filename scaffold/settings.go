@@ -40,7 +40,14 @@ func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
 		group = known
 	}
 
-	return NewResourceWithVersion(kind, group, apiVersion, "")
+	module, err := ModulePath(root)
+	if err != nil {
+		return Resource{}, err
+	}
+	settings, err := NewResourceWithVersion(kind, group, apiVersion, "")
+	settings.Module = module
+
+	return settings, err
 }
 
 // ResolveVersion returns requested when set. Otherwise it returns the only API version under root, v1 when there is none, and an error that lists the versions when there are several.

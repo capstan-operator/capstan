@@ -119,3 +119,31 @@ func TestAddConversionRefusesAConversionThatIsAlreadyListed(t *testing.T) {
 		t.Errorf("AddConversion() error = %v", err)
 	}
 }
+
+func TestAddKindRefusesAnEmptyModuleInsteadOfWritingARootImport(t *testing.T) {
+	_, err := AddKind(fixture(t, "bootstrap-empty.go.txt"), "", "v1", "Database")
+
+	if err == nil || !strings.Contains(err.Error(), "module path is empty") {
+		t.Errorf("AddKind() error = %v, want it to contain %q", err, "module path is empty")
+	}
+}
+
+func TestAddKindRefusesAResourcesFieldThatIsNotAListLiteral(t *testing.T) {
+	src := "package bootstrap\n\nimport \"github.com/capstan-operator/capstan\"\n\nfunc Options() operator.Options {\n\treturn operator.Options{\n\t\tName: \"app\",\n\t\tResources: kinds(),\n\t}\n}\n"
+
+	_, err := AddKind([]byte(src), "app", "v1", "Database")
+
+	if err == nil || !strings.Contains(err.Error(), "Resources to an expression that is not a list literal") {
+		t.Errorf("AddKind() error = %v, want it to contain %q", err, "not a list literal")
+	}
+}
+
+func TestAddConversionRefusesAConversionsFieldThatIsNil(t *testing.T) {
+	src := "package bootstrap\n\nimport \"github.com/capstan-operator/capstan\"\n\nfunc Options() operator.Options {\n\treturn operator.Options{\n\t\tName: \"app\",\n\t\tConversions: nil,\n\t}\n}\n"
+
+	_, err := AddConversion([]byte(src), "app", "v1", "DatabaseToV2", "DatabaseFromV2")
+
+	if err == nil || !strings.Contains(err.Error(), "Conversions to an expression that is not a list literal") {
+		t.Errorf("AddConversion() error = %v, want it to contain %q", err, "not a list literal")
+	}
+}
