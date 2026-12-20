@@ -259,8 +259,8 @@ Next: run capstan build
 [TestMakeVersionListsTheFilesItCreatedAndUpdatedThenTheNextStep - 1]
 created api/v2/widget.go
 created api/v2/groupversion.go
-created api/v1/conversion.go
-created api/v1/conversion_test.go
+created api/v1/widget_conversion.go
+created api/v1/widget_conversion_test.go
 updated bootstrap/app.go
 Next: move controllers/widget to v2 when you need its new fields
 
