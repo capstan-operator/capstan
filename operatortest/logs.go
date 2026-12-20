@@ -3,6 +3,7 @@ package operatortest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -25,7 +26,7 @@ func (f *logsFake) respond(pod, output string) {
 func (f *logsFake) Logs(_ context.Context, namespace, pod string, opts operator.LogOptions) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, a := range f.answers {
+	for _, a := range slices.Backward(f.answers) {
 		if a.pod == pod {
 			return a.output, nil
 		}

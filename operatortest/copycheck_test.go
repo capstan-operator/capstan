@@ -78,3 +78,38 @@ func TestACopyThatLosesAFieldFails(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+type zeroSized struct {
+	operator.Resource
+	Spec struct {
+		Marker *struct{}
+		Marks  []struct{}
+	}
+}
+
+func (z *zeroSized) DeepCopyObject() runtime.Object { return operator.Copy(z) }
+
+func TestAZeroSizedFieldIsNotReportedAsSharedMemory(t *testing.T) {
+	if err := copyProblem(&zeroSized{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type withArray struct {
+	operator.Resource
+	Spec struct{ Slots [2]*nested }
+}
+
+func (w *withArray) DeepCopyObject() runtime.Object {
+	c := *w
+
+	return &c
+}
+
+func TestAnArrayHoldingPointersThatTheCopySharesFails(t *testing.T) {
+	err := copyProblem(&withArray{})
+
+	if err == nil || !strings.Contains(err.Error(), "shares memory") {
+		t.Fatalf("err = %v", err)
+	}
+}

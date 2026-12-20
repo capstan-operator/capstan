@@ -8,8 +8,6 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	eventsv1 "k8s.io/api/events/v1"
-
 	"github.com/capstan-operator/capstan"
 )
 
@@ -78,12 +76,12 @@ func (c *Cluster) AssertEventMessage(name string, kind operator.EventType, reaso
 	c.boot()
 	want := fmt.Sprintf("event %s/%s for %q containing %q", kind, reason, name, text)
 	c.eventually(want, func(ctx context.Context) (bool, string) {
-		var list eventsv1.EventList
-		if err := c.client.List(ctx, &list, client.InNamespace(c.namespace)); err != nil {
+		events, err := c.eventsAbout(ctx)
+		if err != nil {
 			return false, err.Error()
 		}
 		var seen []string
-		for _, ev := range list.Items {
+		for _, ev := range events {
 			if ev.Regarding.Name == name && ev.Type == string(kind) && ev.Reason == reason && strings.Contains(ev.Note, text) {
 				return true, ""
 			}

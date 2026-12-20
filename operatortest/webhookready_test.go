@@ -3,12 +3,14 @@ package operatortest
 import (
 	"context"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
@@ -85,7 +87,7 @@ func TestTheWebhookWaitReturnsOnlyOnceTheAPIServerCallsTheWebhook(t *testing.T) 
 
 	configuration := &admissionregistrationv1.ValidatingWebhookConfiguration{}
 	configuration.Name = "delayed-probe-" + cluster.namespace
-	configuration.Webhooks = []admissionregistrationv1.ValidatingWebhook{validatingProbe(base, env.caData, "delayed")}
+	configuration.Webhooks = []admissionregistrationv1.ValidatingWebhook{validatingProbe(base, env.caData, cluster.probeKind("delayed"), cluster.namespace)}
 	if err := cluster.client.Create(t.Context(), configuration); err != nil {
 		t.Fatal(err)
 	}
@@ -95,5 +97,31 @@ func TestTheWebhookWaitReturnsOnlyOnceTheAPIServerCallsTheWebhook(t *testing.T) 
 	case <-returned:
 	case <-time.After(20 * time.Second):
 		t.Fatal("the wait did not return after the webhook was applied")
+	}
+}
+
+func TestEveryWebhookIsScopedToTheNamespaceOfItsTest(t *testing.T) {
+	selector := scopedTo(&metav1.LabelSelector{MatchLabels: map[string]string{"quiet": "true"}}, "test-a", "extra-b")
+
+	if selector.MatchLabels["quiet"] != "true" || len(selector.MatchExpressions) != 1 ||
+		selector.MatchExpressions[0].Key != namespaceNameLabel || !slices.Equal(selector.MatchExpressions[0].Values, []string{"test-a", "extra-b"}) {
+		t.Fatalf("selector = %+v", selector)
+	}
+}
+
+func TestTwoWebhookClustersRunningInParallelDoNotShareAListener(t *testing.T) {
+	for _, name := range []string{"first", "second"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cluster := New(t, operator.Options{
+				Resources: fixture.Resources,
+				Name:      "caches",
+				Group:     fixture.GroupVersion.Group,
+				Controllers: func(c *operator.Router, _ *operator.Config) {
+					c.Validate(func(_ *operator.Request, _, _ *fixture.Cache) error { return operator.Invalid("spec", "no") })
+				},
+			})
+			cluster.AssertCreateRejected(&fixture.Cache{Name: "sessions"}, "no")
+		})
 	}
 }

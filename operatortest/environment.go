@@ -25,6 +25,7 @@ type environment struct {
 var (
 	sharedEnvironment = sync.OnceValues(startEnvironment)
 	crdInstall        sync.Mutex
+	webhookListener   sync.Mutex
 )
 
 func startEnvironment() (environment, error) {
