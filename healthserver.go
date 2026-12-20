@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -52,6 +53,7 @@ type healthServer struct {
 	part    servedPart
 	store   *traceStore
 	elected func() bool
+	ready   map[string]healthz.Checker
 	leader  func(ctx context.Context) string
 	now     func() time.Time
 }
@@ -70,13 +72,15 @@ func (h *healthServer) handler() http.Handler {
 }
 
 func (h *healthServer) probes(mux *http.ServeMux) {
-	probe := func(path, name string) {
-		handler := http.StripPrefix(path, &healthz.Handler{Checks: map[string]healthz.Checker{name: healthz.Ping}})
+	probe := func(path, name string, extra map[string]healthz.Checker) {
+		checks := map[string]healthz.Checker{name: healthz.Ping}
+		maps.Copy(checks, extra)
+		handler := http.StripPrefix(path, &healthz.Handler{Checks: checks})
 		mux.Handle(path, handler)
 		mux.Handle(path+"/", handler)
 	}
-	probe("/healthz", "healthz")
-	probe("/readyz", "readyz")
+	probe("/healthz", "healthz", nil)
+	probe("/readyz", "readyz", h.ready)
 }
 
 func (h *healthServer) Start(ctx context.Context) error {

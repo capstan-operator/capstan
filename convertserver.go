@@ -13,10 +13,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const maxConversionBody = 7 * 1024 * 1024
+
 type conversionServer struct{ kinds *kindSet }
 
 func (c conversionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var review apiextensionsv1.ConversionReview
+	r.Body = http.MaxBytesReader(w, r.Body, maxConversionBody)
 	if err := json.NewDecoder(r.Body).Decode(&review); err != nil || review.Request == nil {
 		http.Error(w, "the body is not a ConversionReview", http.StatusBadRequest)
 		return
