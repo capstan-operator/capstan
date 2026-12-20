@@ -10,6 +10,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -227,4 +229,36 @@ func sorted(in []string) []string {
 	slices.Sort(out)
 
 	return out
+}
+
+func TestTheWebhookRoleLetsTheOperatorWriteOnlyItsOwnCertificateSecret(t *testing.T) {
+	cluster := operatortest.New(t, validatingOptions())
+	dir := inTempProject(t)
+
+	cluster.Operator().Command("build", "--service=caches-webhooks").AssertSuccess()
+
+	data, err := os.ReadFile(filepath.Join(dir, "deploy/rbac/role.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writes []rbacv1.PolicyRule
+	for _, doc := range documents(t, string(data)) {
+		if doc.GetKind() != "Role" || doc.GetName() != "caches-webhooks" {
+			continue
+		}
+		var role rbacv1.Role
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(doc.Object, &role); err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range role.Rules {
+			if slices.Contains(rule.Verbs, "update") || slices.Contains(rule.Verbs, "patch") {
+				writes = append(writes, rule)
+			}
+		}
+	}
+
+	want := []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{"caches-webhooks-certs"}, Verbs: []string{"update", "patch"}}}
+	if diff := cmp.Diff(want, writes); diff != "" {
+		t.Fatalf("rules that write (-want +got):\n%s", diff)
+	}
 }

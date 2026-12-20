@@ -61,6 +61,8 @@ kubectl create secret generic member-eu-1 \
 kubectl label secret member-eu-1 --namespace team-operator platform.acme.io/member=eu-1
 ```
 
+The kubeconfig must hold its credentials inline: a `token`, or `client-certificate-data` and `client-key-data`, with `certificate-authority-data`. The framework refuses a member whose kubeconfig uses `exec`, `auth-provider`, `tokenFile` or a path to a certificate or key file, because whoever can write the Secret could then run a program or read a file in the operator pod. It also refuses `insecure-skip-tls-verify`, unless `Options.AllowInsecureMembers` is true. A refused member fails its reads with `MemberUnreachable`, and the message names the field.
+
 The operator watches these Secrets. A member that you add or remove takes effect without a restart. `r.Members()` returns the names of the members the operator knows now, sorted:
 
 ```go

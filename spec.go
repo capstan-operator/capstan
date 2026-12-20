@@ -158,7 +158,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		return nil, err
 	}
 
-	certs := certificateRules(opts, defs, validating, mutating)
+	certs := certificateRules(opts, target.service, defs, validating, mutating)
 	var extra []runtime.Object
 	if len(certs.namespaced) > 0 {
 		extra = append(extra, role(opts.Name+"-webhooks", target.namespace, certs.namespaced))

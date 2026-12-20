@@ -117,6 +117,7 @@ type memberRegistry struct {
 	scheme    *runtime.Scheme
 	secrets   cache.Cache
 	watch     []string
+	insecure  bool
 	subs      []*memberSubscription
 
 	mu      sync.RWMutex
@@ -339,6 +340,11 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) *member {
 
 		return m
 	}
+	if err := rejectUnsafeMemberConfig(cfg, r.insecure); err != nil {
+		m.err = fmt.Errorf("the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
+
+		return m
+	}
 	cfg.Timeout = memberTimeout
 	probe, err := discovery.NewDiscoveryClientForConfig(cfg)
 	if err != nil {
@@ -381,6 +387,25 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) *member {
 	go r.engage(ctx, m)
 
 	return m
+}
+
+func rejectUnsafeMemberConfig(cfg *rest.Config, insecure bool) error {
+	rejected := map[string]bool{
+		"exec":                  cfg.ExecProvider != nil,
+		"auth-provider":         cfg.AuthProvider != nil,
+		"tokenFile":             cfg.BearerTokenFile != "",
+		"certificate-authority": cfg.CAFile != "",
+		"client-certificate":    cfg.CertFile != "",
+		"client-key":            cfg.KeyFile != "",
+		"insecure-skip-tls-verify (set AllowInsecureMembers on Options to allow it)": cfg.Insecure && !insecure,
+	}
+	for _, field := range slices.Sorted(maps.Keys(rejected)) {
+		if rejected[field] {
+			return fmt.Errorf("%s is not allowed, only inline credentials are accepted", field)
+		}
+	}
+
+	return nil
 }
 
 func (r *memberRegistry) kinds() []memberKind {
@@ -550,6 +575,7 @@ func memberRegistryOf(mgr manager.Manager, opts Options, router *Router) (*membe
 		return nil, nil
 	}
 	registry := newMemberRegistry(mgr.GetConfig(), mgr.GetScheme(), identityOf(opts).namespace, memberPrefixOf(opts))
+	registry.insecure = opts.AllowInsecureMembers
 	if !hasClusterScopedSubject(opts) {
 		registry.watch = watchNamespaces(opts)
 	}
