@@ -152,6 +152,17 @@ func TestANewerCachedVersionEndsTheWait(t *testing.T) {
 	}
 }
 
+func TestTheSubjectWatchKeepsADataEditOfAKindWithoutGeneration(t *testing.T) {
+	base := &corev1.ConfigMap{Name: "x", ResourceVersion: "1", Data: map[string]string{"k": "a"}}
+	next := base.DeepCopy()
+	next.ResourceVersion = "2"
+	next.Data["k"] = "b"
+
+	if !ignoreStatusOnlyUpdates().Update(event.UpdateEvent{ObjectOld: base, ObjectNew: next}) {
+		t.Fatal("a data edit on an object whose generation stays 0 was dropped")
+	}
+}
+
 func TestTheSubjectWatchIgnoresAnUpdateThatOnlyChangedTheStatus(t *testing.T) {
 	base := &corev1.ConfigMap{Name: "x", Generation: 1, ResourceVersion: "1", Labels: map[string]string{"a": "b"}}
 	predicate := ignoreStatusOnlyUpdates()
