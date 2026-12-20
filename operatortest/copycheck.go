@@ -85,6 +85,10 @@ func fill(v reflect.Value, depth int) {
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
 		fill(v.Index(0), depth+1)
+	case reflect.Array:
+		for i := range v.Len() {
+			fill(v.Index(i), depth+1)
+		}
 	case reflect.Map:
 		v.Set(reflect.MakeMap(v.Type()))
 		key, value := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
@@ -129,11 +133,11 @@ func remember(out map[uintptr]string, address uintptr, path string) bool {
 func reachable(v reflect.Value, path string, out map[uintptr]string) {
 	switch v.Kind() {
 	case reflect.Pointer:
-		if v.Type().Elem() != locationType && remember(out, v.Pointer(), path) {
+		if v.Type().Elem() != locationType && v.Type().Elem().Size() > 0 && remember(out, v.Pointer(), path) {
 			reachable(v.Elem(), path, out)
 		}
 	case reflect.Slice:
-		if v.Len() > 0 && remember(out, v.Pointer(), path) {
+		if v.Len() > 0 && v.Type().Elem().Size() > 0 && remember(out, v.Pointer(), path) {
 			reachableSlice(v, path, out)
 		}
 	case reflect.Map:
@@ -144,6 +148,8 @@ func reachable(v reflect.Value, path string, out map[uintptr]string) {
 		for sf, field := range v.Fields() {
 			reachable(field, path+"."+sf.Name, out)
 		}
+	case reflect.Array:
+		reachableSlice(v, path, out)
 	case reflect.Interface:
 		if !v.IsNil() {
 			reachable(v.Elem(), path, out)

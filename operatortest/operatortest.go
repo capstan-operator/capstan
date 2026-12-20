@@ -90,6 +90,7 @@ type Cluster struct {
 
 	start     sync.Once
 	namespace string
+	bootedAt  metav1.Time
 	client    client.Client
 	config    *rest.Config
 	stopped   chan struct{}
@@ -287,6 +288,7 @@ func (c *Cluster) boot() {
 			c.t.Fatalf("create the test namespace: %v", err)
 		}
 		c.namespace = ns.Name
+		c.bootedAt = ns.CreationTimestamp
 		c.opts = c.opts.WithEnv(map[string]string{"WATCH_NAMESPACE": c.namespace, "POD_NAMESPACE": c.namespace})
 		c.createExtraNamespaces()
 		c.startMembers()
@@ -294,6 +296,8 @@ func (c *Cluster) boot() {
 		serving := c.needsWebhookServer()
 		serveCtx := c.appCtx
 		if serving {
+			webhookListener.Lock()
+			c.t.Cleanup(webhookListener.Unlock)
 			serveCtx = operator.WithWebhookListener(serveCtx, env.listener)
 		}
 		ctx, cancel := context.WithCancel(serveCtx)
@@ -644,12 +648,12 @@ func (c *Cluster) AssertEvent(name string, kind operator.EventType, reason strin
 	c.boot()
 	want := fmt.Sprintf("event %s/%s for %q", kind, reason, name)
 	c.eventually(want, func(ctx context.Context) (bool, string) {
-		var list eventsv1.EventList
-		if err := c.client.List(ctx, &list, client.InNamespace(c.namespace)); err != nil {
+		events, err := c.eventsAbout(ctx)
+		if err != nil {
 			return false, err.Error()
 		}
 		var seen []string
-		for _, ev := range list.Items {
+		for _, ev := range events {
 			if ev.Regarding.Name == name && ev.Type == string(kind) && ev.Reason == reason {
 				return true, ""
 			}
@@ -683,4 +687,21 @@ func describe(conditions []metav1.Condition) string {
 	}
 
 	return strings.Join(parts, ", ")
+}
+
+func (c *Cluster) eventsAbout(ctx context.Context) ([]eventsv1.Event, error) {
+	var events []eventsv1.Event
+	for _, namespace := range []string{c.namespace, metav1.NamespaceDefault} {
+		var list eventsv1.EventList
+		if err := c.client.List(ctx, &list, client.InNamespace(namespace)); err != nil {
+			return nil, err
+		}
+		for _, ev := range list.Items {
+			if namespace == c.namespace || !ev.CreationTimestamp.Before(&c.bootedAt) {
+				events = append(events, ev)
+			}
+		}
+	}
+
+	return events, nil
 }

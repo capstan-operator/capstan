@@ -343,3 +343,17 @@ func TestWriteStatusAutoSyncsObservedGenerationInCluster(t *testing.T) {
 		return s.Generation == 2 && s.Status.ObservedGeneration == 2
 	})
 }
+
+func TestAnEventOnAClusterScopedObjectIsFoundWhereTheAPIServerRecordsIt(t *testing.T) {
+	cluster := cachesWith(t, func(c *operator.Router) {
+		c.Reconcile(func(r *operator.Request, s *fixture.CacheSettings) *operator.Result {
+			r.Event(operator.Normal, "Seen", "settings %s seen", s.Name)
+
+			return nil
+		})
+	})
+	cluster.Create(&fixture.CacheSettings{Name: "cluster"})
+
+	cluster.AssertEvent("cluster", operator.Normal, "Seen")
+	cluster.AssertEventMessage("cluster", operator.Normal, "Seen", "settings cluster seen")
+}

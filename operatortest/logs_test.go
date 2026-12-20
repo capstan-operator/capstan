@@ -65,3 +65,13 @@ func TestLogsInAUnitReconcileAnswerFromWithLogs(t *testing.T) {
 		t.Fatalf("seen = %q, outcome %v", got, outcome.Result)
 	}
 }
+
+func TestTheLastLogsOfAPodWinSoATestCanChangeThemMidway(t *testing.T) {
+	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(tailOf).ReadsLogs() })
+	cluster.Pod("sessions-0").Logs("crashing")
+	cluster.Pod("sessions-0").Logs("recovered")
+
+	cluster.Create(cache(1))
+
+	cluster.AssertThat[fixture.Cache]("sessions", "the newest log", func(s *fixture.Cache) bool { return s.Status.Seen == "recovered" })
+}

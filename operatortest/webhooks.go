@@ -53,8 +53,9 @@ func (c *Cluster) installWebhooks(env environment) {
 		validating.Name += "-" + c.namespace
 		for i := range validating.Webhooks {
 			direct(&validating.Webhooks[i].ClientConfig)
+			validating.Webhooks[i].NamespaceSelector = c.scopedToTest(validating.Webhooks[i].NamespaceSelector)
 		}
-		validating.Webhooks = append(validating.Webhooks, validatingProbe(base, env.caData, "validating"))
+		validating.Webhooks = append(validating.Webhooks, validatingProbe(base, env.caData, c.probeKind("validating"), c.namespace))
 		created = append(created, validating)
 		probes = append(probes, "validating")
 	}
@@ -62,8 +63,9 @@ func (c *Cluster) installWebhooks(env environment) {
 		mutating.Name += "-" + c.namespace
 		for i := range mutating.Webhooks {
 			direct(&mutating.Webhooks[i].ClientConfig)
+			mutating.Webhooks[i].NamespaceSelector = c.scopedToTest(mutating.Webhooks[i].NamespaceSelector)
 		}
-		mutating.Webhooks = append(mutating.Webhooks, mutatingProbe(base, env.caData, "mutating"))
+		mutating.Webhooks = append(mutating.Webhooks, mutatingProbe(base, env.caData, c.probeKind("mutating"), c.namespace))
 		created = append(created, mutating)
 		probes = append(probes, "mutating")
 	}
@@ -83,25 +85,27 @@ const probeWebhook = "probe.capstan.test"
 
 const probeLabel = "capstan-webhook-probe"
 
-func validatingProbe(base string, caData []byte, kind string) admissionregistrationv1.ValidatingWebhook {
+func validatingProbe(base string, caData []byte, kind, namespace string) admissionregistrationv1.ValidatingWebhook {
 	return admissionregistrationv1.ValidatingWebhook{
 		Name:                    probeWebhook,
 		ClientConfig:            probeClientConfig(base+"/probe/"+kind, caData),
 		Rules:                   probeRules(),
 		FailurePolicy:           new(admissionregistrationv1.Fail),
 		ObjectSelector:          probeSelector(kind),
+		NamespaceSelector:       scopedTo(nil, namespace),
 		SideEffects:             new(admissionregistrationv1.SideEffectClassNone),
 		AdmissionReviewVersions: []string{"v1"},
 	}
 }
 
-func mutatingProbe(base string, caData []byte, kind string) admissionregistrationv1.MutatingWebhook {
+func mutatingProbe(base string, caData []byte, kind, namespace string) admissionregistrationv1.MutatingWebhook {
 	return admissionregistrationv1.MutatingWebhook{
 		Name:                    probeWebhook,
 		ClientConfig:            probeClientConfig(base+"/probe/"+kind, caData),
 		Rules:                   probeRules(),
 		FailurePolicy:           new(admissionregistrationv1.Fail),
 		ObjectSelector:          probeSelector(kind),
+		NamespaceSelector:       scopedTo(nil, namespace),
 		SideEffects:             new(admissionregistrationv1.SideEffectClassNone),
 		AdmissionReviewVersions: []string{"v1"},
 	}
@@ -122,11 +126,36 @@ func probeSelector(kind string) *metav1.LabelSelector {
 	return &metav1.LabelSelector{MatchLabels: map[string]string{probeLabel: kind}}
 }
 
+func (c *Cluster) probeKind(kind string) string { return kind + "." + c.namespace }
+
+func (c *Cluster) scopedToTest(selector *metav1.LabelSelector) *metav1.LabelSelector {
+	namespaces := []string{c.namespace}
+	if c.other != "" {
+		namespaces = append(namespaces, c.other)
+	}
+
+	return scopedTo(selector, namespaces...)
+}
+
+func scopedTo(selector *metav1.LabelSelector, namespaces ...string) *metav1.LabelSelector {
+	scoped := &metav1.LabelSelector{}
+	if selector != nil {
+		scoped = selector.DeepCopy()
+	}
+	scoped.MatchExpressions = append(scoped.MatchExpressions, metav1.LabelSelectorRequirement{
+		Key: namespaceNameLabel, Operator: metav1.LabelSelectorOpIn, Values: namespaces,
+	})
+
+	return scoped
+}
+
+const namespaceNameLabel = "kubernetes.io/metadata.name"
+
 func (c *Cluster) waitWebhookRouted(kind string) {
 	probe := &corev1.ConfigMap{
 		GenerateName: "webhook-probe-",
 		Namespace:    c.namespace,
-		Labels:       map[string]string{probeLabel: kind}}
+		Labels:       map[string]string{probeLabel: c.probeKind(kind)}}
 	c.eventually("the API server to call the "+kind+" webhooks", func(ctx context.Context) (bool, string) {
 		err := c.client.Create(ctx, probe.DeepCopy(), client.DryRunAll)
 		if err == nil {

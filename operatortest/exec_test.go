@@ -103,3 +103,15 @@ func TestAnAnswerOfAnotherPodDoesNotAnswerThisPod(t *testing.T) {
 		return ready != nil && ready.Reason == "ExecFailed" && strings.Contains(ready.Message, "sessions-0")
 	})
 }
+
+func TestTheLastAnswerToACommandWinsSoATestCanChangeItMidway(t *testing.T) {
+	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(probe).Execs() })
+	cluster.Pod("sessions-0").Answers("pg_isready", "starting")
+	cluster.Pod("sessions-0").Answers("pg_isready", "accepting connections")
+
+	cluster.Create(cache(1))
+
+	cluster.AssertThat[fixture.Cache]("sessions", "the newest answer", func(s *fixture.Cache) bool {
+		return s.Status.Seen == "accepting connections"
+	})
+}

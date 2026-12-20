@@ -3,6 +3,7 @@ package operatortest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +26,7 @@ func (f *execFake) Exec(_ context.Context, namespace, name, container string, co
 	line := strings.Join(command, " ")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, a := range f.answers {
+	for _, a := range slices.Backward(f.answers) {
 		if (a.pod == "" || a.pod == name) && (line == a.command || strings.HasPrefix(line, a.command+" ")) {
 			return a.output, nil
 		}
