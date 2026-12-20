@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,9 +30,15 @@ func withLogFields(ctx context.Context, subject client.Object) context.Context {
 
 const certStartupWindow = 30 * time.Second
 
+type scopedAttrs struct {
+	group string
+	attrs []slog.Attr
+}
+
 type contextHandler struct {
 	inner      slog.Handler
 	quietUntil time.Time
+	scopes     []scopedAttrs
 }
 
 func newContextHandler(inner slog.Handler) slog.Handler {
@@ -43,13 +50,16 @@ func (h contextHandler) Enabled(ctx context.Context, level slog.Level) bool {
 }
 
 func (h contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	h.inner = h.inner.WithAttrs(attrs)
+	h.scopes = append(slices.Clone(h.scopes), scopedAttrs{attrs: slices.Clone(attrs)})
 
 	return h
 }
 
 func (h contextHandler) WithGroup(name string) slog.Handler {
-	h.inner = h.inner.WithGroup(name)
+	if name == "" {
+		return h
+	}
+	h.scopes = append(slices.Clone(h.scopes), scopedAttrs{group: name})
 
 	return h
 }
@@ -64,27 +74,49 @@ func (h contextHandler) Handle(ctx context.Context, rec slog.Record) error {
 	fields, hasFields := ctx.Value(logFieldsKey{}).(logFields)
 	red := redactorOf(ctx)
 	span := trace.SpanContextFromContext(ctx)
-	if !hasFields && red == nil && !span.HasTraceID() {
+	if !hasFields && red == nil && !span.HasTraceID() && len(h.scopes) == 0 {
 		return h.inner.Handle(ctx, rec)
 	}
 
-	out := slog.NewRecord(rec.Time, rec.Level, red.apply(rec.Message), rec.PC)
+	var top []slog.Attr
 	if hasFields {
-		out.AddAttrs(slog.String("kind", fields.kind), slog.String("namespace", fields.namespace), slog.String("name", fields.name))
+		top = append(top, slog.String("kind", fields.kind), slog.String("namespace", fields.namespace), slog.String("name", fields.name))
 	}
 	if span.HasTraceID() {
-		out.AddAttrs(slog.String("trace_id", span.TraceID().String()))
+		top = append(top, slog.String("trace_id", span.TraceID().String()))
 		if span.HasSpanID() {
-			out.AddAttrs(slog.String("span_id", span.SpanID().String()))
+			top = append(top, slog.String("span_id", span.SpanID().String()))
 		}
 	}
+	inner := h.inner
+	if len(h.scopes) > 0 {
+		if len(top) > 0 {
+			inner = inner.WithAttrs(top)
+			top = nil
+		}
+		for _, scope := range h.scopes {
+			if scope.group != "" {
+				inner = inner.WithGroup(scope.group)
+
+				continue
+			}
+			redacted := make([]slog.Attr, len(scope.attrs))
+			for i, a := range scope.attrs {
+				redacted[i] = redactAttr(red, a)
+			}
+			inner = inner.WithAttrs(redacted)
+		}
+	}
+
+	out := slog.NewRecord(rec.Time, rec.Level, red.apply(rec.Message), rec.PC)
+	out.AddAttrs(top...)
 	rec.Attrs(func(a slog.Attr) bool {
 		out.AddAttrs(redactAttr(red, a))
 
 		return true
 	})
 
-	return h.inner.Handle(ctx, out)
+	return inner.Handle(ctx, out)
 }
 
 const (
@@ -148,6 +180,9 @@ func redactAttr(red *redactor, a slog.Attr) slog.Attr {
 			a.Value = slog.StringValue(red.apply(plain(v)))
 		case interface{ String() string }:
 			a.Value = slog.StringValue(red.apply(v.String()))
+		case nil:
+		default:
+			a.Value = slog.StringValue(red.apply(fmt.Sprint(v)))
 		}
 	}
 

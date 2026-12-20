@@ -132,6 +132,7 @@ func TestRulesThatDoNotFitTheFieldTypeFailValidate(t *testing.T) {
 		"max on a struct": {
 			schema.Max(1), func(s *spec) any { return &s.Storage }, "Max(1) needs a number, a slice or a string",
 		},
+		"pattern that does not compile":   {schema.Pattern("(a"), func(s *spec) any { return &s.Name }, "not a valid regular expression"},
 		"pattern on a number":             {schema.Pattern("x"), func(s *spec) any { return &s.Replicas }, "Pattern(\"x\") needs a string"},
 		"default of wrong kind":           {schema.Default("a"), func(s *spec) any { return &s.Replicas }, "does not fit a field of type int32"},
 		"default overflows":               {schema.Default(1 << 40), func(s *spec) any { return &s.Replicas }, "does not fit int32"},

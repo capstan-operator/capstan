@@ -435,6 +435,29 @@ func TestBuildCheckPassesAfterBuildAndFailsWhenAFileChangesIsMissingOrIsStale(t 
 	}
 }
 
+func TestBuildCheckFailsWhenAnAPISchemaSnapshotIsStaleOrMissing(t *testing.T) {
+	cluster := operatortest.New(t, cacheOptions())
+	dir := inTempProject(t)
+	cluster.Operator().Command("build").AssertSuccess()
+	snapshot := filepath.Join(dir, "api/v1/schema.json")
+
+	if err := os.WriteFile(snapshot, []byte("[]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stale := cluster.Operator().Command("build", "--check")
+	if err := os.Remove(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	missing := cluster.Operator().Command("build", "--check")
+
+	if stale.Code != 1 || !strings.Contains(stale.Stderr, "api/v1/schema.json: differs") {
+		t.Fatalf("stale: code=%d stderr=%q", stale.Code, stale.Stderr)
+	}
+	if missing.Code != 1 || !strings.Contains(missing.Stderr, "api/v1/schema.json: missing") {
+		t.Fatalf("missing: code=%d stderr=%q", missing.Code, missing.Stderr)
+	}
+}
+
 func TestBuildCheckWritesNothing(t *testing.T) {
 	cluster := operatortest.New(t, cacheOptions())
 	dir := inTempProject(t)
@@ -580,7 +603,7 @@ func TestBuildAcceptsAReleasedSchemaWhoseParentDefaultWasAnEmptyObject(t *testin
 	cluster.Operator().Command("build").AssertSuccess()
 	editReleasedSchema(t, dir, func(spec map[string]any) { spec["storage"].(map[string]any)["default"] = map[string]any{} })
 
-	cluster.Operator().Command("build", "--check").AssertSuccess()
+	cluster.Operator().Command("build").AssertSuccess()
 }
 
 func TestBuildStillFailsWhenTheDefaultOfAChildChanged(t *testing.T) {

@@ -287,3 +287,32 @@ func TestAMutatingWebhookSpanSaysWhetherItReturnedAPatch(t *testing.T) {
 		t.Fatalf("changed = %v, unchanged = %v", changed.Attributes, unchanged.Attributes)
 	}
 }
+
+func TestAPanickingWebhookStillEndsItsSpanAsFailed(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	handler := tracedWebhook("/convert", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }))
+
+	func() {
+		defer func() { _ = recover() }()
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodPost, "/convert", nil))
+	}()
+
+	if span := spanNamed(t, exporter, "webhook /convert"); span.Status.Code != codes.Error {
+		t.Fatalf("status = %v", span.Status)
+	}
+}
+
+func TestAReconcileThatPanicsStillEndsItsSpanAsFailed(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	r := &reconciler{gvk: schema.GroupVersionKind{Group: "example.com", Version: "v1", Kind: "Cache"}}
+
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = r.Reconcile(ctx, reconcile.Request{Name: "a"})
+	}()
+
+	spans := exporter.GetSpans()
+	if len(spans) != 1 || spans[0].Status.Code != codes.Error {
+		t.Fatalf("spans = %v", spans)
+	}
+}

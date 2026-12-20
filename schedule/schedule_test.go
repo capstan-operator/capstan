@@ -641,3 +641,19 @@ func TestRunnableNeedsLeaderElectionAndStopsCleanly(t *testing.T) {
 		t.Fatal("Start() did not stop after cancel")
 	}
 }
+
+func TestAHugeCronStepMatchesOnlyItsStartInsteadOfOverflowing(t *testing.T) {
+	s := schedule.New()
+	s.Call("huge", noop).Cron("1/9223372036854775807 * * * *")
+
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 8, 1))
+	if err != nil || due != 1 {
+		t.Fatalf("at minute 1: ran %d, err = %v", due, err)
+	}
+	if due, err := s.RunDue(t.Context(), utc(2026, time.January, 5, 8, 2)); err != nil || due != 0 {
+		t.Fatalf("at minute 2: ran %d, err = %v", due, err)
+	}
+}

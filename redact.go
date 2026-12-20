@@ -119,14 +119,33 @@ func (red *redactor) error(err error) error {
 // plain is err.Error() with the body of an HTTP client error left out.
 func plain(err error) string {
 	msg := err.Error()
-	if status, ok := errors.AsType[*httpclient.StatusError](err); ok {
-		msg = strings.Replace(msg, status.Error(), statusLine(status), 1)
-	}
-	if decode, ok := errors.AsType[*httpclient.DecodeError](err); ok {
-		msg = strings.Replace(msg, decode.Error(), fmt.Sprintf("the response from %s (%d) can't be decoded", decode.URL, decode.Status), 1)
+	for _, e := range errorTree(err) {
+		if status, ok := errors.AsType[*httpclient.StatusError](e); ok {
+			msg = strings.ReplaceAll(msg, status.Error(), statusLine(status))
+		}
+		if decode, ok := errors.AsType[*httpclient.DecodeError](e); ok {
+			msg = strings.ReplaceAll(msg, decode.Error(), fmt.Sprintf("the response from %s (%d) can't be decoded", decode.URL, decode.Status))
+		}
 	}
 
 	return msg
+}
+
+func errorTree(err error) []error {
+	if err == nil {
+		return nil
+	}
+	out := []error{err}
+	switch u := err.(type) { //nolint:errorlint // walks one level at a time
+	case interface{ Unwrap() []error }:
+		for _, e := range u.Unwrap() {
+			out = append(out, errorTree(e)...)
+		}
+	case interface{ Unwrap() error }:
+		out = append(out, errorTree(u.Unwrap())...)
+	}
+
+	return out
 }
 
 func statusLine(e *httpclient.StatusError) string {
