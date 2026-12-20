@@ -68,20 +68,20 @@ func watchOrWarm(mgr manager.Manager, c *builder.Builder, tracker *readTracker, 
 	return c, mgr.Add(warmInformer(mgr, obj))
 }
 
-func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManager string, members *memberRegistry) error {
+func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManager, group string, members *memberRegistry) error {
 	subject := b.newSubject()
 	gvk, err := apiutil.GVKForObject(subject, mgr.GetScheme())
 	if err != nil {
 		return fmt.Errorf("%T is not registered, call operator.Register: %w", subject, err)
 	}
 
-	var finalizer string
-	if b.finalize != nil {
-		finalizer = gvk.Group + "/finalizer"
+	finalizer, memberFinalizer, err := b.finalizerNames(gvk, group, fieldManager)
+	if err != nil {
+		return err
 	}
 	predicates := []predicate.Predicate{ignoreStatusOnlyUpdates()}
 	if b.selector != nil || len(b.annotations) > 0 {
-		predicates = append(predicates, b.admitted(finalizer, gvk.Group+"/members"))
+		predicates = append(predicates, b.admitted(finalizer, memberFinalizer))
 	}
 
 	tracker := newReadTracker()
@@ -129,7 +129,7 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 			kinds[i] = memberKind{typ: k.typ.String(), new: k.new}
 		}
 		sub := members.subscribe(gvk.Group, gvk.Kind, kinds, b.memberReadKinds(), tracker)
-		rec.members, rec.memberFinalizer, rec.gvk = members, gvk.Group+"/members", gvk
+		rec.members, rec.memberFinalizer, rec.gvk = members, memberFinalizer, gvk
 		c = c.WatchesRawSource(source.Channel(sub.events, rec.memberHandler()))
 	}
 
@@ -138,6 +138,28 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 	}
 
 	return c.Complete(rec)
+}
+
+func (b *Binding) finalizerNames(gvk schema.GroupVersionKind, group, name string) (string, string, error) {
+	prefix, err := finalizerPrefix(gvk, group, name, b.finalize != nil || b.members)
+	if err != nil {
+		return "", "", err
+	}
+	var finalizer string
+	if b.finalize != nil {
+		finalizer = prefix + "/finalizer"
+	}
+
+	return finalizer, prefix + "/members", nil
+}
+
+func finalizerPrefix(gvk schema.GroupVersionKind, group, name string, needed bool) (string, error) {
+	prefix := cmp.Or(gvk.Group, group, name)
+	if prefix == "" && needed {
+		return "", fmt.Errorf("%s needs a finalizer name: set Options.Group or Options.Name", gvk.Kind)
+	}
+
+	return prefix, nil
 }
 
 func (b *Binding) kinds() (client.Object, []client.Object, []client.Object, []client.Object) {
@@ -221,6 +243,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
 		if apierrors.IsNotFound(err) {
 			r.tracker.drop(req.NamespacedName)
+			r.limiter().Forget(req)
 			tr.forget()
 		}
 
@@ -228,6 +251,7 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 	}
 	if !r.binding.admits(obj, r.finalizer, r.memberFinalizer) {
 		r.tracker.drop(req.NamespacedName)
+		r.limiter().Forget(req)
 		tr.forget()
 
 		return reconcile.Result{}, nil
@@ -310,13 +334,14 @@ func (r *reconciler) runDeletion(ctx context.Context, req reconcile.Request, obj
 	}
 	if r.binding.finalize == nil {
 		r.tracker.drop(req.NamespacedName)
+		r.limiter().Forget(req)
 		tr.forget()
 
 		return reconcile.Result{}, nil
 	}
 	tr.phase(PhaseFinalize)
 
-	return r.runFinalizer(ctx, obj, tr)
+	return r.runFinalizer(ctx, req, obj, tr)
 }
 
 func (r *reconciler) addFinalizer(ctx context.Context, obj client.Object) error {
@@ -441,8 +466,10 @@ func (r *reconciler) limiter() workqueue.TypedRateLimiter[reconcile.Request] {
 	return r.backoff
 }
 
-func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *traceRun) (reconcile.Result, error) {
+func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, obj client.Object, tr *traceRun) (reconcile.Result, error) {
 	if !controllerutil.ContainsFinalizer(obj, r.finalizer) {
+		r.limiter().Forget(req)
+
 		return reconcile.Result{}, nil
 	}
 
@@ -452,12 +479,19 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 		return reconcile.Result{}, err
 	}
 
+	if err := r.awaitMembers(ctx); err != nil {
+		return reconcile.Result{}, err
+	}
 	request, reads := r.request(ctx, obj, owned, tr)
 	defer reads.finish()
 	result := r.binding.finalize(request, obj)
 	if result == nil {
 		result = &Result{}
 	}
+	if result.misuse == "" && len(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())) > 0 {
+		result.misuse = "Finalize ignores Apply, Patch and To: return Delete and Release"
+	}
+	r.reportMisuse(ctx, result)
 	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched)...)
 	r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events))
 	if result.err == nil {
@@ -482,6 +516,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 		if err != nil {
 			return reconcile.Result{}, fmt.Errorf("remove finalizer %s: %w", r.finalizer, err)
 		}
+		r.limiter().Forget(req)
 
 		return reconcile.Result{}, nil
 	}
@@ -496,7 +531,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, obj client.Object, tr *tr
 		return reconcile.Result{}, err
 	}
 
-	return reconcile.Result{RequeueAfter: result.Requeue()}, nil
+	return r.next(req, result, tr), nil
 }
 
 func (r *reconciler) recordEvents(ctx context.Context, red *redactor, obj client.Object, evs []Event) {
@@ -937,7 +972,8 @@ func ignoreStatusOnlyUpdates() predicate.Predicate {
 		}
 		oldObj, newObj := e.ObjectOld, e.ObjectNew
 
-		return oldObj.GetGeneration() != newObj.GetGeneration() ||
+		return oldObj.GetGeneration() == 0 && newObj.GetGeneration() == 0 ||
+			oldObj.GetGeneration() != newObj.GetGeneration() ||
 			!equality.Semantic.DeepEqual(oldObj.GetLabels(), newObj.GetLabels()) ||
 			!equality.Semantic.DeepEqual(oldObj.GetAnnotations(), newObj.GetAnnotations()) ||
 			!slices.Equal(oldObj.GetFinalizers(), newObj.GetFinalizers()) ||
