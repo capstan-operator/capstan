@@ -1,9 +1,12 @@
 package operator
 
 import (
+	"context"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -127,4 +130,22 @@ func TestDeleteWithTheWrongNumberOfValuesPanicsAsWithDoes(t *testing.T) {
 		}
 	}()
 	g.Delete(ctx, "a", "b")
+}
+
+func TestAnApplicationRegistryIsReleasedOnceNothingUsesIt(t *testing.T) {
+	c := Counter("operator_released_total", "Test.")
+	released := func() weak.Pointer[prometheus.Registry] {
+		registry := prometheus.NewRegistry()
+		c.With(WithMetricsRegistry(context.Background(), registry)).Inc()
+
+		return weak.Make(registry)
+	}()
+
+	for range 5 {
+		runtime.GC()
+	}
+
+	if released.Value() != nil {
+		t.Fatal("the registry is still referenced after its application is gone")
+	}
 }

@@ -215,9 +215,13 @@ func (r *reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 	gvk := r.gvkOf()
 	ctx, span := startReconcileSpan(ctx, gvk, req)
 	tr := newTraceRun(ctx, req, gvk)
-	res, err := r.run(ctx, req, tr)
-	tr.finish(res, err)
-	endReconcileSpan(span, res, err)
+	var res reconcile.Result
+	err := errReconcilePanicked
+	defer func() {
+		tr.finish(res, err)
+		endReconcileSpan(span, res, err)
+	}()
+	res, err = r.run(ctx, req, tr)
 
 	return res, err
 }
@@ -286,15 +290,15 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 
 	applied, err := r.applyResult(ctx, obj, owned, result, tr)
 	if err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 	memberState, err := r.reconcileMembers(ctx, obj, before, result, tr)
 	if err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 
 	if err := r.writeOutcome(ctx, request, before, obj, result, applied, memberState, tr); err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, request.redactor.error(err)
 	}
 
 	return r.next(req, result, tr), nil

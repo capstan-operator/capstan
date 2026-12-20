@@ -37,7 +37,7 @@ func memberAccess(opts Options) (scopedAccess, error) {
 		}
 		for _, k := range b.memberKindReads {
 			group, resource := resourceOfKind(k.gvk)
-			need.ofKind(k.gvk).allow(group, resource, readVerbs...)
+			need.ofKind(k).allow(group, resource, readVerbs...)
 		}
 		if b.memberLogs {
 			need.namespaced.allow("", "pods/log", "get")

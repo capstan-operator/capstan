@@ -94,8 +94,9 @@ type Binding struct {
 }
 
 type kindRead struct {
-	gvk   schema.GroupVersionKind
-	watch bool
+	gvk     schema.GroupVersionKind
+	watch   bool
+	cluster bool
 }
 
 func (b *Binding) newSubject() client.Object {
@@ -254,20 +255,35 @@ func (b *Binding) ReadsAllKinds() *Binding {
 	return b
 }
 
-func (b *Binding) readKinds(gvks []schema.GroupVersionKind, watch bool) *Binding {
-	b.kindReads = withKindReads(b.kindReads, gvks, watch)
+// ReadsClusterKind is ReadsKind for cluster-scoped kinds the scheme does not know. Build puts the read permission in the ClusterRole.
+func (b *Binding) ReadsClusterKind(gvks ...schema.GroupVersionKind) *Binding {
+	b.kindReads = withKindReads(b.kindReads, gvks, false, true)
 
 	return b
 }
 
-func withKindReads(reads []kindRead, gvks []schema.GroupVersionKind, watch bool) []kindRead {
+// WatchesClusterKind is WatchesKind for cluster-scoped kinds the scheme does not know.
+func (b *Binding) WatchesClusterKind(gvks ...schema.GroupVersionKind) *Binding {
+	b.kindReads = withKindReads(b.kindReads, gvks, true, true)
+
+	return b
+}
+
+func (b *Binding) readKinds(gvks []schema.GroupVersionKind, watch bool) *Binding {
+	b.kindReads = withKindReads(b.kindReads, gvks, watch, false)
+
+	return b
+}
+
+func withKindReads(reads []kindRead, gvks []schema.GroupVersionKind, watch, cluster bool) []kindRead {
 	for _, gvk := range gvks {
 		if i := slices.IndexFunc(reads, func(k kindRead) bool { return k.gvk == gvk }); i >= 0 {
 			reads[i].watch = reads[i].watch || watch
+			reads[i].cluster = reads[i].cluster || cluster
 
 			continue
 		}
-		reads = append(reads, kindRead{gvk: gvk, watch: watch})
+		reads = append(reads, kindRead{gvk: gvk, watch: watch, cluster: cluster})
 	}
 
 	return reads
@@ -327,14 +343,14 @@ func (b *Binding) WatchesInMembers[U any, PU interface {
 // ReadsKindInMembers declares that the reconcile reads objects of these kinds in members with GetKind and ListKind of Request.Member, without a Go type.
 // A change does not run the reconcile again.
 func (b *Binding) ReadsKindInMembers(gvks ...schema.GroupVersionKind) *Binding {
-	b.memberKindReads = withKindReads(b.memberKindReads, gvks, false)
+	b.memberKindReads = withKindReads(b.memberKindReads, gvks, false, false)
 
 	return b
 }
 
 // WatchesKindInMembers is ReadsKindInMembers, and a change to an object of these kinds in a member reconciles again the subjects that read it last time.
 func (b *Binding) WatchesKindInMembers(gvks ...schema.GroupVersionKind) *Binding {
-	b.memberKindReads = withKindReads(b.memberKindReads, gvks, true)
+	b.memberKindReads = withKindReads(b.memberKindReads, gvks, true, false)
 
 	return b
 }

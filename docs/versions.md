@@ -70,7 +70,7 @@ Remove the old field in the next version. See [deprecating a field](rules.md#dep
 <a name="catching-breaking-changes"></a>
 ## Catching breaking changes
 
-`capstan build` compares your types with `api/<version>/schema.json`, the schema it wrote the last time it succeeded. It fails when a field is removed, changes type or changes default inside the same version. Commit these files with your code.
+`capstan build` compares your types with `api/<version>/schema.json`, the schema it wrote the last time it succeeded. It fails when a field is removed, changes type or changes default inside the same version. Commit these files with your code. The guard also checks CEL rules, `Immutable()`, `format`, int-or-string, preserve-unknown-fields and list-map-keys: adding or changing one is breaking, and removing a rule is allowed.
 
 ```shell
 capstan build

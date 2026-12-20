@@ -20,7 +20,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/capstan-operator/capstan/crd"
 	"github.com/capstan-operator/capstan/date"
 	"github.com/capstan-operator/capstan/internal/scope"
 	"github.com/capstan-operator/capstan/schedule"
@@ -54,6 +53,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err != nil {
 		return fmt.Errorf("cannot start: %w", err)
 	}
+	defer flushTracing(ctx)
 	logOnce.Do(func() { log.SetLogger(logr.FromSlogHandler(slog.Default().Handler())) })
 	if err := checkRequiredServed(cfg, opts); err != nil {
 		return err
@@ -85,8 +85,6 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if err := attachCluster(ctx, mgr, cfg); err != nil {
 		return err
 	}
-
-	defer flushTracing(ctx)
 
 	return mgr.Start(clientCtx)
 }
@@ -274,7 +272,7 @@ func serves(ctx context.Context) bool {
 func hasClusterScopedSubject(opts Options) bool {
 	for _, b := range bindingsOf(opts) {
 		subject, _, _, _ := b.kinds()
-		if crd.ScopeOf(subject) == crd.Cluster {
+		if clusterScoped(subject) {
 			return true
 		}
 	}

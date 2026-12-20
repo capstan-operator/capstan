@@ -626,3 +626,25 @@ func TestAServerThatAnswersHealthzWithAnErrorIsNotTakenForTheOperator(t *testing
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestExplainOfAKindTwoGroupsShareAsksForTheGroupInsteadOfPickingOne(t *testing.T) {
+	store := newTraceStore(10)
+	store.add(subjectKey{"a.example.com", "Lantern", "default", "porch"}, lanternTrace("True", "Ready"))
+	store.add(subjectKey{"b.example.com", "Lantern", "default", "porch"}, lanternTrace("True", "Ready"))
+	h := &healthServer{store: store, elected: func() bool { return true }, now: time.Now}
+
+	for range 20 {
+		rec := httptest.NewRecorder()
+		h.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, explainPath+"?kind=Lantern&namespace=default&name=porch", nil))
+
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "a.example.com, b.example.com") {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	h.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, explainPath+"?kind=Lantern&group=b.example.com&namespace=default&name=porch", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with the group: code=%d body=%s", rec.Code, rec.Body)
+	}
+}

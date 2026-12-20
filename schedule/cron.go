@@ -163,6 +163,9 @@ func parsePart(part string, spec fieldSpec) (uint64, error) {
 			bit = 0
 		}
 		mask |= uint64(1) << bit
+		if v > end-step {
+			break
+		}
 	}
 
 	return mask, nil
