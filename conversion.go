@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/version"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -175,13 +176,17 @@ func convertStep(set *kindSet, in, out client.Object, fn func(in, out client.Obj
 	lost := map[string]json.RawMessage{}
 	transfer(fields, reflect.ValueOf(out).Elem(), "", lost)
 	if !down {
-		if err := restoreFields(out, kept); err != nil {
+		if err := restoreFields(in, out, kept); err != nil {
 			return err
 		}
 	}
 	fn(in, out)
 	if down {
-		maps.Copy(kept, lost)
+		for path, raw := range lost {
+			if isSpecPath(path) {
+				kept[path] = raw
+			}
+		}
 	}
 
 	return storeFields(out, key, kept)
@@ -221,10 +226,20 @@ func storeFields(out client.Object, key string, kept map[string]json.RawMessage)
 	return nil
 }
 
-func restoreFields(out client.Object, kept map[string]json.RawMessage) error {
+func isSpecPath(path string) bool {
+	return strings.HasPrefix(path, "spec.")
+}
+
+func restoreFields(in, out client.Object, kept map[string]json.RawMessage) error {
 	value := reflect.ValueOf(out).Elem()
+	source := reflect.TypeOf(in).Elem()
 	for _, path := range slices.Sorted(maps.Keys(kept)) {
-		if !hasPath(value.Type(), strings.Split(path, ".")) {
+		segments := strings.Split(path, ".")
+		if !isSpecPath(path) || hasPath(source, segments) {
+			delete(kept, path)
+			continue
+		}
+		if !hasPath(value.Type(), segments) {
 			continue
 		}
 		nested, err := nestedFields(strings.Split(path, "."), kept[path])
@@ -268,21 +283,18 @@ func jsonFields(t reflect.Type) map[string][]int {
 	out := map[string][]int{}
 	for sf := range t.Fields() {
 		name, opts, _ := strings.Cut(sf.Tag.Get("json"), ",")
-		switch {
-		case name == "-" && opts == "":
+		if name == "-" && opts == "" {
 			continue
-		case !sf.IsExported() && !sf.Anonymous:
-			continue
-		case opts == "inline" || sf.Anonymous && name == "":
-			inner := sf.Type
-			if inner.Kind() == reflect.Pointer {
-				continue
-			}
+		}
+		if inner, ok := inlinedStruct(sf, name, opts); ok {
 			for key, index := range jsonFields(inner) {
 				if _, taken := out[key]; !taken {
 					out[key] = append([]int{sf.Index[0]}, index...)
 				}
 			}
+			continue
+		}
+		if !sf.IsExported() {
 			continue
 		}
 		if name == "" {
@@ -292,6 +304,21 @@ func jsonFields(t reflect.Type) map[string][]int {
 	}
 
 	return out
+}
+
+func inlinedStruct(sf reflect.StructField, name, opts string) (reflect.Type, bool) {
+	inner := sf.Type
+	if inner.Kind() == reflect.Pointer {
+		inner = inner.Elem()
+	}
+	if inner.Kind() != reflect.Struct || opts != "inline" && (!sf.Anonymous || name != "") {
+		return nil, false
+	}
+	if !sf.IsExported() && (!sf.Anonymous || sf.Type.Kind() == reflect.Pointer) {
+		return nil, false
+	}
+
+	return inner, true
 }
 
 func hasPath(t reflect.Type, path []string) bool {
@@ -319,7 +346,7 @@ func transfer(fields map[string]json.RawMessage, out reflect.Value, prefix strin
 			lost[path] = raw
 			continue
 		}
-		field := out.FieldByIndex(index)
+		field := allocatedField(out, index)
 		if !field.CanSet() {
 			continue
 		}
@@ -329,6 +356,20 @@ func transfer(fields map[string]json.RawMessage, out reflect.Value, prefix strin
 		}
 		copyLeaf(raw, field)
 	}
+}
+
+func allocatedField(v reflect.Value, index []int) reflect.Value {
+	for i, x := range index {
+		if i > 0 && v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				v.Set(reflect.New(v.Type().Elem()))
+			}
+			v = v.Elem()
+		}
+		v = v.Field(x)
+	}
+
+	return v
 }
 
 func transferNested(raw json.RawMessage, field reflect.Value, path string, lost map[string]json.RawMessage) {
@@ -363,7 +404,7 @@ func (s *kindSet) verifyConversions() error {
 		byKind[key] = append(byKind[key], t)
 	}
 
-	var errs []error
+	errs := s.misdirectedLinks()
 	for kind, versions := range byKind {
 		if len(versions) < 2 {
 			continue
@@ -383,4 +424,24 @@ func (s *kindSet) verifyConversions() error {
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 
 	return errors.Join(errs...)
+}
+
+func (s *kindSet) misdirectedLinks() []error {
+	var errs []error
+	for _, l := range s.links {
+		older, okOld := s.groupVersionOf(reflect.New(l.older.Elem()).Interface().(client.Object))
+		newer, okNew := s.groupVersionOf(reflect.New(l.newer.Elem()).Interface().(client.Object))
+		if !okOld || !okNew {
+			continue
+		}
+		oldKind, newKind := l.older.Elem().Name(), l.newer.Elem().Name()
+		switch {
+		case older.Group != newer.Group || oldKind != newKind:
+			errs = append(errs, fmt.Errorf("operator.Converts links %s %s and %s %s, which are not versions of one kind: link two versions of the same kind", older, oldKind, newer, newKind))
+		case version.CompareKubeAwareVersionStrings(older.Version, newer.Version) >= 0:
+			errs = append(errs, fmt.Errorf("operator.Converts links %s to %s of %s, but the first type argument must be the older version: swap the type arguments and the functions", older.Version, newer.Version, oldKind))
+		}
+	}
+
+	return errs
 }
