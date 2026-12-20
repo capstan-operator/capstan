@@ -1,9 +1,11 @@
 package operator
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
@@ -69,7 +71,7 @@ func (h *admissionHandler) newEvent(obj client.Object, ev Event, message string)
 	instance, _ := os.Hostname()
 
 	return &eventsv1.Event{
-		GenerateName: obj.GetName() + "-", Namespace: namespace,
+		GenerateName: cmp.Or(obj.GetName(), obj.GetGenerateName(), strings.ToLower(gvk.Kind)) + "-", Namespace: namespace,
 		EventTime: metav1.NowMicro(),
 		Regarding: corev1.ObjectReference{
 			APIVersion: gvk.GroupVersion().String(), Kind: gvk.Kind, Name: obj.GetName(), Namespace: obj.GetNamespace(),

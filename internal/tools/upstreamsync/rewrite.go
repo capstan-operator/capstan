@@ -14,14 +14,17 @@ const upstreamModule = "go.laravel.com"
 
 type rewriteRule struct{ From, To string }
 
-func applyRules(text string, rules []rewriteRule) string {
+func applyRules(text string, rules []rewriteRule, hits map[string]bool) string {
 	for _, r := range rules {
+		if strings.Contains(text, r.From) {
+			hits[r.From] = true
+		}
 		text = strings.ReplaceAll(text, r.From, r.To)
 	}
 	return text
 }
 
-func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule) ([]byte, error) {
+func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule, hits map[string]bool) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, filename, src, parser.ParseComments)
 	if err != nil {
@@ -34,7 +37,7 @@ func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule
 		if !ok || lit.Kind != token.STRING {
 			return true
 		}
-		updated, err := rewriteLiteral(lit, localModule, rules)
+		updated, err := rewriteLiteral(lit, localModule, rules, hits)
 		if err != nil {
 			failure = err
 			return false
@@ -45,7 +48,7 @@ func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule
 	if failure != nil {
 		return nil, failure
 	}
-	if rewriteComments(file, rules) {
+	if rewriteComments(file, rules, hits) {
 		changed = true
 	}
 	if !changed {
@@ -58,7 +61,7 @@ func rewriteSource(src []byte, filename, localModule string, rules []rewriteRule
 	return out.Bytes(), nil
 }
 
-func rewriteLiteral(lit *ast.BasicLit, localModule string, rules []rewriteRule) (bool, error) {
+func rewriteLiteral(lit *ast.BasicLit, localModule string, rules []rewriteRule, hits map[string]bool) (bool, error) {
 	value, err := strconv.Unquote(lit.Value)
 	if err != nil {
 		return false, err
@@ -67,7 +70,7 @@ func rewriteLiteral(lit *ast.BasicLit, localModule string, rules []rewriteRule) 
 	if value == upstreamModule || strings.HasPrefix(value, upstreamModule+"/") {
 		updated = localModule + strings.TrimPrefix(value, upstreamModule)
 	}
-	updated = applyRules(updated, rules)
+	updated = applyRules(updated, rules, hits)
 	if updated == value {
 		return false, nil
 	}
@@ -79,11 +82,11 @@ func rewriteLiteral(lit *ast.BasicLit, localModule string, rules []rewriteRule) 
 	return true, nil
 }
 
-func rewriteComments(file *ast.File, rules []rewriteRule) bool {
+func rewriteComments(file *ast.File, rules []rewriteRule, hits map[string]bool) bool {
 	changed := false
 	for _, group := range file.Comments {
 		for _, c := range group.List {
-			if updated := applyRules(c.Text, rules); updated != c.Text {
+			if updated := applyRules(c.Text, rules, hits); updated != c.Text {
 				c.Text = updated
 				changed = true
 			}

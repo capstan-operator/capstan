@@ -152,3 +152,20 @@ func TestSettingsUseTheOnlyVersionOfTheProject(t *testing.T) {
 		t.Errorf("GenerateSettings() = %v, want %v", written, want)
 	}
 }
+
+func TestSettingsTakesTheModuleFromGoMod(t *testing.T) {
+	root := project(t, emptyControllers)
+	write(t, root, "api/v1/groupversion.go", groupVersion)
+
+	settings, err := NewSettings(root, "LimitsSettings", "", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := settings.GenerateSettings(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if bootstrap := read(t, root, "bootstrap/app.go"); !strings.Contains(bootstrap, `"app/api/v1"`) {
+		t.Errorf("bootstrap/app.go lacks the import of app/api/v1:\n%s", bootstrap)
+	}
+}

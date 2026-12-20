@@ -37,6 +37,9 @@ type listing struct {
 }
 
 func addElement(src []byte, l listing) ([]byte, error) {
+	if l.module == "" {
+		return nil, refuse("the module path is empty, so the import of "+l.label+" would be invalid", "run the command from the root of your operator, where go.mod declares the module")
+	}
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, bootstrapFile, src, parser.ParseComments)
 	if err != nil {
@@ -47,7 +50,7 @@ func addElement(src []byte, l listing) ([]byte, error) {
 		return nil, refuse(bootstrapFile+" has no operator.Options value", "declare func Options() operator.Options { return operator.Options{...} } in "+bootstrapFile)
 	}
 
-	imports := existingImports(file)
+	imports := existingImports(fset, src, file)
 	for _, want := range []string{frameworkImport, l.pkgPath} {
 		if !slices.ContainsFunc(imports, func(i importSpec) bool { return i.path == want }) {
 			imports = append(imports, importSpec{path: want})
@@ -55,10 +58,13 @@ func addElement(src []byte, l listing) ([]byte, error) {
 	}
 
 	list, listed := listOf(options, l.field)
+	if !listed && fieldOf(options, l.field) != nil {
+		return nil, refuse(fmt.Sprintf("%s sets %s to an expression that is not a list literal, so %s cannot be added to it", bootstrapFile, l.field, l.label), fmt.Sprintf("write %s as a []%s.%s{...} literal in %s, or add the line yourself", l.field, frameworkPkg, l.elem, bootstrapFile))
+	}
 	if listed && bytes.Contains(src[fset.Position(list.Pos()).Offset:fset.Position(list.End()).Offset], []byte(l.line)) {
 		return nil, refuse(fmt.Sprintf("%s already lists %s in %s", bootstrapFile, l.label, l.field), "it is already there: pick another name")
 	}
-	edits := []edit{fieldEdit(fset, options, list, listed, l), importEdit(fset, file, imports, l.module)}
+	edits := append([]edit{fieldEdit(fset, options, list, listed, l)}, importEdits(fset, src, file, imports, l.module)...)
 	sort.Slice(edits, func(i, j int) bool { return edits[i].from > edits[j].from })
 
 	out := bytes.Clone(src)

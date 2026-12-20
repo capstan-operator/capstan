@@ -2,6 +2,8 @@ package scaffold
 
 import (
 	"errors"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -120,5 +122,67 @@ func TestAddControllerRefusesSourceThatDoesNotParse(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "cannot parse") {
 		t.Errorf("AddController(%q) error = %v, want it to contain %q", "package", err, "cannot parse")
+	}
+}
+
+func TestAddControllerMergesSeveralImportBlocksWithoutDuplicatesOrLostComments(t *testing.T) {
+	src := "package controllers\n\nimport (\n\t// the framework\n\t\"github.com/capstan-operator/capstan\"\n)\n\nimport corev1 \"k8s.io/api/core/v1\" // pods\n\nimport (\n\t\"app/controllers/cache\"\n\t\"github.com/capstan-operator/capstan\"\n)\n\nfunc All(c *operator.Router, cfg *operator.Config) {\n\tc.Reconcile(cache.Reconcile).Owns[corev1.Pod]()\n}\n"
+
+	got, err := AddController([]byte(src), database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := strings.Count(string(got), "import "); n != 1 {
+		t.Errorf("AddController() left %d import declarations, want 1:\n%s", n, got)
+	}
+	for _, want := range []string{"// the framework\n\t\"github.com/capstan-operator/capstan\"", `corev1 "k8s.io/api/core/v1" // pods`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("AddController() lacks %q:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(string(got), `"github.com/capstan-operator/capstan"`); n != 1 {
+		t.Errorf("AddController() imports the framework %d times, want 1:\n%s", n, got)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "", got, 0); err != nil {
+		t.Errorf("AddController() wrote source that does not parse: %v\n%s", err, got)
+	}
+}
+
+func TestAddControllerCallsTheRouterByTheNameAllGivesIt(t *testing.T) {
+	src := "package controllers\n\nimport \"github.com/capstan-operator/capstan\"\n\nfunc All(router *operator.Router, cfg *operator.Config) {}\n"
+
+	got, err := AddController([]byte(src), database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(got), "router.Reconcile(database.Reconcile)") {
+		t.Errorf("AddController() does not call the router by its name:\n%s", got)
+	}
+}
+
+func TestAddControllerRefusesAnAllWithoutARouterName(t *testing.T) {
+	src := "package controllers\n\nfunc All(_ *operator.Router, _ *operator.Config) {}\n"
+
+	_, err := AddController([]byte(src), database(t))
+
+	if err == nil || !strings.Contains(err.Error(), "does not name its router parameter") {
+		t.Errorf("AddController() error = %v, want it to contain %q", err, "does not name its router parameter")
+	}
+}
+
+func TestAddControllerRefusesAKindWhosePackageNameIsAParameterOfAll(t *testing.T) {
+	src := "package controllers\n\nfunc All(router *operator.Router, cache *operator.Config) {}\n"
+	r, err := NewResource("Cache", "db.acme.io", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Module = "app"
+
+	_, err = AddController([]byte(src), r)
+
+	if err == nil || !strings.Contains(err.Error(), "a parameter of All") {
+		t.Errorf("AddController() error = %v, want it to contain %q", err, "a parameter of All")
 	}
 }
