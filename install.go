@@ -104,9 +104,9 @@ func (i install) execute(ctx context.Context, c *console.Console, f installFlags
 }
 
 func (i install) installLocalWebhooks(ctx context.Context, c *console.Console, rawURL, certDir string, printOnly bool) error {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Path != "" {
-		return fmt.Errorf("--webhook-url %q must look like https://host:port", rawURL)
+	u, err := parseLocalWebhookURL(rawURL)
+	if err != nil {
+		return err
 	}
 	ca, err := ensureLocalCertificates(certDir, u.Hostname(), time.Now())
 	if err != nil {
@@ -126,7 +126,20 @@ func (i install) installLocalWebhooks(ctx context.Context, c *console.Console, r
 		return err
 	}
 
-	return applyAll(ctx, c, cfg, i.opts.Name, data)
+	if err := applyAll(ctx, c, cfg, i.opts.Name, data); err != nil {
+		return err
+	}
+
+	return removeStaleLocalWebhooks(ctx, cfg, i.opts)
+}
+
+func parseLocalWebhookURL(rawURL string) (*url.URL, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil {
+		return nil, fmt.Errorf("--webhook-url %q must look like https://host:port", rawURL)
+	}
+
+	return u, nil
 }
 
 func applyAll(ctx context.Context, c *console.Console, cfg *rest.Config, fieldManager string, data []byte) error {

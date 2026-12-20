@@ -277,19 +277,18 @@ func validatingConfigOf(t *testing.T, opts Options) *admissionregistrationv1.Val
 func TestEachCombinationOfOperationsGivesTheMatchingRuleAndSideEffects(t *testing.T) {
 	create, update, del := admissionregistrationv1.Create, admissionregistrationv1.Update, admissionregistrationv1.Delete
 	tests := []struct {
-		name  string
-		pick  func(*Webhook) *Webhook
-		want  []admissionregistrationv1.OperationType
-		dryOK bool
+		name string
+		pick func(*Webhook) *Webhook
+		want []admissionregistrationv1.OperationType
 	}{
-		{"none", func(w *Webhook) *Webhook { return w }, []admissionregistrationv1.OperationType{create, update}, false},
-		{"create", (*Webhook).OnCreate, []admissionregistrationv1.OperationType{create}, false},
-		{"update", (*Webhook).OnUpdate, []admissionregistrationv1.OperationType{update}, false},
-		{"delete", (*Webhook).OnDelete, []admissionregistrationv1.OperationType{del}, true},
-		{"create and update", func(w *Webhook) *Webhook { return w.OnCreate().OnUpdate() }, []admissionregistrationv1.OperationType{create, update}, false},
-		{"create and delete", func(w *Webhook) *Webhook { return w.OnDelete().OnCreate() }, []admissionregistrationv1.OperationType{create, del}, true},
-		{"update and delete", func(w *Webhook) *Webhook { return w.OnUpdate().OnDelete() }, []admissionregistrationv1.OperationType{update, del}, true},
-		{"all three", func(w *Webhook) *Webhook { return w.OnDelete().OnUpdate().OnCreate() }, []admissionregistrationv1.OperationType{create, update, del}, true},
+		{"none", func(w *Webhook) *Webhook { return w }, []admissionregistrationv1.OperationType{create, update}},
+		{"create", (*Webhook).OnCreate, []admissionregistrationv1.OperationType{create}},
+		{"update", (*Webhook).OnUpdate, []admissionregistrationv1.OperationType{update}},
+		{"delete", (*Webhook).OnDelete, []admissionregistrationv1.OperationType{del}},
+		{"create and update", func(w *Webhook) *Webhook { return w.OnCreate().OnUpdate() }, []admissionregistrationv1.OperationType{create, update}},
+		{"create and delete", func(w *Webhook) *Webhook { return w.OnDelete().OnCreate() }, []admissionregistrationv1.OperationType{create, del}},
+		{"update and delete", func(w *Webhook) *Webhook { return w.OnUpdate().OnDelete() }, []admissionregistrationv1.OperationType{update, del}},
+		{"all three", func(w *Webhook) *Webhook { return w.OnDelete().OnUpdate().OnCreate() }, []admissionregistrationv1.OperationType{create, update, del}},
 	}
 	var rendered strings.Builder
 	for _, tt := range tests {
@@ -303,12 +302,8 @@ func TestEachCombinationOfOperationsGivesTheMatchingRuleAndSideEffects(t *testin
 			if diff := cmp.Diff(tt.want, wh.Rules[0].Operations); diff != "" {
 				t.Fatalf("operations mismatch (-want +got):\n%s", diff)
 			}
-			wantEffects := admissionregistrationv1.SideEffectClassNone
-			if tt.dryOK {
-				wantEffects = admissionregistrationv1.SideEffectClassNoneOnDryRun
-			}
-			if *wh.SideEffects != wantEffects {
-				t.Fatalf("side effects = %s, want %s", *wh.SideEffects, wantEffects)
+			if *wh.SideEffects != admissionregistrationv1.SideEffectClassNoneOnDryRun {
+				t.Fatalf("side effects = %s, want NoneOnDryRun", *wh.SideEffects)
 			}
 			out, err := yaml.Marshal(cfg)
 			if err != nil {
@@ -365,14 +360,14 @@ func TestAMutateHandlerWithOnCreateOnlyGetsACreateRule(t *testing.T) {
 	}
 }
 
-func TestAValidateHandlerWithoutOnDeleteKeepsTheCreateAndUpdateRuleAndNoSideEffects(t *testing.T) {
+func TestAValidateHandlerWithoutOnDeleteKeepsTheCreateAndUpdateRuleAndNoneOnDryRunSideEffects(t *testing.T) {
 	opts := webhookOptionsFor(func(c *Router) {
 		c.Validate(func(_ *Request, _, _ *corev1.ConfigMap) error { return nil }).WhereLabel("guard", "on")
 	})
 
 	wh := validatingConfigOf(t, opts).Webhooks[0]
 
-	if !reflect.DeepEqual(wh.Rules[0].Operations, []admissionregistrationv1.OperationType{"CREATE", "UPDATE"}) || *wh.SideEffects != admissionregistrationv1.SideEffectClassNone {
+	if !reflect.DeepEqual(wh.Rules[0].Operations, []admissionregistrationv1.OperationType{"CREATE", "UPDATE"}) || *wh.SideEffects != admissionregistrationv1.SideEffectClassNoneOnDryRun {
 		t.Fatalf("rule = %+v, side effects = %s", wh.Rules[0], *wh.SideEffects)
 	}
 }

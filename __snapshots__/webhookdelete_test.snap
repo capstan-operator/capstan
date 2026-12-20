@@ -38,7 +38,7 @@ webhooks:
     - UPDATE
     resources:
     - configmaps
-  sideEffects: None
+  sideEffects: NoneOnDryRun
   timeoutSeconds: 10
 /-/-/-/
 # create
@@ -78,7 +78,7 @@ webhooks:
     - CREATE
     resources:
     - configmaps
-  sideEffects: None
+  sideEffects: NoneOnDryRun
   timeoutSeconds: 10
 /-/-/-/
 # update
@@ -118,7 +118,7 @@ webhooks:
     - UPDATE
     resources:
     - configmaps
-  sideEffects: None
+  sideEffects: NoneOnDryRun
   timeoutSeconds: 10
 /-/-/-/
 # delete
@@ -199,7 +199,7 @@ webhooks:
     - UPDATE
     resources:
     - configmaps
-  sideEffects: None
+  sideEffects: NoneOnDryRun
   timeoutSeconds: 10
 /-/-/-/
 # create and delete
