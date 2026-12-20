@@ -44,7 +44,7 @@ func loadPackages(t *testing.T) map[string]pkgNames {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case "internal", "docs", "testdata", "bin", "stubs", "orphanversions", "scopetest", "versiontest", "fixture":
+			case "internal", "docs", "testdata", "bin", "stubs", "orphanversions", "scopetest", "versiontest", "conversionguard", "fixture":
 				return filepath.SkipDir
 			}
 			return nil
