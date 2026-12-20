@@ -257,17 +257,18 @@ func (t *Task) run(ctx context.Context) (outcome taskOutcome) {
 		defer t.running.Store(false)
 	}
 
+	end := func(error) {}
 	defer func() {
 		if r := recover(); r != nil {
 			outcome.err = errors.Join(outcome.err, fmt.Errorf("task %q panicked: %v", t.name, r))
 		}
+		end(outcome.err)
 	}()
 
 	if proceed, err := t.admits(ctx); !proceed {
 		return taskOutcome{err: err}
 	}
-	ctx, end := otel.Start(ctx, "schedule "+t.name, attribute.String("task", t.name))
-	defer func() { end(outcome.err) }()
+	ctx, end = otel.Start(ctx, "schedule "+t.name, attribute.String("task", t.name))
 	for _, hook := range t.before {
 		if err := hook(ctx); err != nil {
 			return taskOutcome{err: fmt.Errorf("task %q before: %w", t.name, err)}
