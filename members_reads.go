@@ -301,6 +301,37 @@ func (b boundedLogs) Logs(ctx context.Context, namespace, pod string, opts LogOp
 	return b.LogReader.Logs(ctx, namespace, pod, opts)
 }
 
+func inMember(ctx context.Context, resolve func() (*member, error), fn func(ctx context.Context, m *member) error) error {
+	m, err := resolve()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, memberTimeout)
+	defer cancel()
+
+	return fn(ctx, m)
+}
+
+type memberOp struct {
+	verb, kind, namespace, object, what string
+}
+
+func (op memberOp) run(ctx context.Context, member string, call func(ctx context.Context) error) error {
+	spanCtx, end := startMemberSpan(ctx, op.verb, op.kind, op.namespace, op.object, member)
+	err := call(spanCtx)
+	if op.verb == "get" && apierrors.IsNotFound(err) {
+		end(nil)
+
+		return err
+	}
+	end(err)
+	if err != nil {
+		return memberFailure(member, op.what, err)
+	}
+
+	return nil
+}
+
 func memberUndeclared(name string, sample client.Object) error {
 	return fmt.Errorf("member %s: %T is not declared on the controller, add ReadsInMembers or WatchesInMembers", name, sample)
 }
@@ -355,6 +386,22 @@ func memberListOptions(ctx context.Context, m *member, name string, sample clien
 	return opts, nil
 }
 
+func memberKey(ctx context.Context, m *member, name string, sample client.Object, objName, namespace string) (client.ObjectKey, error) {
+	key := client.ObjectKey{Name: objName}
+	if namespace == "" {
+		return key, nil
+	}
+	namespaced, err := memberNamespaced(ctx, m, name, sample)
+	if err != nil {
+		return key, err
+	}
+	if namespaced {
+		key.Namespace = namespace
+	}
+
+	return key, nil
+}
+
 func listedObjects(list client.ObjectList) ([]client.Object, error) {
 	items, err := meta.ExtractList(list)
 	if err != nil {
@@ -371,131 +418,103 @@ func listedObjects(list client.ObjectList) ([]client.Object, error) {
 }
 
 func (r *reconciler) memberReader(name string, reads *readRun, resolve func() (*member, error)) readFunc {
-	return func(ctx context.Context, sample client.Object, selector map[string]string, namespace string) ([]client.Object, error) {
+	return func(ctx context.Context, sample client.Object, selector map[string]string, namespace string) (out []client.Object, err error) {
 		if !r.binding.readsInMembers(sample) {
 			return nil, memberUndeclared(name, sample)
 		}
-		m, err := resolve()
-		if err != nil {
-			return nil, err
-		}
-		list, err := newList(r.client.Scheme(), sample)
-		if err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
-		defer cancel()
-		opts, err := memberListOptions(ctx, m, name, sample, selector, namespace)
-		if err != nil {
-			return nil, err
-		}
-		if r.binding.watchesInMembers(sample) {
-			reads.list(sample, namespace)
-		}
-		spanCtx, end := startMemberSpan(ctx, "list", kindName(sample), namespace, "", name)
-		err = m.cluster.GetCache().List(spanCtx, list, opts...)
-		end(err)
-		if err != nil {
-			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
-		}
-		out, err := listedObjects(list)
-		if err != nil {
-			return nil, err
-		}
+		err = inMember(ctx, resolve, func(ctx context.Context, m *member) error {
+			list, err := newList(r.client.Scheme(), sample)
+			if err != nil {
+				return err
+			}
+			opts, err := memberListOptions(ctx, m, name, sample, selector, namespace)
+			if err != nil {
+				return err
+			}
+			if r.binding.watchesInMembers(sample) {
+				reads.list(sample, namespace)
+			}
+			op := memberOp{verb: "list", kind: kindName(sample), namespace: namespace, what: fmt.Sprintf("list %T", sample)}
+			if err := op.run(ctx, name, func(ctx context.Context) error { return m.cluster.GetCache().List(ctx, list, opts...) }); err != nil {
+				return err
+			}
+			out, err = listedObjects(list)
 
-		return out, nil
+			return err
+		})
+
+		return out, err
 	}
 }
 
 func (r *reconciler) memberOwned(subject client.Object, name string, resolve func() (*member, error)) ownedFunc {
-	return func(ctx context.Context, sample client.Object) ([]client.Object, error) {
+	return func(ctx context.Context, sample client.Object) (out []client.Object, err error) {
 		if !r.binding.declaresInMembers(sample) {
 			return nil, fmt.Errorf("member %s: %T is not declared on the controller, add OwnsInMembers", name, sample)
 		}
-		m, err := resolve()
-		if err != nil {
-			return nil, err
-		}
-		list, err := newList(r.client.Scheme(), sample)
-		if err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
-		defer cancel()
-		spanCtx, end := startMemberSpan(ctx, "list", kindName(sample), "", "", name)
-		err = m.cluster.GetCache().List(spanCtx, list, r.members.keys.selector(subject, name))
-		end(err)
-		if err != nil {
-			return nil, memberFailure(name, fmt.Sprintf("list %T", sample), err)
-		}
-		out, err := listedObjects(list)
-		if err != nil {
-			return nil, err
-		}
-		slices.SortFunc(out, func(a, b client.Object) int {
-			return cmp.Or(cmp.Compare(a.GetNamespace(), b.GetNamespace()), cmp.Compare(a.GetName(), b.GetName()))
+		err = inMember(ctx, resolve, func(ctx context.Context, m *member) error {
+			list, err := newList(r.client.Scheme(), sample)
+			if err != nil {
+				return err
+			}
+			op := memberOp{verb: "list", kind: kindName(sample), what: fmt.Sprintf("list %T", sample)}
+			if err := op.run(ctx, name, func(ctx context.Context) error {
+				return m.cluster.GetCache().List(ctx, list, r.members.keys.selector(subject, name))
+			}); err != nil {
+				return err
+			}
+			out, err = listedObjects(list)
+			if err != nil {
+				return err
+			}
+			slices.SortFunc(out, func(a, b client.Object) int {
+				return cmp.Or(cmp.Compare(a.GetNamespace(), b.GetNamespace()), cmp.Compare(a.GetName(), b.GetName()))
+			})
+
+			return nil
 		})
 
-		return out, nil
+		return out, err
 	}
 }
 
 func (r *reconciler) memberGetter(name string, reads *readRun, resolve func() (*member, error)) getFunc {
-	return func(ctx context.Context, sample client.Object, objName, namespace string) (client.Object, error) {
+	return func(ctx context.Context, sample client.Object, objName, namespace string) (found client.Object, err error) {
 		if !r.binding.readsInMembers(sample) {
 			return nil, memberUndeclared(name, sample)
 		}
-		m, err := resolve()
-		if err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
-		defer cancel()
-		key := client.ObjectKey{Name: objName}
-		if namespace != "" {
-			namespaced, err := memberNamespaced(ctx, m, name, sample)
+		err = inMember(ctx, resolve, func(ctx context.Context, m *member) error {
+			key, err := memberKey(ctx, m, name, sample, objName, namespace)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			if namespaced {
-				key.Namespace = namespace
+			if r.binding.watchesInMembers(sample) {
+				reads.get(sample, key.Namespace, objName)
 			}
-		}
-		if r.binding.watchesInMembers(sample) {
-			reads.get(sample, key.Namespace, objName)
-		}
-		spanCtx, end := startMemberSpan(ctx, "get", kindName(sample), key.Namespace, objName, name)
-		err = m.cluster.GetCache().Get(spanCtx, key, sample)
-		end(client.IgnoreNotFound(err))
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return nil, nil
+			op := memberOp{verb: "get", kind: kindName(sample), namespace: key.Namespace, object: objName, what: fmt.Sprintf("get %T %s", sample, objName)}
+			if err := op.run(ctx, name, func(ctx context.Context) error { return m.cluster.GetCache().Get(ctx, key, sample) }); err != nil {
+				return err
 			}
+			found = sample
 
-			return nil, memberFailure(name, fmt.Sprintf("get %T %s", sample, objName), err)
+			return nil
+		})
+		if apierrors.IsNotFound(err) {
+			return nil, nil
 		}
 
-		return sample, nil
+		return found, err
 	}
 }
 
 type memberKindSource struct {
-	member     *member
 	namespaced bool
 	watched    bool
 }
 
-func (r *reconciler) memberKindSource(ctx context.Context, name string, gvk schema.GroupVersionKind, resolve func() (*member, error)) (memberKindSource, error) {
-	declared, ok := r.binding.memberKindRead(gvk)
-	if !ok {
-		return memberKindSource{}, fmt.Errorf("member %s: kind %s is not declared on the controller, add ReadsKindInMembers or WatchesKindInMembers", name, gvk)
-	}
-	m, err := resolve()
-	if err != nil {
-		return memberKindSource{}, err
-	}
+func (r *reconciler) memberKindSource(ctx context.Context, m *member, name string, gvk schema.GroupVersionKind) (memberKindSource, error) {
 	var mapping *meta.RESTMapping
-	err = withinMember(ctx, func() (err error) {
+	err := withinMember(ctx, func() (err error) {
 		mapping, err = m.cluster.GetRESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version)
 
 		return err
@@ -507,66 +526,82 @@ func (r *reconciler) memberKindSource(ctx context.Context, name string, gvk sche
 
 		return memberKindSource{}, memberFailure(name, "resolve kind "+gvk.String(), err)
 	}
+	declared, _ := r.binding.memberKindRead(gvk)
 
-	return memberKindSource{member: m, namespaced: mapping.Scope.Name() == meta.RESTScopeNameNamespace, watched: declared.watch}, nil
+	return memberKindSource{namespaced: mapping.Scope.Name() == meta.RESTScopeNameNamespace, watched: declared.watch}, nil
+}
+
+func (r *reconciler) undeclaredKind(name string, gvk schema.GroupVersionKind) error {
+	if _, ok := r.binding.memberKindRead(gvk); ok {
+		return nil
+	}
+
+	return fmt.Errorf("member %s: kind %s is not declared on the controller, add ReadsKindInMembers or WatchesKindInMembers", name, gvk)
 }
 
 func (r *reconciler) memberKindGetter(name string, reads *readRun, resolve func() (*member, error)) getKindFunc {
-	return func(ctx context.Context, gvk schema.GroupVersionKind, objName, namespace string) (*unstructured.Unstructured, error) {
-		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
-		defer cancel()
-		source, err := r.memberKindSource(ctx, name, gvk, resolve)
-		if err != nil {
+	return func(ctx context.Context, gvk schema.GroupVersionKind, objName, namespace string) (found *unstructured.Unstructured, err error) {
+		if err := r.undeclaredKind(name, gvk); err != nil {
 			return nil, err
 		}
-		key := client.ObjectKey{Name: objName}
-		if source.namespaced {
-			key.Namespace = namespace
-		}
-		if source.watched {
-			reads.getKind(gvk, key.Namespace, objName)
-		}
-		obj := &unstructured.Unstructured{}
-		obj.SetGroupVersionKind(gvk)
-		spanCtx, end := startMemberSpan(ctx, "get", gvk.Kind, key.Namespace, objName, name)
-		err = source.member.cluster.GetCache().Get(spanCtx, key, obj)
-		end(client.IgnoreNotFound(err))
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return nil, nil
+		err = inMember(ctx, resolve, func(ctx context.Context, m *member) error {
+			source, err := r.memberKindSource(ctx, m, name, gvk)
+			if err != nil {
+				return err
 			}
+			key := client.ObjectKey{Name: objName}
+			if source.namespaced {
+				key.Namespace = namespace
+			}
+			if source.watched {
+				reads.getKind(gvk, key.Namespace, objName)
+			}
+			obj := &unstructured.Unstructured{}
+			obj.SetGroupVersionKind(gvk)
+			op := memberOp{verb: "get", kind: gvk.Kind, namespace: key.Namespace, object: objName, what: fmt.Sprintf("get %s %s", gvk, objName)}
+			if err := op.run(ctx, name, func(ctx context.Context) error { return m.cluster.GetCache().Get(ctx, key, obj) }); err != nil {
+				return err
+			}
+			found = obj
 
-			return nil, memberFailure(name, fmt.Sprintf("get %s %s", gvk, objName), err)
+			return nil
+		})
+		if apierrors.IsNotFound(err) {
+			return nil, nil
 		}
 
-		return obj, nil
+		return found, err
 	}
 }
 
 func (r *reconciler) memberKindLister(name string, reads *readRun, resolve func() (*member, error)) listKindFunc {
-	return func(ctx context.Context, gvk schema.GroupVersionKind, selector map[string]string, namespace string) ([]unstructured.Unstructured, error) {
-		ctx, cancel := context.WithTimeout(ctx, memberTimeout)
-		defer cancel()
-		source, err := r.memberKindSource(ctx, name, gvk, resolve)
-		if err != nil {
+	return func(ctx context.Context, gvk schema.GroupVersionKind, selector map[string]string, namespace string) (items []unstructured.Unstructured, err error) {
+		if err := r.undeclaredKind(name, gvk); err != nil {
 			return nil, err
 		}
-		opts := []client.ListOption{client.MatchingLabels(selector)}
-		if source.namespaced && namespace != "" {
-			opts = append(opts, client.InNamespace(namespace))
-		}
-		if source.watched {
-			reads.listKind(gvk, namespace)
-		}
-		list := &unstructured.UnstructuredList{}
-		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		spanCtx, end := startMemberSpan(ctx, "list", gvk.Kind, namespace, "", name)
-		err = source.member.cluster.GetCache().List(spanCtx, list, opts...)
-		end(err)
-		if err != nil {
-			return nil, memberFailure(name, fmt.Sprintf("list %s", gvk), err)
-		}
+		err = inMember(ctx, resolve, func(ctx context.Context, m *member) error {
+			source, err := r.memberKindSource(ctx, m, name, gvk)
+			if err != nil {
+				return err
+			}
+			opts := []client.ListOption{client.MatchingLabels(selector)}
+			if source.namespaced && namespace != "" {
+				opts = append(opts, client.InNamespace(namespace))
+			}
+			if source.watched {
+				reads.listKind(gvk, namespace)
+			}
+			list := &unstructured.UnstructuredList{}
+			list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
+			op := memberOp{verb: "list", kind: gvk.Kind, namespace: namespace, what: fmt.Sprintf("list %s", gvk)}
+			if err := op.run(ctx, name, func(ctx context.Context) error { return m.cluster.GetCache().List(ctx, list, opts...) }); err != nil {
+				return err
+			}
+			items = list.Items
 
-		return list.Items, nil
+			return nil
+		})
+
+		return items, err
 	}
 }

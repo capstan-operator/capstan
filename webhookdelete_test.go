@@ -91,10 +91,9 @@ func admitConfigMap(t *testing.T, w *Webhook, req admission.Request, sink *event
 	}
 	w.subject = reflect.TypeFor[*corev1.ConfigMap]()
 	handler := &admissionHandler{
-		group:    &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}},
-		reader:   &reconciler{binding: &Binding{}, client: sink.client()},
-		declared: &Binding{},
-		budget:   time.Second,
+		group:  &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}},
+		reader: &reconciler{binding: &Binding{}, client: sink.client()},
+		budget: time.Second,
 
 		namespace: "ops",
 	}

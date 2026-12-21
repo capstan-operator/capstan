@@ -106,7 +106,13 @@ func webhookServerFor(ctx context.Context, store *certStore) webhook.Server {
 	})
 }
 
-func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Options, router *Router, need webhooksNeeded, store *certStore, gate chan struct{}, id webhookIdentity) error {
+type webhookCerts struct {
+	store *certStore
+	gate  chan struct{}
+	id    webhookIdentity
+}
+
+func addWebhooks(mgr manager.Manager, opts Options, router *Router, need webhooksNeeded, certs webhookCerts) error {
 	server := mgr.GetWebhookServer()
 	declared := declaredBinding(router)
 	kinds := opts.mustKinds()
@@ -130,11 +136,11 @@ func addWebhooks(_ context.Context, mgr manager.Manager, _ *rest.Config, opts Op
 	if len(conversionNames(need.definitions)) > 0 {
 		server.Register(crd.ConversionPath, tracedWebhook(crd.ConversionPath, conversionServer{kinds: kinds}))
 	}
-	if store == nil {
+	if certs.store == nil {
 		return nil
 	}
 
-	return addCertificates(mgr, opts, id, store, gate, rotatorTargets(opts, need))
+	return addCertificates(mgr, opts, certs.id, certs.store, certs.gate, rotatorTargets(opts, need))
 }
 
 type warmer struct{ manager.Runnable }

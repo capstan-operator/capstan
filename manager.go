@@ -73,7 +73,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 		return err
 	}
 	clientCtx := WithClient(ctx, mgr.GetClient())
-	if err := wireControllers(ctx, mgr, cfg, opts, need, store, id); err != nil {
+	if err := wireControllers(ctx, mgr, opts, need, store, id); err != nil {
 		return err
 	}
 	if err := addSchedule(clientCtx, mgr, opts); err != nil {
@@ -89,7 +89,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	return mgr.Start(clientCtx)
 }
 
-func wireControllers(ctx context.Context, mgr manager.Manager, cfg *rest.Config, opts Options, need webhooksNeeded, store *certStore, id webhookIdentity) error {
+func wireControllers(ctx context.Context, mgr manager.Manager, opts Options, need webhooksNeeded, store *certStore, id webhookIdentity) error {
 	router := routerOf(opts)
 	members, err := memberRegistryOf(mgr, opts, router)
 	if err != nil {
@@ -106,7 +106,7 @@ func wireControllers(ctx context.Context, mgr manager.Manager, cfg *rest.Config,
 		return nil
 	}
 
-	return addWebhooks(ctx, mgr, cfg, opts, router, need, store, gate, id)
+	return addWebhooks(mgr, opts, router, need, webhookCerts{store: store, gate: gate, id: id})
 }
 
 func newManager(ctx context.Context, cfg *rest.Config, opts Options, need webhooksNeeded, store *certStore) (manager.Manager, manager.Options, error) {

@@ -502,10 +502,9 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) (*member, b
 func (r *memberRegistry) byObject() map[client.Object]cache.ByObject {
 	byObject := map[client.Object]cache.ByObject{}
 	existing := labels.NewSelector().Add(mustRequirement(r.keys.uid, selection.Exists))
-	everything := r.readTypes()
-	for _, kind := range r.kinds() {
-		if !everything[kind.gvk] {
-			byObject[kind.new()] = cache.ByObject{Label: existing}
+	for _, p := range r.plans() {
+		if p.filtered() {
+			byObject[p.new()] = cache.ByObject{Label: existing}
 		}
 	}
 
@@ -531,24 +530,37 @@ func rejectUnsafeMemberConfig(cfg *rest.Config, insecure bool) error {
 	return nil
 }
 
-func (r *memberRegistry) kinds() []memberKind {
-	var out []memberKind
-	for _, sub := range r.subs {
-		for _, kind := range sub.kinds {
-			if !slices.ContainsFunc(out, func(k memberKind) bool { return k.gvk == kind.gvk }) {
-				out = append(out, kind)
-			}
-		}
-	}
-
-	return out
+type memberPlan struct {
+	memberKind
+	read    bool
+	owners  []*memberSubscription
+	readers []*memberSubscription
 }
 
-func (r *memberRegistry) readTypes() map[schema.GroupVersionKind]bool {
-	out := map[schema.GroupVersionKind]bool{}
+func (p *memberPlan) filtered() bool { return len(p.owners) > 0 && !p.read }
+
+func (r *memberRegistry) plans() []*memberPlan {
+	var out []*memberPlan
+	planOf := func(kind memberKind) *memberPlan {
+		if i := slices.IndexFunc(out, func(p *memberPlan) bool { return p.gvk == kind.gvk }); i >= 0 {
+			return out[i]
+		}
+		out = append(out, &memberPlan{memberKind: kind})
+
+		return out[len(out)-1]
+	}
 	for _, sub := range r.subs {
 		for _, read := range sub.reads {
-			out[read.gvk] = true
+			p := planOf(read.memberKind)
+			p.read = true
+			owned := slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.gvk == read.gvk })
+			if read.watch && !owned {
+				p.readers = append(p.readers, sub)
+			}
+		}
+		for _, kind := range sub.kinds {
+			p := planOf(kind)
+			p.owners = append(p.owners, sub)
 		}
 	}
 
@@ -556,24 +568,21 @@ func (r *memberRegistry) readTypes() map[schema.GroupVersionKind]bool {
 }
 
 func (r *memberRegistry) engage(ctx context.Context, m *member) {
-	for _, sub := range r.subs {
-		for _, read := range sub.reads {
-			var wake func(any)
-			if read.watch && !slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.gvk == read.gvk }) {
-				wake = func(obj any) { r.wakeReaders(ctx, m.name, sub, obj) }
-			}
-			if !r.engageKind(ctx, m, read.typ, read.new(), wake) {
-				return
+	for _, p := range r.plans() {
+		var wake func(any)
+		if len(p.owners)+len(p.readers) > 0 {
+			wake = func(obj any) {
+				for _, sub := range p.owners {
+					r.wake(ctx, sub, obj)
+					r.wakeReaders(ctx, m.name, sub, obj)
+				}
+				for _, sub := range p.readers {
+					r.wakeReaders(ctx, m.name, sub, obj)
+				}
 			}
 		}
-		for _, kind := range sub.kinds {
-			wake := func(obj any) {
-				r.wake(ctx, sub, obj)
-				r.wakeReaders(ctx, m.name, sub, obj)
-			}
-			if !r.engageKind(ctx, m, kind.typ, kind.new(), wake) {
-				return
-			}
+		if !r.engageKind(ctx, m, p.typ, p.new(), wake) {
+			return
 		}
 	}
 }
@@ -660,17 +669,12 @@ func (m *member) reachable(ctx context.Context) error {
 	if m.err != nil {
 		return m.err
 	}
-	done := make(chan error, 1)
-	go func() {
+
+	return withinMember(ctx, func() error {
 		_, err := m.discovery.ServerVersion()
-		done <- err
-	}()
-	select {
-	case err := <-done:
+
 		return err
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	})
 }
 
 var errMemberUnknown = errors.New("no Secret holds the kubeconfig of this member")
