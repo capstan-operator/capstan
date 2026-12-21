@@ -107,7 +107,7 @@ func TestAKindAnswersToItsNameItsPluralItsShortNameAndItsQualifiedPlural(t *test
 	}
 
 	for _, word := range []string{"Lantern", "lanterns", "LN", "lanterns.light.example.com", "Lantern.light.example.com"} {
-		got, err := resolveExplainKind(kinds, word)
+		got, err := resolveKind(kinds, word, "explain")
 		if err != nil || got.Kind != "Lantern" || !got.Namespaced {
 			t.Errorf("%q: got %+v err=%v", word, got, err)
 		}
@@ -117,7 +117,7 @@ func TestAKindAnswersToItsNameItsPluralItsShortNameAndItsQualifiedPlural(t *test
 func TestAnUnknownKindNamesTheKindsOfTheOperator(t *testing.T) {
 	kinds, _ := explainKindsOf(lanternOptions())
 
-	_, err := resolveExplainKind(kinds, "lamp")
+	_, err := resolveKind(kinds, "lamp", "explain")
 
 	matchSnapshot(t, renderedText(err))
 }
@@ -125,8 +125,8 @@ func TestAnUnknownKindNamesTheKindsOfTheOperator(t *testing.T) {
 func TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven(t *testing.T) {
 	kinds := []explainKind{{Kind: "Gate", Group: "a.io", Plural: "gates"}, {Kind: "Gate", Group: "b.io", Plural: "gates"}}
 
-	_, err := resolveExplainKind(kinds, "gate")
-	got, resolved := resolveExplainKind(kinds, "gates.b.io")
+	_, err := resolveKind(kinds, "gate", "explain")
+	got, resolved := resolveKind(kinds, "gates.b.io", "explain")
 
 	if resolved != nil || got.Group != "b.io" {
 		t.Fatalf("got=%+v resolved=%v", got, resolved)
@@ -147,7 +147,7 @@ func TestOnlyTheRegisteredSubjectsCanBeExplained(t *testing.T) {
 	}
 }
 
-func devSetup(t *testing.T, store *traceStore, elected bool) (explainSetup, *httptest.Server) {
+func devSetup(t *testing.T, store *traceStore, elected bool) (clusterSetup, *httptest.Server) {
 	t.Helper()
 	h := &healthServer{store: store, elected: func() bool { return elected }, leader: func(context.Context) string { return "lights-b" }, now: time.Now}
 	server := httptest.NewServer(h.handler())
@@ -161,7 +161,7 @@ func devSetup(t *testing.T, store *traceStore, elected bool) (explainSetup, *htt
 		t.Fatal(err)
 	}
 
-	return explainSetup{dir: dir, restCfg: func(explainArgs) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}, server
+	return clusterSetup{dir: dir, restCfg: func(clusterFlags) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}, server
 }
 
 func lanternTrace(ready, reason string) Trace {
@@ -186,7 +186,7 @@ func lanternStore() *traceStore {
 	return store
 }
 
-func explainOutput(t *testing.T, setup explainSetup, stdin string, args ...string) (string, error) {
+func explainOutput(t *testing.T, setup clusterSetup, stdin string, args ...string) (string, error) {
 	t.Helper()
 	var stdout, stderr strings.Builder
 	c := console.New(strings.NewReader(stdin), &stdout, &stderr)
@@ -267,7 +267,7 @@ func TestExplainWithoutATerminalNeedsItsArgumentsAndNeverAsks(t *testing.T) {
 		c := console.New(devNull, &strings.Builder{}, &strings.Builder{})
 		c.Args = args
 
-		err := explain{lanternOptions()}.runWith(t.Context(), c, explainSetup{dir: t.TempDir()})
+		err := explain{lanternOptions()}.runWith(t.Context(), c, clusterSetup{dir: t.TempDir()})
 
 		matchSnapshot(t, renderedText(err))
 	}
@@ -280,8 +280,8 @@ func TestExplainReadsTheDefaultNamespaceFromTheKubeconfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := defaultNamespace(explainArgs{kubeconfig: file})
-	none := defaultNamespace(explainArgs{kubeconfig: filepath.Join(t.TempDir(), "missing")})
+	got := defaultNamespace(clusterFlags{kubeconfig: file})
+	none := defaultNamespace(clusterFlags{kubeconfig: filepath.Join(t.TempDir(), "missing")})
 
 	if got != "yard" || none != "default" {
 		t.Fatalf("got %q and %q", got, none)
@@ -304,7 +304,7 @@ func TestExplainUsesTheKubeconfigOfTheDevCommandForTheDefaultNamespace(t *testin
 
 func TestExplainFallsBackToTheClusterWhenNoDevOperatorRuns(t *testing.T) {
 	asked := false
-	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) {
+	setup := clusterSetup{dir: t.TempDir(), restCfg: func(clusterFlags) (*rest.Config, error) {
 		asked = true
 
 		return nil, os.ErrInvalid
@@ -321,7 +321,7 @@ func TestExplainSaysAStaleDevFileIsIgnoredAndTriesTheCluster(t *testing.T) {
 	setup, server := devSetup(t, lanternStore(), true)
 	server.Close()
 	asked := false
-	setup.restCfg = func(explainArgs) (*rest.Config, error) { asked = true; return nil, os.ErrInvalid }
+	setup.restCfg = func(clusterFlags) (*rest.Config, error) { asked = true; return nil, os.ErrInvalid }
 	var stdout, stderr strings.Builder
 	c := console.New(strings.NewReader(""), &stdout, &stderr)
 	c.Args = []string{"lantern/porch"}
@@ -579,7 +579,7 @@ func TestExplainAcceptsTheDebugPortAndTheNamespaceInEveryDocumentedForm(t *testi
 func TestExplainWithADebugPortReachesAStandaloneLocalOperatorWithoutTheDevFile(t *testing.T) {
 	_, server := devSetup(t, lanternStore(), true)
 	u, _ := url.Parse(server.URL)
-	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}
+	setup := clusterSetup{dir: t.TempDir(), restCfg: func(clusterFlags) (*rest.Config, error) { t.Fatal("the cluster was used"); return nil, nil }}
 
 	out, err := explainOutput(t, setup, "", "lantern/porch", "-n", "default", "--debug-port="+u.Port())
 
@@ -596,7 +596,7 @@ func TestExplainWithADebugPortNothingListensOnFallsBackToTheCluster(t *testing.T
 	port := strconv.Itoa(free.Addr().(*net.TCPAddr).Port)
 	_ = free.Close()
 	asked := false
-	setup := explainSetup{dir: t.TempDir(), restCfg: func(explainArgs) (*rest.Config, error) { asked = true; return nil, errors.New("no kubeconfig") }}
+	setup := clusterSetup{dir: t.TempDir(), restCfg: func(clusterFlags) (*rest.Config, error) { asked = true; return nil, errors.New("no kubeconfig") }}
 
 	_, err = explainOutput(t, setup, "", "lantern/porch", "--debug-port="+port)
 

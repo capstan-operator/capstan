@@ -49,14 +49,11 @@ Pass arguments to go test after --.`,
 		Example: `  capstan test
   capstan test ./controllers --filter=Greeting
   capstan test --coverage -- -race`,
-		Args: func(cmd *cobra.Command, args []string) error {
-			return usageExit(checkTestArguments(opts, cmd, args))
-		},
+		Args: usageArgs(func(cmd *cobra.Command, args []string) error {
+			return checkTestArguments(opts, cmd, args)
+		}),
 		Run: func(*cobra.Command, []string) { run() },
 	}
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
-	})
 	fs := cmd.Flags()
 	fs.StringVar(&opts.filter, "filter", "", "run only the tests that match this regular expression, as go test -run")
 	fs.IntVar(&opts.parallel, "parallel", 0, "number of packages to test at the same time, as go test -p, defaults to the number of CPUs")
@@ -67,7 +64,7 @@ Pass arguments to go test after --.`,
 
 func checkTestArguments(opts *testOptions, cmd *cobra.Command, args []string) error {
 	if opts.parallel < 0 {
-		return diag.Usage(fmt.Sprintf("--parallel %d is not a number of packages", opts.parallel), usageOf(cmd))
+		return fmt.Errorf("--parallel %d is not a number of packages", opts.parallel)
 	}
 	opts.packages, opts.passed = args, nil
 	if dash := cmd.ArgsLenAtDash(); dash >= 0 {

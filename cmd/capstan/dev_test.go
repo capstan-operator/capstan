@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -173,41 +172,49 @@ func TestOnlyLocalAddressesAndKindContextsSkipTheQuestion(t *testing.T) {
 func TestARemoteClusterWithoutATerminalAndWithoutYesIsRefusedNamingYes(t *testing.T) {
 	remote := cluster{context: "work", server: "https://api.example.com"}
 
-	err := confirmCluster(remote, false, strings.NewReader("y\n"), io.Discard, false)
+	err := confirmCluster(remote, false, false, neverAsked(t))
 
 	matchSnapshot(t, renderedText(err))
 }
 
 func TestYesSkipsTheQuestion(t *testing.T) {
-	var out bytes.Buffer
+	err := confirmCluster(cluster{context: "work", server: "https://api.example.com"}, true, false, neverAsked(t))
 
-	err := confirmCluster(cluster{context: "work", server: "https://api.example.com"}, true, strings.NewReader(""), &out, false)
-
-	if err != nil || out.Len() != 0 {
-		t.Fatalf("err=%v out=%q", err, out.String())
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestALocalClusterIsNeverAsked(t *testing.T) {
-	var out bytes.Buffer
+	err := confirmCluster(cluster{context: "kind-dev", server: "https://127.0.0.1:1"}, false, true, neverAsked(t))
 
-	err := confirmCluster(cluster{context: "kind-dev", server: "https://127.0.0.1:1"}, false, strings.NewReader(""), &out, true)
-
-	if err != nil || out.Len() != 0 {
-		t.Fatalf("err=%v out=%q", err, out.String())
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestOnATerminalARemoteClusterIsAskedAndOnlyYesGoesOn(t *testing.T) {
 	remote := cluster{context: "work", server: "https://api.example.com"}
-	for answer, ok := range map[string]bool{"y\n": true, "Y\n": true, "n\n": false, "\n": false, "": false} {
-		var out bytes.Buffer
+	for _, ok := range []bool{true, false} {
+		var asked string
 
-		err := confirmCluster(remote, false, strings.NewReader(answer), &out, true)
+		err := confirmCluster(remote, false, true, func(question string) (bool, error) {
+			asked = question
 
-		if (err == nil) != ok || !strings.Contains(out.String(), "Apply CRDs to work (https://api.example.com)? [y/N]") {
-			t.Errorf("answer %q: err=%v out=%q", answer, err, out.String())
+			return ok, nil
+		})
+
+		if (err == nil) != ok || asked != "Apply CRDs to work (https://api.example.com)?" {
+			t.Errorf("answer %v: err=%v asked=%q", ok, err, asked)
 		}
+	}
+}
+
+func neverAsked(t *testing.T) func(string) (bool, error) {
+	return func(question string) (bool, error) {
+		t.Errorf("asked %q", question)
+
+		return false, nil
 	}
 }
 
@@ -315,7 +322,7 @@ func TestADevFlagThatDoesNotExistIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T
 func TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "new")
 
-	if code != 1 {
+	if code != 2 {
 		t.Fatalf("code=%d", code)
 	}
 	matchSnapshot(t, out[strings.Index(out, "error:"):])

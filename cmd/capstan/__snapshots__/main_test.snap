@@ -17,7 +17,7 @@ error: unknown flag: --nope
 
 [TestNewWithoutANameIsAnErrorLineWithTheUsageAsItsHelp - 1]
 error: expected one project name
-   = help: usage: capstan new <name>
+   = help: usage: capstan new <name> [flags]
    = help: run `capstan new --help` to see every flag
 
 ---

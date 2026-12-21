@@ -104,14 +104,14 @@ type applyTest struct {
 
 func newApplyTest(t *testing.T) *applyTest { return &applyTest{dir: t.TempDir()} }
 
-func noCluster(explainArgs) (*rest.Config, error) { return nil, errors.New("no cluster in this test") }
+func noCluster(clusterFlags) (*rest.Config, error) { return nil, errors.New("no cluster in this test") }
 
 func (a *applyTest) run(t *testing.T, input string, args ...string) error {
 	t.Helper()
 	c := console.New(strings.NewReader(input), &a.stdout, &a.stderr)
 	c.Args = args
 
-	return apply{applyOptions}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
+	return apply{applyOptions}.runWith(context.Background(), c, clusterSetup{dir: a.dir, restCfg: noCluster})
 }
 
 func (a *applyTest) runWithoutTerminal(t *testing.T, args ...string) error {
@@ -119,5 +119,5 @@ func (a *applyTest) runWithoutTerminal(t *testing.T, args ...string) error {
 	c := console.New(nil, &a.stdout, &a.stderr)
 	c.Args = args
 
-	return apply{applyOptions}.runWith(context.Background(), c, applySetup{dir: a.dir, restCfg: noCluster})
+	return apply{applyOptions}.runWith(context.Background(), c, clusterSetup{dir: a.dir, restCfg: noCluster})
 }

@@ -67,9 +67,7 @@ func completesProjectCommand(root *cobra.Command, args []string) bool {
 
 func execute(cmd *cobra.Command, args []string) error {
 	root := &cobra.Command{Use: "capstan", SilenceErrors: true, SilenceUsage: true}
-	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return diag.Usage(err.Error(), usageOf(cmd))
-	})
+	root.SetFlagErrorFunc(usageFlagError)
 	root.AddCommand(cmd)
 	root.SetArgs(append([]string{cmd.Name()}, args...))
 
@@ -97,9 +95,7 @@ func newRoot(code *int, raw []string) *cobra.Command {
 	}
 	root.SetOut(os.Stdout)
 	root.SetErr(os.Stderr)
-	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return diag.Usage(err.Error(), usageOf(cmd))
-	})
+	root.SetFlagErrorFunc(usageFlagError)
 	root.RunE = func(cmd *cobra.Command, args []string) error {
 		*code = dispatch(cmd, args)
 
@@ -119,21 +115,21 @@ func newRoot(code *int, raw []string) *cobra.Command {
 			GroupID: cliGroup,
 			Use:     "self-update",
 			Short:   "Update capstan to the latest release",
-			Args:    cobra.ArbitraryArgs,
-			Run:     func(_ *cobra.Command, args []string) { *code = selfUpdate(args) },
+			Args:    usageArgs(cobra.NoArgs),
+			Run:     func(*cobra.Command, []string) { *code = selfUpdate() },
 		},
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "version",
 			Short:   "Print the version",
-			Args:    cobra.ArbitraryArgs,
+			Args:    usageArgs(cobra.NoArgs),
 			Run:     func(*cobra.Command, []string) { *code = printVersion() },
 		},
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "list",
 			Short:   "List the commands",
-			Args:    cobra.ArbitraryArgs,
+			Args:    usageArgs(cobra.NoArgs),
 			Run:     func(cmd *cobra.Command, _ []string) { *code = list(cmd.Root()) },
 		},
 	)
@@ -214,6 +210,38 @@ func cliSuggestions(root *cobra.Command, word string) []string {
 	}
 
 	return found
+}
+
+func usageFlagError(cmd *cobra.Command, err error) error {
+	return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
+}
+
+func usageArgs(check cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := check(cmd, args); err != nil {
+			return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
+		}
+
+		return nil
+	}
+}
+
+func usageExactArgs(count int, message string) cobra.PositionalArgs {
+	return usageArgs(func(cmd *cobra.Command, args []string) error {
+		if cobra.ExactArgs(count)(cmd, args) != nil {
+			return errors.New(message)
+		}
+
+		return nil
+	})
+}
+
+func usageExit(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return &exitStatus{code: 2, err: err}
 }
 
 func usageOf(cmd *cobra.Command) string {

@@ -448,11 +448,23 @@ func TestCompletionForZshPrintsAScript(t *testing.T) {
 	}
 }
 
-func TestAnUnknownFlagOnNewGivesTheUsageDiagnosticAndExitsOne(t *testing.T) {
+func TestAnUnknownFlagOnNewGivesTheUsageDiagnosticAndExitsTwo(t *testing.T) {
 	out, code := operatorIn(t, t.TempDir(), nil, "new", "--nope")
 
-	if code != 1 || !strings.Contains(out, "error: unknown flag: --nope\n   = help: usage: capstan new <name> [flags]") {
+	if code != 2 || !strings.Contains(out, "error: unknown flag: --nope\n   = help: usage: capstan new <name> [flags]") {
 		t.Fatalf("code=%d out=%q", code, out)
+	}
+}
+
+func TestEveryCLICommandExitsTwoOnAStrayArgument(t *testing.T) {
+	for _, args := range [][]string{{"fmt", "x"}, {"dev", "x"}, {"version", "x"}, {"list", "x"}, {"self-update", "x"}, {"new", "a", "b"}} {
+		t.Run(args[0], func(t *testing.T) {
+			out, code := operatorIn(t, t.TempDir(), nil, args...)
+
+			if code != 2 || !strings.Contains(out, "error:") {
+				t.Fatalf("code=%d out=%q", code, out)
+			}
+		})
 	}
 }
 

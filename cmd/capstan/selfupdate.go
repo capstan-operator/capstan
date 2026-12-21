@@ -33,11 +33,7 @@ var downloadTimeout = 2 * time.Minute
 
 const commandTimeout = 10 * time.Minute
 
-func selfUpdate(args []string) int {
-	if len(args) != 0 {
-		fail(diag.Usage("self-update takes no argument", "capstan self-update"))
-		return 1
-	}
+func selfUpdate() int {
 	if err := runSelfUpdate(stdio(), process.New(process.Options{}).Timeout(commandTimeout)); err != nil {
 		fail(err)
 		return 1
@@ -46,7 +42,7 @@ func selfUpdate(args []string) int {
 	return 0
 }
 
-var updateNow = func() int { return selfUpdate(nil) }
+var updateNow = func() int { return selfUpdate() }
 
 func runSelfUpdate(out *console.Console, runner *process.Runner) error {
 	exe, err := os.Executable()

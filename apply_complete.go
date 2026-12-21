@@ -27,12 +27,12 @@ func (a apply) kindFor(args []string) (applyKind, bool) {
 	if err != nil {
 		return applyKind{}, false
 	}
-	kind, err := resolveApplyKind(kinds, args[0])
+	kind, err := resolveKind(kinds, args[0], "apply")
 
 	return kind, err == nil
 }
 
-func (a apply) completeArgs(f *applyFlags, setup applySetup) cobra.CompletionFunc {
+func (a apply) completeArgs(f *applyFlags, setup clusterSetup) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		switch len(args) {
 		case 0:
@@ -58,7 +58,7 @@ func (a apply) completeKinds() []cobra.Completion {
 	return out
 }
 
-func (a apply) completeNames(ctx context.Context, f *applyFlags, setup applySetup, word string) []cobra.Completion {
+func (a apply) completeNames(ctx context.Context, f *applyFlags, setup clusterSetup, word string) []cobra.Completion {
 	kind, ok := a.kindFor([]string{word})
 	if !ok {
 		return nil
@@ -66,12 +66,12 @@ func (a apply) completeNames(ctx context.Context, f *applyFlags, setup applySetu
 	names := savedNames(setup.dir+"/"+savedRoot, kind)
 	ctx, cancel := context.WithTimeout(ctx, completionTimeout)
 	defer cancel()
-	if cfg, err := setup.restCfg(f.cluster()); err == nil {
+	if cfg, err := setup.restCfg(f.clusterFlags); err == nil {
 		cfg = withTimeout(cfg)
 		if cl, err := newApplyCluster(cfg); err == nil {
 			namespace := f.namespace
 			if namespace == "" && kind.Namespaced {
-				namespace = defaultNamespace(f.cluster())
+				namespace = defaultNamespace(f.clusterFlags)
 			}
 			if live, err := cl.names(ctx, kind, namespace); err == nil {
 				names = append(names, live...)
@@ -88,7 +88,7 @@ func (a apply) completeNames(ctx context.Context, f *applyFlags, setup applySetu
 	return out
 }
 
-func (a apply) completeFlags(cmd *cobra.Command, f *applyFlags, setup applySetup) {
+func (a apply) completeFlags(cmd *cobra.Command, f *applyFlags, setup clusterSetup) {
 	_ = cmd.RegisterFlagCompletionFunc("set", func(_ *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		kind, ok := a.kindFor(args)
 		if !ok {
@@ -98,7 +98,7 @@ func (a apply) completeFlags(cmd *cobra.Command, f *applyFlags, setup applySetup
 		return completeSet(kind.spec(), toComplete), cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
 	})
 	_ = cmd.RegisterFlagCompletionFunc("namespace", func(c *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		cfg, err := setup.restCfg(f.cluster())
+		cfg, err := setup.restCfg(f.clusterFlags)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}

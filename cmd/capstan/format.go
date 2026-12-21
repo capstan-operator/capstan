@@ -18,7 +18,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/capstan-operator/capstan/console"
-	"github.com/capstan-operator/capstan/internal/diag"
 	"github.com/capstan-operator/capstan/internal/ui"
 	"github.com/capstan-operator/capstan/process"
 )
@@ -43,18 +42,9 @@ func newFmtCommand(opts *fmtOptions, run func()) *cobra.Command {
 		Long:  "Fix and format the project with go fix and golangci-lint.",
 		Example: `  capstan fmt
   capstan fmt --check`,
-		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 {
-				return usageExit(diag.Usage(fmt.Sprintf("unexpected argument %q", args[0]), usageOf(cmd)))
-			}
-
-			return nil
-		},
-		Run: func(*cobra.Command, []string) { run() },
+		Args: usageArgs(cobra.NoArgs),
+		Run:  func(*cobra.Command, []string) { run() },
 	}
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
-	})
 	cmd.Flags().BoolVar(&opts.check, "check", false, "write nothing, print what would change and exit non-zero if anything would")
 
 	return cmd
