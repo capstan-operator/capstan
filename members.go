@@ -23,6 +23,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/cluster"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
@@ -32,7 +33,11 @@ const (
 	memberKubeconfigKey = "kubeconfig"
 	memberTimeout       = 10 * time.Second
 	memberWakeBuffer    = 1024
+	memberRetryFloor    = 500 * time.Millisecond
+	memberRetryCeiling  = 30 * time.Second
 )
+
+var errMemberConnecting = errors.New("the connection to the member is being set up")
 
 type memberKeys struct {
 	member    string
@@ -91,8 +96,15 @@ type member struct {
 	err       error
 }
 
+type memberAttempt struct {
+	name    string
+	secret  string
+	version string
+}
+
 type memberKind struct {
 	typ string
+	gvk schema.GroupVersionKind
 	new func() client.Object
 }
 
@@ -119,11 +131,15 @@ type memberRegistry struct {
 	watch     []string
 	insecure  bool
 	subs      []*memberSubscription
+	timeout   time.Duration
 
-	mu      sync.RWMutex
-	members map[string]*member
-	synced  chan struct{}
-	ctx     context.Context
+	mu       sync.RWMutex
+	members  map[string]*member
+	attempts map[string]*memberAttempt
+	settling bool
+	initial  sync.WaitGroup
+	synced   chan struct{}
+	ctx      context.Context
 }
 
 func newMemberRegistry(hub *rest.Config, scheme *runtime.Scheme, namespace, prefix string) *memberRegistry {
@@ -132,23 +148,40 @@ func newMemberRegistry(hub *rest.Config, scheme *runtime.Scheme, namespace, pref
 		keys:      memberKeysOf(prefix),
 		hub:       hub,
 		scheme:    scheme,
+		timeout:   memberTimeout,
 		members:   map[string]*member{},
+		attempts:  map[string]*memberAttempt{},
+		settling:  true,
 		synced:    make(chan struct{}),
 	}
 }
 
-func (r *memberRegistry) subscribe(group, kind string, kinds []memberKind, reads []memberRead, tracker *readTracker) *memberSubscription {
+func (r *memberRegistry) subscribe(group, kind string, kinds []memberKind, reads []memberRead, tracker *readTracker) (*memberSubscription, error) {
 	sub := &memberSubscription{
 		group:   group,
 		kind:    kind,
-		kinds:   kinds,
-		reads:   reads,
+		kinds:   slices.Clone(kinds),
+		reads:   slices.Clone(reads),
 		tracker: tracker,
 		events:  make(chan event.TypedGenericEvent[client.Object], memberWakeBuffer),
 	}
+	for i := range sub.kinds {
+		gvk, err := apiutil.GVKForObject(sub.kinds[i].new(), r.scheme)
+		if err != nil {
+			return nil, fmt.Errorf("member kind %s: %w", sub.kinds[i].typ, err)
+		}
+		sub.kinds[i].gvk = gvk
+	}
+	for i := range sub.reads {
+		gvk, err := apiutil.GVKForObject(sub.reads[i].new(), r.scheme)
+		if err != nil {
+			return nil, fmt.Errorf("member read %s: %w", sub.reads[i].typ, err)
+		}
+		sub.reads[i].gvk = gvk
+	}
 	r.subs = append(r.subs, sub)
 
-	return sub
+	return sub, nil
 }
 
 func (r *memberRegistry) Start(ctx context.Context) error {
@@ -181,6 +214,10 @@ func (r *memberRegistry) Start(ctx context.Context) error {
 	if !toolscache.WaitForCacheSync(ctx.Done(), registration.HasSynced) {
 		return ctx.Err()
 	}
+	r.mu.Lock()
+	r.settling = false
+	r.mu.Unlock()
+	r.initial.Wait()
 	close(r.synced)
 
 	<-ctx.Done()
@@ -227,17 +264,6 @@ func (r *memberRegistry) get(name string) (*member, bool) {
 	return m, ok
 }
 
-func (r *memberRegistry) all() []*member {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]*member, 0, len(r.members))
-	for _, name := range slices.Sorted(maps.Keys(r.members)) {
-		out = append(out, r.members[name])
-	}
-
-	return out
-}
-
 func memberNameOf(secret *corev1.Secret, key string) string {
 	if v := secret.Labels[key]; v != "" {
 		return v
@@ -263,25 +289,110 @@ func (r *memberRegistry) upsert(obj any) {
 	name := memberNameOf(secret, r.keys.member)
 
 	r.mu.Lock()
+	displaced := map[string]bool{}
 	for other, m := range r.members {
 		if other != name && m.secret == secret.Name {
 			m.stop()
 			delete(r.members, other)
+			delete(r.attempts, other)
+			displaced[other] = true
 		}
 	}
 	old := r.members[name]
-	if old != nil && old.secret == secret.Name && old.version == secret.ResourceVersion {
+	pending := r.attempts[name]
+	if (old != nil && old.secret == secret.Name && old.version == secret.ResourceVersion) || (pending != nil && pending.secret == secret.Name && pending.version == secret.ResourceVersion) {
 		r.mu.Unlock()
+		r.relinquish(displaced, secret.Name)
 
 		return
 	}
-	if old != nil {
+	keep := old != nil && old.err == nil
+	if old != nil && !keep {
 		old.stop()
 	}
-	r.members[name] = r.connect(name, secret)
+	if !keep {
+		r.members[name] = &member{name: name, secret: secret.Name, version: secret.ResourceVersion, err: errMemberConnecting}
+	}
+	att := &memberAttempt{name: name, secret: secret.Name, version: secret.ResourceVersion}
+	r.attempts[name] = att
+	tracked := r.settling
+	if tracked {
+		r.initial.Add(1)
+	}
 	r.mu.Unlock()
 
+	r.relinquish(displaced, secret.Name)
+	go r.establish(secret, att, keep, tracked)
+}
+
+func (r *memberRegistry) relinquish(displaced map[string]bool, gone string) {
+	if len(displaced) == 0 {
+		return
+	}
+	r.fallBack(displaced, gone)
 	r.resyncAll()
+}
+
+func (r *memberRegistry) establish(secret *corev1.Secret, att *memberAttempt, keep, tracked bool) {
+	settle := sync.OnceFunc(func() {
+		if tracked {
+			r.initial.Done()
+		}
+	})
+	defer settle()
+
+	delay := memberRetryFloor
+	for r.attemptOnce(secret, att, &keep, settle) {
+		select {
+		case <-time.After(delay):
+		case <-r.ctx.Done():
+			return
+		}
+		delay = min(delay*2, memberRetryCeiling)
+	}
+}
+
+func (r *memberRegistry) attemptOnce(secret *corev1.Secret, att *memberAttempt, keep *bool, settle func()) bool {
+	defer settle()
+	built, retry := r.connect(att.name, secret)
+	if built.err != nil && retry && *keep {
+		slog.ErrorContext(r.ctx, "connect to an edited member, the previous connection keeps serving", "member", att.name, "error", built.err)
+
+		return r.current(att)
+	}
+	if !r.publish(att, built) {
+		return false
+	}
+	*keep = false
+	if built.err == nil {
+		r.noteConnected(built)
+	}
+	r.resyncAll()
+
+	return built.err != nil && retry
+}
+
+func (r *memberRegistry) current(att *memberAttempt) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	return r.attempts[att.name] == att
+}
+
+func (r *memberRegistry) publish(att *memberAttempt, built *member) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.attempts[att.name] != att {
+		built.stop()
+
+		return false
+	}
+	if old := r.members[att.name]; old != nil {
+		old.stop()
+	}
+	r.members[att.name] = built
+
+	return true
 }
 
 func (r *memberRegistry) remove(obj any) {
@@ -296,6 +407,7 @@ func (r *memberRegistry) remove(obj any) {
 		if m.secret == secret.Name {
 			m.stop()
 			delete(r.members, name)
+			delete(r.attempts, name)
 			removed[name] = true
 		}
 	}
@@ -332,43 +444,41 @@ func (r *memberRegistry) resyncAll() {
 	}
 }
 
-func (r *memberRegistry) connect(name string, secret *corev1.Secret) *member {
+func (r *memberRegistry) connect(name string, secret *corev1.Secret) (*member, bool) {
 	m := &member{name: name, secret: secret.Name, version: secret.ResourceVersion}
 	cfg, err := clientcmd.RESTConfigFromKubeConfig(secret.Data[memberKubeconfigKey])
 	if err != nil {
 		m.err = fmt.Errorf("read the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
 
-		return m
+		return m, false
 	}
 	if err := rejectUnsafeMemberConfig(cfg, r.insecure); err != nil {
 		m.err = fmt.Errorf("the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
 
-		return m
+		return m, false
 	}
-	cfg.Timeout = memberTimeout
-	probe, err := discovery.NewDiscoveryClientForConfig(cfg)
+	bounded := rest.CopyConfig(cfg)
+	bounded.Timeout = r.timeout
+	probe, err := discovery.NewDiscoveryClientForConfig(bounded)
 	if err != nil {
 		m.err = err
 
-		return m
+		return m, false
 	}
-	logs, err := NewPodLogReader(cfg)
+	logs, err := NewPodLogReader(bounded)
 	if err != nil {
 		m.err = err
 
-		return m
+		return m, false
 	}
-	byObject := map[client.Object]cache.ByObject{}
-	existing := labels.NewSelector().Add(mustRequirement(r.keys.uid, selection.Exists))
-	everything := r.readTypes()
-	for _, kind := range r.kinds() {
-		if !everything[kind.typ] {
-			byObject[kind.new()] = cache.ByObject{Label: existing}
-		}
+	if _, err := probe.ServerVersion(); err != nil {
+		m.err = err
+
+		return m, true
 	}
 	cl, err := cluster.New(cfg, func(o *cluster.Options) {
 		o.Scheme = r.scheme
-		o.Cache = cache.Options{ByObject: byObject}
+		o.Cache = cache.Options{ByObject: r.byObject()}
 		if len(r.watch) > 0 {
 			o.Cache.DefaultNamespaces = map[string]cache.Config{}
 			for _, ns := range r.watch {
@@ -379,14 +489,27 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) *member {
 	if err != nil {
 		m.err = err
 
-		return m
+		return m, true
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	m.cluster, m.discovery, m.logs, m.cancel = cl, probe, logs, cancel
 	go func() { _ = cl.Start(ctx) }()
 	go r.engage(ctx, m)
 
-	return m
+	return m, false
+}
+
+func (r *memberRegistry) byObject() map[client.Object]cache.ByObject {
+	byObject := map[client.Object]cache.ByObject{}
+	existing := labels.NewSelector().Add(mustRequirement(r.keys.uid, selection.Exists))
+	everything := r.readTypes()
+	for _, kind := range r.kinds() {
+		if !everything[kind.gvk] {
+			byObject[kind.new()] = cache.ByObject{Label: existing}
+		}
+	}
+
+	return byObject
 }
 
 func rejectUnsafeMemberConfig(cfg *rest.Config, insecure bool) error {
@@ -412,7 +535,7 @@ func (r *memberRegistry) kinds() []memberKind {
 	var out []memberKind
 	for _, sub := range r.subs {
 		for _, kind := range sub.kinds {
-			if !slices.ContainsFunc(out, func(k memberKind) bool { return k.typ == kind.typ }) {
+			if !slices.ContainsFunc(out, func(k memberKind) bool { return k.gvk == kind.gvk }) {
 				out = append(out, kind)
 			}
 		}
@@ -421,11 +544,11 @@ func (r *memberRegistry) kinds() []memberKind {
 	return out
 }
 
-func (r *memberRegistry) readTypes() map[string]bool {
-	out := map[string]bool{}
+func (r *memberRegistry) readTypes() map[schema.GroupVersionKind]bool {
+	out := map[schema.GroupVersionKind]bool{}
 	for _, sub := range r.subs {
 		for _, read := range sub.reads {
-			out[read.typ] = true
+			out[read.gvk] = true
 		}
 	}
 
@@ -436,7 +559,7 @@ func (r *memberRegistry) engage(ctx context.Context, m *member) {
 	for _, sub := range r.subs {
 		for _, read := range sub.reads {
 			var wake func(any)
-			if read.watch && !slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.typ == read.typ }) {
+			if read.watch && !slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.gvk == read.gvk }) {
 				wake = func(obj any) { r.wakeReaders(ctx, m.name, sub, obj) }
 			}
 			if !r.engageKind(ctx, m, read.typ, read.new(), wake) {

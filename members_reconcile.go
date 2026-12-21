@@ -36,6 +36,7 @@ type memberVerdict struct {
 type memberState struct {
 	verdicts []memberVerdict
 	problems int
+	down     bool
 	errs     []error
 	trace    *traceRun
 }
@@ -51,6 +52,7 @@ func (s *memberState) add(member string, count int, v verdict) {
 
 func (s *memberState) fail(member, reason string, err error) {
 	s.problems++
+	s.down = s.down || reason == memberUnreachable
 	s.add(member, 0, verdict{metav1.ConditionFalse, reason, err.Error()})
 }
 
@@ -195,7 +197,7 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 	if !result.prunesMembers() || !holds {
 		return state, nil
 	}
-	swept := r.sweepMembers(ctx, subject, state, reach, failed, keep, tr)
+	swept := r.sweepMembers(ctx, subject, state, reach, slices.Concat(recorded, targeted), failed, keep, tr)
 	remaining := remainingMembers(targeted, recorded, swept, state, reach)
 	if len(remaining) == 0 && state.problems == 0 {
 		return state, r.setMemberState(ctx, subject, before, false, nil)
@@ -261,9 +263,9 @@ func appliedKeys(scheme *runtime.Scheme, applied []client.Object) (map[string]bo
 	return keys, nil
 }
 
-func (r *reconciler) sweepMembers(ctx context.Context, subject client.Object, state *memberState, reach *memberReach, failed map[string]bool, keep map[string]map[string]bool, tr *traceRun) map[string]bool {
+func (r *reconciler) sweepMembers(ctx context.Context, subject client.Object, state *memberState, reach *memberReach, names []string, failed map[string]bool, keep map[string]map[string]bool, tr *traceRun) map[string]bool {
 	swept := map[string]bool{}
-	for _, name := range r.members.names() {
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(names))) {
 		if failed[name] {
 			continue
 		}
@@ -356,6 +358,8 @@ func (r *reconciler) applyIn(ctx context.Context, subject client.Object, m *memb
 }
 
 func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m *member, original client.Object, tr *traceRun) (client.Object, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.members.timeout)
+	defer cancel()
 	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
 	obj := original.DeepCopyObject().(client.Object)
 	gvk, err := apiutil.GVKForObject(obj, r.client.Scheme())
@@ -417,6 +421,8 @@ func (r *reconciler) prepareMemberObject(cl client.Client, subject client.Object
 }
 
 func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member, keep map[string]bool, tr *traceRun) error {
+	ctx, cancel := context.WithTimeout(ctx, r.members.timeout)
+	defer cancel()
 	for _, kind := range r.binding.memberKinds {
 		if err := r.sweepKind(ctx, subject, m, kind, keep, tr); err != nil {
 			return err
@@ -429,16 +435,24 @@ func (r *reconciler) sweep(ctx context.Context, subject client.Object, m *member
 func (r *reconciler) sweepKind(ctx context.Context, subject client.Object, m *member, kind ownedKind, keep map[string]bool, tr *traceRun) error {
 	scheme := r.client.Scheme()
 	cl, reader := m.cluster.GetClient(), m.cluster.GetAPIReader()
-	list, err := newList(scheme, kind.new())
+	scopes, err := r.sweepScopes(ctx, m, kind)
 	if err != nil {
 		return err
 	}
-	if err := reader.List(ctx, list, r.members.keys.selector(subject, m.name)); err != nil {
-		return fmt.Errorf("member %s: list %s: %w", m.name, kind.typ.Name(), err)
-	}
-	items, err := meta.ExtractList(list)
-	if err != nil {
-		return err
+	var items []runtime.Object
+	for _, scope := range scopes {
+		list, err := newList(scheme, kind.new())
+		if err != nil {
+			return err
+		}
+		if err := reader.List(ctx, list, r.members.keys.selector(subject, m.name), scope); err != nil {
+			return fmt.Errorf("member %s: list %s: %w", m.name, kind.typ.Name(), err)
+		}
+		listed, err := meta.ExtractList(list)
+		if err != nil {
+			return err
+		}
+		items = append(items, listed...)
 	}
 	for _, item := range items {
 		obj, ok := item.(client.Object)
@@ -464,6 +478,25 @@ func (r *reconciler) sweepKind(ctx context.Context, subject client.Object, m *me
 	return nil
 }
 
+func (r *reconciler) sweepScopes(ctx context.Context, m *member, kind ownedKind) ([]client.ListOption, error) {
+	if len(r.members.watch) == 0 {
+		return []client.ListOption{client.InNamespace("")}, nil
+	}
+	namespaced, err := memberNamespaced(ctx, m, m.name, kind.new())
+	if err != nil {
+		return nil, err
+	}
+	if !namespaced {
+		return []client.ListOption{client.InNamespace("")}, nil
+	}
+	scopes := make([]client.ListOption, len(r.members.watch))
+	for i, ns := range r.members.watch {
+		scopes[i] = client.InNamespace(ns)
+	}
+
+	return scopes, nil
+}
+
 func (b *Binding) declaresInMembers(obj client.Object) bool {
 	typ := reflect.TypeOf(obj).Elem()
 
@@ -476,7 +509,13 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 	}
 	var stuck []string
 	reason := memberUnknown
-	for _, m := range r.members.all() {
+	for _, name := range r.recordedMembers(obj) {
+		m, ok := r.members.get(name)
+		if !ok {
+			stuck = append(stuck, fmt.Sprintf("member %s: %v", name, errMemberUnknown))
+
+			continue
+		}
 		if err := m.reachable(ctx); err != nil {
 			stuck = append(stuck, fmt.Sprintf("member %s: %v", m.name, err))
 			reason = memberUnreachable
@@ -485,11 +524,6 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 		}
 		if err := r.sweep(ctx, obj, m, nil, tr); err != nil {
 			return reconcile.Result{}, err
-		}
-	}
-	for _, name := range r.recordedMembers(obj) {
-		if _, ok := r.members.get(name); !ok {
-			stuck = append(stuck, fmt.Sprintf("member %s: %v", name, errMemberUnknown))
 		}
 	}
 	if len(stuck) > 0 {
@@ -520,4 +554,11 @@ func (r *Result) memberObjects() []client.Object {
 	}
 
 	return out
+}
+
+func (r *Result) noteMemberDown(state *memberState) {
+	down := (state != nil && state.down) || (r.readiness != nil && r.readiness.Reason == memberUnreachable)
+	if down {
+		r.memberDown, r.retry = true, true
+	}
 }
