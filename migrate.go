@@ -61,48 +61,45 @@ func (m migrateStorage) execute(ctx context.Context, c *console.Console) error {
 		if len(def.Spec.Versions) < 2 {
 			continue
 		}
-		done, err := migrateKind(ctx, api, def)
+		done, migrated, err := migrateKind(ctx, api, def)
 		if err != nil {
 			return fmt.Errorf("%s: %w", def.Name, err)
 		}
-		switch done {
-		case noMigration:
+		if !migrated {
 			c.Infof("%s is already stored in %s only", def.Name, crd.StoredVersion(def))
-		default:
-			c.Successf("%s: rewrote %d objects in %s, stored versions now [%s]", def.Name, done, crd.StoredVersion(def), crd.StoredVersion(def))
+			continue
 		}
+		c.Successf("%s: rewrote %d objects in %s, stored versions now [%s]", def.Name, done, crd.StoredVersion(def), crd.StoredVersion(def))
 	}
 
 	return nil
 }
 
-const noMigration = -1
-
-func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.CustomResourceDefinition) (int, error) {
+func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.CustomResourceDefinition) (int, bool, error) {
 	stored := crd.StoredVersion(def)
 	live := &unstructured.Unstructured{}
 	live.SetGroupVersionKind(schema.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"})
 	if err := api.Get(ctx, client.ObjectKey{Name: def.Name}, live); err != nil {
 		if apierrors.IsNotFound(err) {
-			return 0, crdNotInstalled(def.Name, err)
+			return 0, false, crdNotInstalled(def.Name, err)
 		}
 
-		return 0, clusterFailure(fmt.Errorf("read the CRD %s from the cluster: %w", def.Name, err))
+		return 0, false, clusterFailure(fmt.Errorf("read the CRD %s from the cluster: %w", def.Name, err))
 	}
 	versions, _, err := unstructured.NestedStringSlice(live.Object, "status", "storedVersions")
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if slices.Equal(versions, []string{stored}) {
-		return noMigration, nil
+		return 0, false, nil
 	}
 	if !storesVersion(live, stored) {
-		return 0, notStoredYet(def.Name, stored)
+		return 0, false, notStoredYet(def.Name, stored)
 	}
 
 	count, err := rewriteAll(ctx, api, def.Name, schema.GroupVersionKind{Group: def.Spec.Group, Version: stored, Kind: def.Spec.Names.Kind})
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		if err := api.Get(ctx, client.ObjectKey{Name: def.Name}, live); err != nil {
@@ -115,10 +112,10 @@ func migrateKind(ctx context.Context, api client.Client, def *apiextensionsv1.Cu
 		return api.Status().Update(ctx, live)
 	})
 	if err != nil {
-		return 0, fmt.Errorf("update the stored versions: %w", err)
+		return 0, false, fmt.Errorf("update the stored versions: %w", err)
 	}
 
-	return count, nil
+	return count, true, nil
 }
 
 func storesVersion(live *unstructured.Unstructured, version string) bool {

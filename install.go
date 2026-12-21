@@ -28,8 +28,7 @@ func (install) Description() string { return "Apply the CRDs to the current clus
 func (i install) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, i) }
 
 func (i install) command(ctx context.Context, c *console.Console) *cobra.Command {
-	var printOnly, remove, report bool
-	var webhookURL, certDir string
+	var f installFlags
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: i.Description(),
@@ -37,13 +36,13 @@ func (i install) command(ctx context.Context, c *console.Console) *cobra.Command
 		Args:  noArgs,
 	}
 	fs := cmd.Flags()
-	fs.BoolVar(&printOnly, "print", false, "write the manifests to stdout instead of applying them")
-	fs.StringVar(&webhookURL, "webhook-url", "", "reach the webhooks at this URL instead of the Service, for a process outside the cluster")
-	fs.StringVar(&certDir, "webhook-cert-dir", "", "folder of the certificate that the process behind --webhook-url serves")
-	fs.BoolVar(&remove, "remove-webhooks", false, "delete the webhook configurations and point the CRDs back at the Service")
-	fs.BoolVar(&report, "has-webhooks", false, "print true or false for whether the operator has webhooks")
+	fs.BoolVar(&f.printOnly, "print", false, "write the manifests to stdout instead of applying them")
+	fs.StringVar(&f.webhookURL, "webhook-url", "", "reach the webhooks at this URL instead of the Service, for a process outside the cluster")
+	fs.StringVar(&f.certDir, "webhook-cert-dir", "", "folder of the certificate that the process behind --webhook-url serves")
+	fs.BoolVar(&f.remove, "remove-webhooks", false, "delete the webhook configurations and point the CRDs back at the Service")
+	fs.BoolVar(&f.report, "has-webhooks", false, "print true or false for whether the operator has webhooks")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		return i.execute(ctx, c, installFlags{printOnly: printOnly, remove: remove, report: report, webhookURL: webhookURL, certDir: certDir}, usageOf(cmd))
+		return i.execute(ctx, c, f, usageOf(cmd))
 	}
 
 	return cmd
@@ -55,8 +54,7 @@ type installFlags struct {
 }
 
 func (i install) execute(ctx context.Context, c *console.Console, f installFlags, usage string) error {
-	printOnly, remove, report, webhookURL, certDir := f.printOnly, f.remove, f.report, f.webhookURL, f.certDir
-	if report {
+	if f.report {
 		has, err := hasWebhooks(i.opts)
 		if err != nil {
 			return err
@@ -65,14 +63,14 @@ func (i install) execute(ctx context.Context, c *console.Console, f installFlags
 
 		return err
 	}
-	if (webhookURL == "") != (certDir == "") {
+	if (f.webhookURL == "") != (f.certDir == "") {
 		return diag.Usage("--webhook-url and --webhook-cert-dir go together", usage)
 	}
-	if webhookURL != "" && remove {
+	if f.webhookURL != "" && f.remove {
 		return diag.Usage("--webhook-url and --remove-webhooks exclude each other", usage)
 	}
-	if webhookURL != "" {
-		return i.installLocalWebhooks(ctx, c, webhookURL, certDir, printOnly)
+	if f.webhookURL != "" {
+		return i.installLocalWebhooks(ctx, c, f.webhookURL, f.certDir, f.printOnly)
 	}
 
 	spec, err := manifestSpec(i.opts, deployment{})
@@ -83,7 +81,7 @@ func (i install) execute(ctx context.Context, c *console.Console, f installFlags
 	if err != nil {
 		return err
 	}
-	if printOnly {
+	if f.printOnly {
 		_, err = c.Stdout().Write(data)
 
 		return err
@@ -94,7 +92,7 @@ func (i install) execute(ctx context.Context, c *console.Console, f installFlags
 		return err
 	}
 
-	if remove {
+	if f.remove {
 		if err := removeLocalWebhooks(ctx, cfg, i.opts); err != nil {
 			return err
 		}

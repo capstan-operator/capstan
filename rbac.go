@@ -39,6 +39,11 @@ func (a access) allow(group, resource string, verbs ...string) {
 	}
 }
 
+func (a access) allowEvents() {
+	a.allow("", "events", eventVerbs...)
+	a.allow("events.k8s.io", "events", eventVerbs...)
+}
+
 func (a access) merge(other access) {
 	for group, resources := range other {
 		for resource, verbs := range resources {
@@ -83,8 +88,7 @@ func RulesByScope(opts Options) (ScopedRules, error) {
 
 func eventRules() []rbacv1.PolicyRule {
 	a := access{}
-	a.allow("", "events", eventVerbs...)
-	a.allow("events.k8s.io", "events", eventVerbs...)
+	a.allowEvents()
 
 	return a.rules()
 }
@@ -135,8 +139,7 @@ func resourceOfKind(gvk schema.GroupVersionKind) (group, resource string) {
 
 func accessOf(opts Options) (scopedAccess, error) {
 	s := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}, scheme: opts.Scheme()}
-	s.namespaced.allow("", "events", eventVerbs...)
-	s.namespaced.allow("events.k8s.io", "events", eventVerbs...)
+	s.namespaced.allowEvents()
 	s.leader.allow("coordination.k8s.io", "leases", ownedVerbs...)
 
 	router := routerOf(opts)
@@ -273,7 +276,7 @@ func builtinClusterScoped(t reflect.Type) bool {
 func resourceOf(scheme *runtime.Scheme, obj client.Object) (group, resource string, err error) {
 	gvk, err := apiutil.GVKForObject(obj, scheme)
 	if err != nil {
-		return "", "", fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap, or to Requires when another project defines it: %w", obj, err)
+		return "", "", notRegistered(obj, err)
 	}
 
 	return gvk.Group, crd.Resource(gvk.Kind), nil

@@ -1,11 +1,16 @@
 package operator
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
+	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 func backupDefinition(description string) *apiextensionsv1.CustomResourceDefinition {
@@ -281,5 +286,24 @@ func TestAnImmutableRuleAddedToAnOptionalFieldAfterReleaseIsStillABreakingChange
 
 	if err != nil || len(got) != 1 {
 		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
+
+func TestABreakingChangePointsAtTheRemovedPropertyInTheSchemaFile(t *testing.T) {
+	root := releasedRoot(t, backupDefinition("the backup"))
+	current := backupDefinition("the backup")
+	delete(current.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties, "size")
+	problems, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+	if err != nil || len(problems) != 1 {
+		t.Fatalf("problems = %v, err = %v", problems, err)
+	}
+
+	var d *diag.Diagnostic
+	if !errors.As(breakingChangesError(root, problems), &d) {
+		t.Fatal("want a diagnostic")
+	}
+
+	if d.Snippet == nil || strings.TrimSpace(d.Snippet.Text) != `"size": {` || !strings.HasSuffix(d.Location, "schema.json:"+strconv.Itoa(d.Snippet.Line)) {
+		t.Fatalf("location = %q, snippet = %+v", d.Location, d.Snippet)
 	}
 }

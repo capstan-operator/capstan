@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"sigs.k8s.io/crdify/pkg/runner"
-	"sigs.k8s.io/crdify/pkg/validators/version"
 
 	"github.com/capstan-operator/capstan/crd"
 	"github.com/capstan-operator/capstan/internal/diag"
@@ -37,7 +37,7 @@ func failedProperties(results *runner.Results) []finding {
 			}
 		}
 	}
-	for _, versioned := range append(append([]version.VersionedPropertyComparisonResult{}, results.SameVersionValidation...), results.ServedVersionValidation...) {
+	for _, versioned := range slices.Concat(results.SameVersionValidation, results.ServedVersionValidation) {
 		for _, property := range versioned.PropertyComparisons {
 			for _, comparison := range property.ComparisonResults {
 				for _, message := range comparison.Errors {
@@ -128,119 +128,45 @@ func propertySegments(property string) []string {
 	return strings.Split(property, ".")
 }
 
+var keyLine = regexp.MustCompile(`^( *)("(?:[^"\\]|\\.)*"): `)
+
 func propertyOffset(data []byte, crdName, property string) (int, bool) {
-	want := propertySegments(property)
-	if len(want) == 0 {
-		return 0, false
-	}
+	want := strings.Join(propertySegments(property), ".")
 	defs, err := crd.UnmarshalJSON(data)
-	if err != nil {
+	if err != nil || want == "" {
 		return 0, false
 	}
-	index := -1
-	for i, def := range defs {
-		if def.Name == crdName {
-			index = i
-		}
-	}
+	index := slices.IndexFunc(defs, func(def *apiextensionsv1.CustomResourceDefinition) bool { return def.Name == crdName })
 	if index < 0 {
 		return 0, false
 	}
 
-	return walkForKey(data, index, want)
-}
-
-type level struct {
-	array bool
-	index int
-	key   string
-	await bool
-}
-
-func walkForKey(data []byte, crdIndex int, want []string) (int, bool) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	var stack []*level
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return 0, false
+	var path []string
+	element := -1
+	offset := 0
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		lineStart := offset
+		offset += len(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		path = append(path[:min(indent/2, len(path))], "")
+		if indent == 2 && strings.HasPrefix(line[indent:], "{") {
+			element++
 		}
-		if top := lastLevel(stack); top != nil && !top.array && top.await {
-			key, isKey := tok.(string)
-			if isKey {
-				top.key, top.await = key, false
-				if matches(stack, crdIndex, want) {
-					return keyStart(data, int(dec.InputOffset()), key), true
-				}
-
-				continue
-			}
-		}
-		switch tok {
-		case json.Delim('{'):
-			enterElement(stack)
-			stack = append(stack, &level{await: true})
-		case json.Delim('['):
-			enterElement(stack)
-			stack = append(stack, &level{array: true, index: -1})
-		case json.Delim('}'), json.Delim(']'):
-			stack = stack[:len(stack)-1]
-			markValueDone(stack)
-		default:
-			markValueDone(stack)
-		}
-	}
-}
-
-func enterElement(stack []*level) {
-	if top := lastLevel(stack); top != nil && top.array {
-		top.index++
-	}
-}
-
-func lastLevel(stack []*level) *level {
-	if len(stack) == 0 {
-		return nil
-	}
-
-	return stack[len(stack)-1]
-}
-
-func markValueDone(stack []*level) {
-	if top := lastLevel(stack); top != nil && !top.array {
-		top.await = true
-	}
-}
-
-func keyStart(_ []byte, end int, key string) int {
-	return end - len(fmt.Sprintf("%q", key))
-}
-
-func matches(stack []*level, crdIndex int, want []string) bool {
-	if len(stack) < 2 || !stack[0].array || stack[0].index != crdIndex {
-		return false
-	}
-	var keys []string
-	for _, l := range stack[1:] {
-		if l.array {
-			keys = append(keys, "[]")
-
+		m := keyLine.FindStringSubmatch(line)
+		if m == nil || element != index {
 			continue
 		}
-		keys = append(keys, l.key)
-	}
-	cut := -1
-	for i, k := range keys {
-		if k == "openAPIV3Schema" {
-			cut = i
+		var key string
+		if json.Unmarshal([]byte(m[2]), &key) != nil {
+			continue
+		}
+		path[len(path)-1] = key
+		if root := lastIndex(path, "openAPIV3Schema"); root >= 0 && strings.Join(logicalPath(path[root+1:]), ".") == want {
+			return lineStart + indent, true
 		}
 	}
-	if cut < 0 {
-		return false
-	}
-	logical := logicalPath(keys[cut+1:])
 
-	return strings.Join(logical, ".") == strings.Join(want, ".")
+	return 0, false
 }
 
 func logicalPath(keys []string) []string {
@@ -258,4 +184,14 @@ func logicalPath(keys []string) []string {
 	}
 
 	return out
+}
+
+func lastIndex(path []string, key string) int {
+	for i, p := range slices.Backward(path) {
+		if p == key {
+			return i
+		}
+	}
+
+	return -1
 }
