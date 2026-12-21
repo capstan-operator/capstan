@@ -4,6 +4,7 @@
     - [Development](development.md)
     - [Trying Your Operator](trying.md)
     - [Formatting](formatting.md)
+    - [Vetting](vet.md)
     - [Configuration](configuration.md)
     - [Directory Structure](structure.md)
     - [Deployment](deployment.md)

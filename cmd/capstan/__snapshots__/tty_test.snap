@@ -37,6 +37,7 @@ Commands:
   self-update  Update capstan to the latest release
   test         Run the tests
   version      Print the version
+  vet          Check the operator code against the rules of Capstan
 
 The commands of your project, including your own, appear when you run capstan inside a project.
 
