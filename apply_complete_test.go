@@ -13,7 +13,7 @@ import (
 	"github.com/capstan-operator/capstan/console"
 )
 
-func (a *applyTest) complete(t *testing.T, setup applySetup, args ...string) []string {
+func (a *applyTest) complete(t *testing.T, setup clusterSetup, args ...string) []string {
 	t.Helper()
 	a.stdout.Reset()
 	c := console.New(nil, &a.stdout, &a.stderr)
@@ -28,7 +28,7 @@ func (a *applyTest) complete(t *testing.T, setup applySetup, args ...string) []s
 	return lines[:len(lines)-1]
 }
 
-func (a *applyTest) setup() applySetup { return applySetup{dir: a.dir, restCfg: noCluster} }
+func (a *applyTest) setup() clusterSetup { return clusterSetup{dir: a.dir, restCfg: noCluster} }
 
 func TestCompletingTheFirstArgumentListsTheKindsWithTheirDescriptions(t *testing.T) {
 	a := newApplyTest(t)
@@ -59,7 +59,7 @@ func TestCompletingTheNameAddsTheObjectsOfTheClusterOnce(t *testing.T) {
 	}
 	writeSaved(t, a.dir, "complete-me", validSpec)
 	writeSaved(t, a.dir, "only-saved", validSpec)
-	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return a.cfg, nil }}
+	setup := clusterSetup{dir: a.dir, restCfg: func(clusterFlags) (*rest.Config, error) { return a.cfg, nil }}
 
 	got := a.complete(t, setup, "-n", "db", "Database", "")
 
@@ -121,7 +121,7 @@ func TestCompletingTheNameGivesUpOnAClusterThatDoesNotAnswer(t *testing.T) {
 	previous := completionTimeout
 	completionTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { completionTimeout = previous })
-	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return &rest.Config{Host: server.URL}, nil }}
+	setup := clusterSetup{dir: a.dir, restCfg: func(clusterFlags) (*rest.Config, error) { return &rest.Config{Host: server.URL}, nil }}
 
 	started := time.Now()
 	got := a.complete(t, setup, "-n", "db", "Database", "")

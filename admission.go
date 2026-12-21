@@ -21,10 +21,9 @@ import (
 const admissionBudget = webhookTimeoutSeconds*time.Second - time.Second
 
 type admissionHandler struct {
-	group    *webhookGroup
-	reader   *reconciler
-	declared *Binding
-	budget   time.Duration
+	group  *webhookGroup
+	reader *reconciler
+	budget time.Duration
 
 	namespace string
 }
@@ -39,7 +38,7 @@ func newAdmissionHandler(g *webhookGroup, mgr manager.Manager, declared *Binding
 		webhook: true,
 	}
 
-	return &admission.Webhook{Handler: &admissionHandler{group: g, reader: reader, declared: declared, budget: admissionBudget, namespace: namespace}}
+	return &admission.Webhook{Handler: &admissionHandler{group: g, reader: reader, budget: admissionBudget, namespace: namespace}}
 }
 
 func declaredBinding(router *Router) *Binding {
@@ -120,7 +119,7 @@ func (h *admissionHandler) decide(ctx context.Context, req admission.Request) ad
 func (h *admissionHandler) request(ctx context.Context, obj client.Object) *Request {
 	request := newRequest(ctx, obj)
 	request.execDenied = true
-	request.logsDenied = !h.declared.logs
+	request.logsDenied = !h.reader.binding.logs
 	request.webhook = true
 	request.read = h.reader.reader(nil)
 	request.get = h.reader.getter(nil)

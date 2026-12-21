@@ -2,7 +2,6 @@ package scaffold
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"go/format"
 	"go/parser"
@@ -163,15 +162,7 @@ func (v Evolution) Generate(root string) ([]Change, error) {
 		return nil, err
 	}
 
-	written, err := writeAll(root, files)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
-	}
-	if err != nil {
-		return nil, errors.Join(err, remove(root, written))
-	}
-
-	return append(created(written), Change{Path: bootstrapFile, Updated: true}), nil
+	return commit(root, files, []file{{bootstrapFile, bootstrap}})
 }
 
 func renamePackage(src []byte, name string) ([]byte, error) {

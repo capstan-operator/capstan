@@ -77,3 +77,15 @@ const Latest = true
 pkg
 other
 ---
+
+[TestDropRemovesTheFunctionItsCommentAndTheImportOnlyItUsed - 1]
+package pkg
+
+import (
+    "fmt"
+)
+
+// Keep stays.
+func Keep() { fmt.Println() }
+
+---

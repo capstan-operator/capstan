@@ -26,27 +26,27 @@ func renderedError(t *testing.T, err error) string {
 func TestMakeResourceRefusesBadInputWithAHelpLine(t *testing.T) {
 	cases := map[string]func() error{
 		"a kind with a dash": func() error {
-			_, err := NewResource("bad-name", "db.acme.io", "")
+			_, err := NewResource("bad-name", "db.acme.io", "v1", "")
 			return err
 		},
 		"a bad kind and a bad group together": func() error {
-			_, err := NewResource("bad-name", "acme", "")
+			_, err := NewResource("bad-name", "acme", "v1", "")
 			return err
 		},
 		"a bad version": func() error {
-			_, err := NewResourceWithVersion("Widget", "db.acme.io", "one", "")
+			_, err := NewResource("Widget", "db.acme.io", "one", "")
 			return err
 		},
 		"a bad short name": func() error {
-			_, err := NewResource("Widget", "db.acme.io", "W_D")
+			_, err := NewResource("Widget", "db.acme.io", "v1", "W_D")
 			return err
 		},
 		"a kind that is a Go keyword": func() error {
-			_, err := NewResource("Func", "db.acme.io", "")
+			_, err := NewResource("Func", "db.acme.io", "v1", "")
 			return err
 		},
 		"a short name equal to the kind": func() error {
-			_, err := NewResource("Widget", "db.acme.io", "widget")
+			_, err := NewResource("Widget", "db.acme.io", "v1", "widget")
 			return err
 		},
 		"a field that is a Go keyword": func() error {
@@ -76,10 +76,11 @@ func TestMakeResourceRefusesBadInputWithAHelpLine(t *testing.T) {
 		"a groupversion file with another group": func() error {
 			root := project(t, emptyControllers)
 			write(t, root, "api/v1/groupversion.go", groupVersion)
-			r, err := NewResource("Widget", "other.acme.io", "")
+			r, err := NewResource("Widget", "other.acme.io", "v1", "")
 			if err != nil {
 				t.Fatal(err)
 			}
+			r.Module = "app"
 			_, err = r.Generate(root)
 			return err
 		},
@@ -94,18 +95,18 @@ func TestMakeResourceRefusesBadInputWithAHelpLine(t *testing.T) {
 func TestMakeSettingsRefusesBadInputWithAHelpLine(t *testing.T) {
 	cases := map[string]func() error{
 		"a kind that does not end in Settings": func() error {
-			_, err := NewSettings(project(t, emptyControllers), "Postgres", "db.acme.io", "v1")
+			_, err := NewSettings("Postgres", "db.acme.io", "v1")
 			return err
 		},
 		"a project with several API versions": func() error {
 			root := project(t, emptyControllers)
 			write(t, root, "api/v1/groupversion.go", groupVersion)
 			write(t, root, "api/v2/groupversion.go", groupVersion)
-			_, err := NewSettings(root, "CacheSettings", "", "")
+			_, err := ResolveVersion(root, "")
 			return err
 		},
 		"a project without a group to read": func() error {
-			_, err := NewSettings(t.TempDir(), "CacheSettings", "", "v1")
+			_, err := GroupOf(t.TempDir(), "v1")
 			return err
 		},
 	}

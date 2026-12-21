@@ -17,6 +17,7 @@ type upstream struct {
 	Paths      []string
 	Exclude    map[string]string
 	Rewrite    []rewriteRule
+	Drop       map[string][]string
 	Checksums  map[string]string
 }
 
@@ -27,7 +28,7 @@ func readUpstream(file string) (upstream, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	u := upstream{Checksums: map[string]string{}, Exclude: map[string]string{}}
+	u := upstream{Checksums: map[string]string{}, Exclude: map[string]string{}, Drop: map[string][]string{}}
 	section := ""
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
@@ -70,6 +71,11 @@ func (u *upstream) addEntry(section, file, line string) error {
 			return fmt.Errorf("%s: malformed rewrite line %q", file, line)
 		}
 		u.Rewrite = append(u.Rewrite, rewriteRule{from, to})
+	case "drop":
+		if len(fields) != 2 {
+			return fmt.Errorf("%s: malformed drop line %q", file, line)
+		}
+		u.Drop[fields[0]] = append(u.Drop[fields[0]], fields[1])
 	case "checksums":
 		if len(fields) != 2 {
 			return fmt.Errorf("%s: malformed checksum line %q", file, line)
@@ -91,7 +97,7 @@ func (u *upstream) setKey(key, value, file string) (string, error) {
 		u.Commit = value
 	case "date":
 		u.Date = value
-	case "paths", "exclude", "rewrite", "checksums":
+	case "paths", "exclude", "rewrite", "drop", "checksums":
 		return key, nil
 	default:
 		return "", fmt.Errorf("%s: unknown key %q", file, key)
@@ -119,6 +125,14 @@ func (u upstream) render() string {
 		b.WriteString("rewrite:\n")
 		for _, r := range u.Rewrite {
 			fmt.Fprintf(&b, "  %s => %s\n", r.From, r.To)
+		}
+	}
+	if len(u.Drop) > 0 {
+		b.WriteString("drop:\n")
+		for _, f := range slices.Sorted(maps.Keys(u.Drop)) {
+			for _, name := range u.Drop[f] {
+				fmt.Fprintf(&b, "  %s %s\n", f, name)
+			}
 		}
 	}
 	if len(u.Checksums) > 0 {

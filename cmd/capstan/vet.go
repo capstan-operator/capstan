@@ -43,9 +43,6 @@ The packages default to ./... and the exit code is 1 when a rule is broken.`,
 
 		return nil
 	}
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
-	})
 
 	return cmd
 }

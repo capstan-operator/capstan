@@ -40,7 +40,7 @@ func TestMigrateRefusesWhenTheClusterCRDDoesNotStoreTheTargetVersion(t *testing.
 	def.Spec.Versions[1].Storage = true
 	api := fake.NewClientBuilder().WithObjects(liveDefinition("v1", "v1")).Build()
 
-	_, err := migrateKind(context.Background(), api, def)
+	_, _, err := migrateKind(context.Background(), api, def)
 
 	if err == nil || !strings.Contains(err.Error(), "does not store v2") {
 		t.Fatalf("err = %v", err)

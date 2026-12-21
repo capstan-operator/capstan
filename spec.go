@@ -80,7 +80,12 @@ func manifestSpec(opts Options, target deployment) (manifest.Spec, error) {
 		return manifest.Spec{}, err
 	}
 
-	roles, err := rolesOf(opts, target, defs, validating != nil, mutating != nil)
+	groups, err := webhookGroups(opts)
+	if err != nil {
+		return manifest.Spec{}, err
+	}
+
+	roles, err := rolesOf(opts, target, webhooksNeeded{groups: groups, definitions: defs})
 	if err != nil {
 		return manifest.Spec{}, err
 	}
@@ -137,7 +142,7 @@ func settingsOf(types []CustomType) []*unstructured.Unstructured {
 	return out
 }
 
-func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomResourceDefinition, validating, mutating bool) ([]runtime.Object, error) {
+func rolesOf(opts Options, target deployment, need webhooksNeeded) ([]runtime.Object, error) {
 	labels := map[string]string{"app.kubernetes.io/name": opts.Name}
 	clusterRole := func(rules []rbacv1.PolicyRule) runtime.Object {
 		return &rbacv1.ClusterRole{
@@ -158,7 +163,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		return nil, err
 	}
 
-	certs := certificateRules(opts, target.service, defs, validating, mutating)
+	certs := certificateRules(opts, target.service, need)
 	var extra []runtime.Object
 	if len(certs.namespaced) > 0 {
 		extra = append(extra, role(opts.Name+"-webhooks", target.namespace, certs.namespaced))
@@ -184,7 +189,7 @@ func rolesOf(opts Options, target deployment, defs []*apiextensionsv1.CustomReso
 		return nil, err
 	}
 	roles := []runtime.Object{role(opts.Name, target.watchNamespace, slices.Concat(scoped.Namespaced, opts.Permissions))}
-	if (validating || mutating) && target.watchNamespace != target.namespace {
+	if (need.has(validatingPhase) || need.has(mutatingPhase)) && target.watchNamespace != target.namespace {
 		roles = append(roles, role(opts.Name+"-events", target.namespace, eventRules()))
 	}
 	if cluster := append(scoped.Cluster, certs.cluster...); len(cluster) > 0 {

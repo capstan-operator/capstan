@@ -61,13 +61,8 @@ func (r Resource) FieldJSON() string { return cmp.Or(r.Field, defaultField) }
 // FieldName is the Go name of the spec field.
 func (r Resource) FieldName() string { return exported(r.FieldJSON()) }
 
-// NewResource validates the names and derives the rest using version v1. The caller sets Module.
-func NewResource(kind, group, short string) (Resource, error) {
-	return NewResourceWithVersion(kind, group, defaultVersion, short)
-}
-
-// NewResourceWithVersion validates the names and version and derives the rest. The caller sets Module.
-func NewResourceWithVersion(kind, group, apiVersion, short string) (Resource, error) {
+// NewResource validates the names and version and derives the rest. The caller sets Module.
+func NewResource(kind, group, apiVersion, short string) (Resource, error) {
 	var problems []problem
 	if !kindName.MatchString(kind) || !token.IsIdentifier(kind) {
 		problems = append(problems, kindProblem(kind))

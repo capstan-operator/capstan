@@ -11,7 +11,6 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 
@@ -293,13 +292,11 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 	return groups, errors.Join(errs...)
 }
 
-func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregistrationv1.ValidatingWebhook, error) {
+func (g *webhookGroup) webhook(opts Options, target deployment) admissionregistrationv1.ValidatingWebhook {
 	policy := admissionregistrationv1.Ignore
 	if g.custom {
 		policy = admissionregistrationv1.Fail
 	}
-	sideEffects := admissionregistrationv1.SideEffectClassNoneOnDryRun
-	match := admissionregistrationv1.Equivalent
 
 	wh := admissionregistrationv1.ValidatingWebhook{
 		Name: g.name(opts.Name),
@@ -316,8 +313,8 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 			Resources:   []string{crd.Resource(g.gvk.Kind)},
 		}},
 		FailurePolicy:           &policy,
-		MatchPolicy:             &match,
-		SideEffects:             &sideEffects,
+		MatchPolicy:             new(admissionregistrationv1.Equivalent),
+		SideEffects:             new(admissionregistrationv1.SideEffectClassNoneOnDryRun),
 		TimeoutSeconds:          new(int32(webhookTimeoutSeconds)),
 		AdmissionReviewVersions: []string{"v1"},
 	}
@@ -342,7 +339,7 @@ func (g *webhookGroup) webhook(opts Options, target deployment) (admissionregist
 		wh.NamespaceSelector = watchNamespaceSelector(wh.NamespaceSelector, target.watchNamespace)
 	}
 
-	return wh, nil
+	return wh
 }
 
 func watchNamespaceSelector(selector *metav1.LabelSelector, watchNamespace string) *metav1.LabelSelector {
@@ -368,10 +365,7 @@ func webhookConfigurations(opts Options, target deployment) (*admissionregistrat
 	var validating *admissionregistrationv1.ValidatingWebhookConfiguration
 	var mutating *admissionregistrationv1.MutatingWebhookConfiguration
 	for _, g := range groups {
-		wh, err := g.webhook(opts, target)
-		if err != nil {
-			return nil, nil, err
-		}
+		wh := g.webhook(opts, target)
 		switch g.phase {
 		case validatingPhase:
 			if validating == nil {
@@ -399,7 +393,7 @@ func webhookConfigurations(opts Options, target deployment) (*admissionregistrat
 				SideEffects:             wh.SideEffects,
 				TimeoutSeconds:          wh.TimeoutSeconds,
 				AdmissionReviewVersions: wh.AdmissionReviewVersions,
-				ReinvocationPolicy:      ptr.To(admissionregistrationv1.NeverReinvocationPolicy),
+				ReinvocationPolicy:      new(admissionregistrationv1.NeverReinvocationPolicy),
 			})
 		}
 	}

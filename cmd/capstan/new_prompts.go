@@ -102,13 +102,8 @@ func textAnswer(ctx context.Context, c *console.Console, flag *string, interacti
 	if !interactive {
 		return q.fallback, nil
 	}
-	if r := ui.Current(); r != nil {
-		return r.Ask(ctx, q.title, q.placeholder, q.fallback, func(answer string) error { return explain(check(answer)) })
-	}
 
-	return c.Ask(ctx, q.title, console.Default(q.fallback), console.Validate(func(answer string) error {
-		return explain(check(answer))
-	}))
+	return ui.Ask(ctx, c, ui.Question{Title: q.title, Placeholder: q.placeholder, Fallback: q.fallback, Check: func(answer string) error { return explain(check(answer)) }})
 }
 
 func explain(err error) error {
@@ -125,7 +120,7 @@ func explain(err error) error {
 }
 
 func checkResource(kind, group string) error {
-	_, err := scaffold.NewResourceWithVersion(kind, group, "v1", "")
+	_, err := scaffold.NewResource(kind, group, "v1", "")
 
 	return err
 }
@@ -208,7 +203,7 @@ and whether to create the kind cluster. A flag skips its question. Without a
 terminal, or with CI set, it never asks: it takes the flags, else the defaults.`,
 		Example: `  capstan new hello-world
   capstan new hello-world --module=github.com/acme/hello-world --group=hello.acme.io --resource=Greeting --kind`,
-		Args: cobra.ArbitraryArgs,
+		Args: usageExactArgs(1, "expected one project name"),
 	}
 	declareNewFlags(cmd)
 	cmd.Run = func(cmd *cobra.Command, args []string) {

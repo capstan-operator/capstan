@@ -110,6 +110,12 @@ func TestAnUnknownKindListsTheKindsOfTheOperator(t *testing.T) {
 	if !ok || !strings.Contains(strings.Join(d.Notes, "\n"), "Database") {
 		t.Fatalf("error %v", err)
 	}
+	if _, ok := errors.AsType[errUnknownKind](err); !ok {
+		t.Errorf("error %T, want errUnknownKind", err)
+	}
+	if !strings.Contains(strings.Join(d.Helps, "\n"), "capstan apply ") {
+		t.Errorf("helps %v, want the apply command", d.Helps)
+	}
 }
 
 func TestASetWithYAMLFillsAWholeStructAtOnce(t *testing.T) {
