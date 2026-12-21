@@ -248,6 +248,8 @@ if _, err := eu.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platfo
 
 `Exists` returns false and fails the reconcile when the handler returns, as on the request.
 
+The framework asks each connected member for its version every 30 seconds. When a member stops answering, or answers again, it runs the reconcile again for the subjects of the controllers that use members, so they show `MemberUnreachable` or recover with no edit.
+
 <a name="how-the-framework-tracks-the-objects"></a>
 ## How the framework tracks the objects
 
@@ -313,7 +315,7 @@ func TestATeamGetsItsNamespaceInEachClusterItNames(t *testing.T) {
 }
 ```
 
-`cluster.Member("eu-1").Pod(pod).Logs(output)` makes `r.Member("eu-1").Logs` return the output for that pod, because the test API server has no kubelet. A pod with no fake returns an error that names it. Create the objects that the reconcile reads with `cluster.Member("eu-1").Client()`.
+`cluster.Member("eu-1").Pod(pod).Logs(output)` makes `r.Member("eu-1").Logs` return the output for that pod, because the test API server has no kubelet. A pod with no fake returns an error that names it. Create the objects that the reconcile reads with `cluster.Member("eu-1").Create(obj)`.
 
 `cluster.Member("us-1").Stop()` shuts the API server of a member down, to test an unreachable member. The namespace of the test exists in each member.
 

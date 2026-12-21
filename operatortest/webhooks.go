@@ -129,12 +129,7 @@ func probeSelector(kind string) *metav1.LabelSelector {
 func (c *Cluster) probeKind(kind string) string { return kind + "." + c.namespace }
 
 func (c *Cluster) scopedToTest(selector *metav1.LabelSelector) *metav1.LabelSelector {
-	namespaces := []string{c.namespace}
-	if c.other != "" {
-		namespaces = append(namespaces, c.other)
-	}
-
-	return scopedTo(selector, namespaces...)
+	return scopedTo(selector, c.watched()...)
 }
 
 func scopedTo(selector *metav1.LabelSelector, namespaces ...string) *metav1.LabelSelector {

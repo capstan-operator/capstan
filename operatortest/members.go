@@ -8,11 +8,9 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
@@ -21,19 +19,17 @@ import (
 
 // WithMember adds a member cluster with its own API server and registers it with the operator under name.
 func WithMember(name string) Option {
-	return func(_ testing.TB, s *settings) { s.members = append(s.members, name) }
+	return clusterOption(func(_ testing.TB, s *settings) { s.members = append(s.members, name) })
 }
 
 // Member is a member cluster of the test operator.
 type Member struct {
-	cluster *Cluster
-	name    string
-	env     *envtest.Environment
-	config  *rest.Config
-	client  client.Client
-	stop    sync.Once
-	secret  *corev1.Secret
-	proxy   *memberProxy
+	target
+	name   string
+	env    *envtest.Environment
+	stop   sync.Once
+	secret *corev1.Secret
+	proxy  *memberProxy
 }
 
 // Member returns the member cluster added with WithMember, and fails the test when there is none with that name.
@@ -50,7 +46,7 @@ func (c *Cluster) Member(name string) *Member {
 
 // WithExtraNamespace adds a namespace that the operator watches, in the cluster and in every member. Cluster.OtherNamespace returns its name.
 func WithExtraNamespace() Option {
-	return func(_ testing.TB, s *settings) { s.otherNamespace = true }
+	return clusterOption(func(_ testing.TB, s *settings) { s.otherNamespace = true })
 }
 
 // OtherNamespace returns the name of the namespace added by WithExtraNamespace, and fails the test when there is none.
@@ -85,7 +81,7 @@ func (c *Cluster) startMembers() {
 	}
 	c.members = map[string]*Member{}
 	for _, name := range c.memberNames {
-		m := &Member{cluster: c, name: name}
+		m := &Member{name: name, t: c.t, cluster: c, label: " in member " + name, namespace: c.namespace}
 		m.start()
 		c.members[name] = m
 	}
@@ -149,18 +145,13 @@ func (m *Member) writeKubeconfig(kubeconfig []byte) {
 	t := m.cluster.t
 	t.Helper()
 	var version string
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		current := &corev1.Secret{}
-		if err := m.cluster.client.Get(t.Context(), client.ObjectKeyFromObject(m.secret), current); err != nil {
-			return err
-		}
-		current.Data = map[string][]byte{"kubeconfig": kubeconfig}
-		if err := m.cluster.client.Update(t.Context(), current); err != nil {
-			return err
-		}
-		version = current.ResourceVersion
+	err := m.cluster.mutate[corev1.Secret](m.secret.Name, func(secret *corev1.Secret) {
+		secret.Data = map[string][]byte{"kubeconfig": kubeconfig}
+	}, func(ctx context.Context, api client.Client, obj client.Object) error {
+		err := writeObject(ctx, api, obj)
+		version = obj.GetResourceVersion()
 
-		return nil
+		return err
 	})
 	if err != nil {
 		t.Fatalf("write the kubeconfig of member %s: %v", m.name, err)
@@ -231,37 +222,6 @@ func (m *Member) Reconnect() {
 // Secret returns the Secret that registers the member, as the test created it.
 func (m *Member) Secret() *corev1.Secret { return m.secret.DeepCopy() }
 
-// GetIn returns the object of kind T with that name in that namespace of the member once it exists, and fails the test when it does not appear.
-func (m *Member) GetIn[T any, PT interface {
-	*T
-	client.Object
-}](namespace, name string) *T {
-	c := m.cluster
-	c.t.Helper()
-	obj := PT(new(T))
-	c.eventually(fmt.Sprintf("%T %s/%s to exist in member %s", obj, namespace, name, m.name), func(ctx context.Context) (bool, string) {
-		err := m.client.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, obj)
-
-		return err == nil, fmt.Sprint(err)
-	})
-
-	return (*T)(obj)
-}
-
-// AssertMissingIn fails the test unless the object of kind T with that name is absent from that namespace of the member, polling until it is.
-func (m *Member) AssertMissingIn[T any, PT interface {
-	*T
-	client.Object
-}](namespace, name string) {
-	c := m.cluster
-	c.t.Helper()
-	c.eventually(fmt.Sprintf("%T %s/%s to be absent from member %s", new(T), namespace, name, m.name), func(ctx context.Context) (bool, string) {
-		err := m.client.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, PT(new(T)))
-
-		return apierrors.IsNotFound(err), fmt.Sprint(err)
-	})
-}
-
 func kubeconfigOf(cfg *rest.Config) ([]byte, error) {
 	config := clientcmdapi.NewConfig()
 	config.Clusters["member"] = &clientcmdapi.Cluster{Server: cfg.Host, CertificateAuthorityData: cfg.CAData}
@@ -284,97 +244,6 @@ func (m *Member) Stop() {
 
 // Client returns the direct API client of the member.
 func (m *Member) Client() client.Client { return m.client }
-
-func (m *Member) keyOf(obj client.Object, name string) client.ObjectKey {
-	namespaced, err := m.client.IsObjectNamespaced(obj)
-	if err != nil {
-		m.cluster.t.Fatalf("scope of %T in member %s: %v", obj, m.name, err)
-	}
-	if !namespaced {
-		return client.ObjectKey{Name: name}
-	}
-
-	return client.ObjectKey{Namespace: m.cluster.namespace, Name: name}
-}
-
-// Get returns the object of kind T with that name in the test namespace of the member once it exists, and fails the test when it does not appear.
-func (m *Member) Get[T any, PT interface {
-	*T
-	client.Object
-}](name string) *T {
-	c := m.cluster
-	c.t.Helper()
-	obj := PT(new(T))
-	c.eventually(fmt.Sprintf("%T %q to exist in member %s", obj, name, m.name), func(ctx context.Context) (bool, string) {
-		err := m.client.Get(ctx, m.keyOf(obj, name), obj)
-
-		return err == nil, fmt.Sprint(err)
-	})
-
-	return (*T)(obj)
-}
-
-// AssertExists fails the test unless an object of kind T with that name exists in the test namespace of the member.
-func (m *Member) AssertExists[T any, PT interface {
-	*T
-	client.Object
-}](name string) {
-	m.cluster.t.Helper()
-	m.Get[T, PT](name)
-}
-
-// AssertMissing fails the test unless the object of kind T with that name is absent from the test namespace of the member, polling until it is.
-func (m *Member) AssertMissing[T any, PT interface {
-	*T
-	client.Object
-}](name string) {
-	c := m.cluster
-	c.t.Helper()
-	c.eventually(fmt.Sprintf("%T %q to be absent from member %s", new(T), name, m.name), func(ctx context.Context) (bool, string) {
-		obj := PT(new(T))
-		err := m.client.Get(ctx, m.keyOf(obj, name), obj)
-
-		return apierrors.IsNotFound(err), fmt.Sprint(err)
-	})
-}
-
-// AssertThat fails the test unless check holds for the object of kind T in the member, polling until it does.
-func (m *Member) AssertThat[T any, PT interface {
-	*T
-	client.Object
-}](name, what string, check func(*T) bool) {
-	c := m.cluster
-	c.t.Helper()
-	c.eventually(fmt.Sprintf("%T %q in member %s to have %s", new(T), name, m.name, what), func(ctx context.Context) (bool, string) {
-		obj := PT(new(T))
-		if err := m.client.Get(ctx, m.keyOf(obj, name), obj); err != nil {
-			return false, err.Error()
-		}
-
-		return check((*T)(obj)), fmt.Sprintf("%+v", obj)
-	})
-}
-
-// Update reads the object of kind T, applies change and writes it back to the member, retrying on conflict.
-func (m *Member) Update[T any, PT interface {
-	*T
-	client.Object
-}](name string, change func(*T)) {
-	m.cluster.t.Helper()
-	m.Get[T, PT](name)
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		obj := PT(new(T))
-		if err := m.client.Get(m.cluster.t.Context(), m.keyOf(obj, name), obj); err != nil {
-			return err
-		}
-		change((*T)(obj))
-
-		return m.client.Update(m.cluster.t.Context(), obj)
-	})
-	if err != nil {
-		m.cluster.t.Fatalf("update %T %s in member %s: %v", new(T), name, m.name, err)
-	}
-}
 
 func (c *Cluster) watched() []string {
 	if c.other == "" {

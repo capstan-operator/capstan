@@ -12,13 +12,11 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	corev1 "k8s.io/api/core/v1"
-	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan"
@@ -34,8 +32,35 @@ var (
 	pollInterval = 50 * time.Millisecond
 )
 
-// Option configures a Cluster or a Reconcile call.
-type Option func(testing.TB, *settings)
+// Option configures a Cluster made by New.
+type Option interface {
+	applyToCluster(testing.TB, *settings)
+}
+
+// ReconcileOption configures a Reconcile call.
+type ReconcileOption interface {
+	applyToReconcile(testing.TB, *settings)
+}
+
+// SharedOption configures both a Cluster made by New and a Reconcile call.
+type SharedOption interface {
+	Option
+	ReconcileOption
+}
+
+type clusterOption func(testing.TB, *settings)
+
+func (f clusterOption) applyToCluster(t testing.TB, s *settings) { f(t, s) }
+
+type reconcileOption func(testing.TB, *settings)
+
+func (f reconcileOption) applyToReconcile(t testing.TB, s *settings) { f(t, s) }
+
+type sharedOption func(testing.TB, *settings)
+
+func (f sharedOption) applyToCluster(t testing.TB, s *settings) { f(t, s) }
+
+func (f sharedOption) applyToReconcile(t testing.TB, s *settings) { f(t, s) }
 
 type settings struct {
 	owned           []client.Object
@@ -46,11 +71,10 @@ type settings struct {
 	now             *time.Time
 	timeout         time.Duration
 	execs           []execAnswer
-	exec            *execFake
 	logAnswers      []logAnswer
-	logs            *logsFake
-	memberLogs      map[string]*logsFake
 	memberLogAnswer map[string][]logAnswer
+	pods            *kubelet
+	memberPods      map[string]*kubelet
 	memberObjects   map[string][]client.Object
 	members         []string
 	otherNamespace  bool
@@ -58,46 +82,42 @@ type settings struct {
 }
 
 // Env sets environment variables for the test.
-func Env(vars map[string]string) Option {
-	return func(t testing.TB, _ *settings) {
+func Env(vars map[string]string) SharedOption {
+	return sharedOption(func(t testing.TB, _ *settings) {
 		for k, v := range vars {
 			t.Setenv(k, v)
 		}
-	}
+	})
 }
 
 // Timeout sets how long an assertion polls before it fails the test.
 func Timeout(d time.Duration) Option {
-	return func(_ testing.TB, s *settings) { s.timeout = d }
+	return clusterOption(func(_ testing.TB, s *settings) { s.timeout = d })
 }
 
 // Cluster runs an operator's commands and controllers in process.
 type Cluster struct {
-	t       testing.TB
+	target
 	opts    operator.Options
 	timeout time.Duration
 	appCtx  context.Context
 
 	connectedMu sync.Mutex
 	connected   map[string]bool
-	exec        *execFake
-	logs        *logsFake
+	pods        *kubelet
 	metrics     *prometheus.Registry
 
-	memberLogs map[string]*logsFake
+	memberPods map[string]*kubelet
 
 	memberNames []string
 	hasOther    bool
 	other       string
 	members     map[string]*Member
 
-	start     sync.Once
-	namespace string
-	bootedAt  metav1.Time
-	client    client.Client
-	config    *rest.Config
-	stopped   chan struct{}
-	serveErr  error
+	start    sync.Once
+	bootedAt metav1.Time
+	stopped  chan struct{}
+	serveErr error
 
 	misuseMu sync.Mutex
 	misuses  []string
@@ -111,7 +131,7 @@ func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 	assertCELRulesCompile(t, opts)
 	s := &settings{timeout: defaultTimeout}
 	for _, apply := range with {
-		apply(t, s)
+		apply.applyToCluster(t, s)
 	}
 	registry := prometheus.NewRegistry()
 	ctx, err := operator.Boot(operator.WithMetricsRegistry(operator.Local(appContext(t, s)), registry), opts)
@@ -120,18 +140,17 @@ func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 	}
 
 	c := &Cluster{
-		t:       t,
 		opts:    opts,
 		timeout: s.timeout,
-		exec:    s.exec,
-		logs:    s.logs,
+		pods:    s.pods,
 		metrics: registry,
 
-		memberLogs: s.memberLogs,
+		memberPods: s.memberPods,
 
 		memberNames: s.members,
 		hasOther:    s.otherNamespace,
 	}
+	c.target = target{t: t, cluster: c}
 	c.appCtx = operator.WithMemberConnected(operator.WithMisuseReporter(fake.WithTest(ctx, t), c.noteMisuse), c.noteConnected)
 
 	return c
@@ -182,21 +201,20 @@ func appContext(t testing.TB, s *settings) context.Context {
 	if s.now != nil {
 		scope.ClockOf(ctx, "operatortest.WithNow").StopAt(*s.now)
 	}
-	s.exec = fakeExecOf(s.execs)
-	ctx = operator.WithExec(ctx, s.exec)
-	s.logs = fakeLogsOf(s.logAnswers)
-	ctx = operator.WithLogs(ctx, s.logs)
-	s.memberLogs = map[string]*logsFake{}
+	s.pods = newKubelet(s.execs, s.logAnswers)
+	ctx = operator.WithExec(ctx, s.pods)
+	ctx = operator.WithLogs(ctx, s.pods)
+	s.memberPods = map[string]*kubelet{}
 	for _, name := range s.members {
-		s.memberLogs[name] = fakeLogsOf(s.memberLogAnswer[name])
+		s.memberPods[name] = newKubelet(nil, s.memberLogAnswer[name])
 	}
 	for name, answers := range s.memberLogAnswer {
-		if s.memberLogs[name] == nil {
-			s.memberLogs[name] = fakeLogsOf(answers)
+		if s.memberPods[name] == nil {
+			s.memberPods[name] = newKubelet(nil, answers)
 		}
 	}
-	for name, fake := range s.memberLogs {
-		ctx = operator.WithMemberLogs(ctx, name, fake)
+	for name, pods := range s.memberPods {
+		ctx = operator.WithMemberLogs(ctx, name, pods)
 	}
 	if len(s.services) > 0 {
 		ctx = operator.WithServices(ctx, s.services...)
@@ -215,11 +233,13 @@ func (c *Cluster) FreezeTime() time.Time {
 	return clock.Now()
 }
 
-// Travel moves the operator's clock forward by d, stopping it first when it runs, and queues a reconcile of every subject.
-func (c *Cluster) Travel(d time.Duration) {
+// Travel moves the operator's clock forward by d, stopping it first when it runs, queues a reconcile of every subject and returns c.
+func (c *Cluster) Travel(d time.Duration) *Cluster {
 	clock := scope.ClockOf(c.appCtx, "operatortest.Travel")
 	clock.StopAt(clock.Now().Add(d))
 	operator.Wake(c.appCtx)
+
+	return c
 }
 
 // TravelTo stops the operator's clock at at, queues a reconcile of every subject and returns c.
@@ -355,30 +375,6 @@ func (c *Cluster) waitReady() {
 	}
 }
 
-func (c *Cluster) namespaced(obj client.Object) bool {
-	c.t.Helper()
-	namespaced, err := c.client.IsObjectNamespaced(obj)
-	if err != nil {
-		c.t.Fatalf("scope of %T: %v", obj, err)
-	}
-
-	return namespaced
-}
-
-func (c *Cluster) inTestNamespace(obj client.Object) {
-	if obj.GetNamespace() == "" && c.namespaced(obj) {
-		obj.SetNamespace(c.namespace)
-	}
-}
-
-func (c *Cluster) keyOf(obj client.Object, name string) client.ObjectKey {
-	if !c.namespaced(obj) {
-		return client.ObjectKey{Name: name}
-	}
-
-	return client.ObjectKey{Namespace: c.namespace, Name: name}
-}
-
 func (c *Cluster) eventually(what string, check func(ctx context.Context) (bool, string)) {
 	c.t.Helper()
 	deadline := time.Now().Add(c.timeout)
@@ -400,20 +396,6 @@ func (c *Cluster) eventually(what string, check func(ctx context.Context) (bool,
 	}
 }
 
-// Create stores the object. A namespaced object with no namespace goes to the test namespace.
-// A cluster-scoped object is deleted when the test ends.
-func (c *Cluster) Create(obj client.Object) {
-	c.t.Helper()
-	c.boot()
-	c.inTestNamespace(obj)
-	if err := c.client.Create(c.t.Context(), obj); err != nil {
-		c.t.Fatalf("create %T %s: %v", obj, obj.GetName(), err)
-	}
-	if !c.namespaced(obj) {
-		c.t.Cleanup(func() { _ = c.client.Delete(context.WithoutCancel(c.t.Context()), obj) })
-	}
-}
-
 // AssertCreateRejected fails the test unless the API server refuses to create the object with an error containing text.
 func (c *Cluster) AssertCreateRejected(obj client.Object, text string) {
 	c.t.Helper()
@@ -428,16 +410,7 @@ func (c *Cluster) AssertUpdateRejected[T any, PT interface {
 	client.Object
 }](name, text string, change func(*T)) {
 	c.t.Helper()
-	c.Get[T, PT](name)
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		obj := PT(new(T))
-		if err := c.client.Get(c.t.Context(), c.keyOf(obj, name), obj); err != nil {
-			return err
-		}
-		change((*T)(obj))
-
-		return c.client.Update(c.t.Context(), obj)
-	})
+	err := c.mutate[T, PT](name, change, writeObject)
 	c.assertRejected(fmt.Sprintf("update %T %s", new(T), name), err, text)
 }
 
@@ -451,192 +424,6 @@ func (c *Cluster) assertRejected(what string, err error, text string) {
 	case !strings.Contains(err.Error(), text):
 		c.t.Fatalf("%s was rejected with %q, want it to contain %q", what, err.Error(), text)
 	}
-}
-
-// AssertExists fails the test unless an object of kind T with that name exists in the test namespace.
-func (c *Cluster) AssertExists[T any, PT interface {
-	*T
-	client.Object
-}](name string) {
-	c.t.Helper()
-	c.Get[T, PT](name)
-}
-
-// Get returns the object of kind T with that name once it exists, and fails the test when it does not appear.
-func (c *Cluster) Get[T any, PT interface {
-	*T
-	client.Object
-}](name string) *T {
-	c.t.Helper()
-	c.boot()
-	obj := PT(new(T))
-	c.eventually(fmt.Sprintf("%T %q to exist", obj, name), func(ctx context.Context) (bool, string) {
-		err := c.client.Get(ctx, c.keyOf(obj, name), obj)
-
-		return err == nil, fmt.Sprint(err)
-	})
-
-	return (*T)(obj)
-}
-
-// GetIn returns the object of kind T with that name in that namespace once it exists, and fails the test when it does not appear.
-func (c *Cluster) GetIn[T any, PT interface {
-	*T
-	client.Object
-}](namespace, name string) *T {
-	c.t.Helper()
-	c.boot()
-	obj := PT(new(T))
-	c.eventually(fmt.Sprintf("%T %s/%s to exist", obj, namespace, name), func(ctx context.Context) (bool, string) {
-		err := c.client.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, obj)
-
-		return err == nil, fmt.Sprint(err)
-	})
-
-	return (*T)(obj)
-}
-
-// Delete removes the object of kind T with that name from the cluster.
-func (c *Cluster) Delete[T any, PT interface {
-	*T
-	client.Object
-}](name string, with ...DeleteOption) {
-	c.t.Helper()
-	if err := c.deleteWith(PT(new(T)), name, with); err != nil {
-		c.t.Fatalf("delete %T %s: %v", new(T), name, err)
-	}
-}
-
-// AssertMissing fails the test unless the object of kind T with that name is absent, polling until it is.
-func (c *Cluster) AssertMissing[T any, PT interface {
-	*T
-	client.Object
-}](name string) {
-	c.t.Helper()
-	c.boot()
-	c.AssertMissingIn[T, PT](c.keyOf(PT(new(T)), name).Namespace, name)
-}
-
-// AssertMissingIn fails the test unless the object of kind T with that name is absent from that namespace, polling until it is.
-func (c *Cluster) AssertMissingIn[T any, PT interface {
-	*T
-	client.Object
-}](namespace, name string) {
-	c.t.Helper()
-	c.boot()
-	c.eventually(fmt.Sprintf("%T %s/%s to be absent", new(T), namespace, name), func(ctx context.Context) (bool, string) {
-		err := c.client.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, PT(new(T)))
-
-		return apierrors.IsNotFound(err), fmt.Sprint(err)
-	})
-}
-
-// AssertThat fails the test unless check holds for the object of kind T, polling until it does.
-func (c *Cluster) AssertThat[T any, PT interface {
-	*T
-	client.Object
-}](name, what string, check func(*T) bool) {
-	c.t.Helper()
-	c.boot()
-	c.eventually(fmt.Sprintf("%T %q to have %s", new(T), name, what), func(ctx context.Context) (bool, string) {
-		obj := PT(new(T))
-		if err := c.client.Get(ctx, c.keyOf(obj, name), obj); err != nil {
-			return false, err.Error()
-		}
-
-		return check((*T)(obj)), fmt.Sprintf("%+v", obj)
-	})
-}
-
-// Update reads the object of kind T, applies change and writes it back, retrying on conflict.
-func (c *Cluster) Update[T any, PT interface {
-	*T
-	client.Object
-}](name string, change func(*T)) {
-	c.t.Helper()
-	c.Get[T, PT](name)
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		obj := PT(new(T))
-		if err := c.client.Get(c.t.Context(), c.keyOf(obj, name), obj); err != nil {
-			return err
-		}
-		change((*T)(obj))
-
-		return c.client.Update(c.t.Context(), obj)
-	})
-	if err != nil {
-		c.t.Fatalf("update %T %s: %v", new(T), name, err)
-	}
-}
-
-// UpdateStatus reads the object of kind T, applies change and writes its status back, retrying on conflict.
-func (c *Cluster) UpdateStatus[T any, PT interface {
-	*T
-	client.Object
-}](name string, change func(*T)) {
-	c.t.Helper()
-	c.Get[T, PT](name)
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		obj := PT(new(T))
-		if err := c.client.Get(c.t.Context(), c.keyOf(obj, name), obj); err != nil {
-			return err
-		}
-		change((*T)(obj))
-
-		return c.client.Status().Update(c.t.Context(), obj)
-	})
-	if err != nil {
-		c.t.Fatalf("update the status of %T %s: %v", new(T), name, err)
-	}
-}
-
-// AssertCondition fails the test unless the object has the condition with that status and, when reasons are given, one of them.
-func (c *Cluster) AssertCondition[T any, PT interface {
-	*T
-	client.Object
-}](name, conditionType string, status metav1.ConditionStatus, reasons ...string) {
-	c.t.Helper()
-	c.boot()
-	want := fmt.Sprintf("%T %q to have condition %s=%s", new(T), name, conditionType, status)
-	if len(reasons) > 0 {
-		want += " with reason " + strings.Join(reasons, " or ")
-	}
-
-	c.eventually(want, func(ctx context.Context) (bool, string) {
-		obj := PT(new(T))
-		if err := c.client.Get(ctx, c.keyOf(obj, name), obj); err != nil {
-			return false, err.Error()
-		}
-		conditions := operator.ConditionsOf(obj)
-		if conditions == nil {
-			return false, "the object has no Status.Conditions"
-		}
-		found := findCondition(*conditions, conditionType)
-		if found == nil {
-			return false, fmt.Sprintf("conditions %s", describe(*conditions))
-		}
-		ok := found.Status == status && (len(reasons) == 0 || slices.Contains(reasons, found.Reason))
-
-		return ok, fmt.Sprintf("%s=%s reason %s message %q", found.Type, found.Status, found.Reason, found.Message)
-	})
-}
-
-// AssertReady fails the test unless the object has its Ready condition True with that reason, polling until it does.
-func (c *Cluster) AssertReady[T any, PT interface {
-	*T
-	client.Object
-}](name, reason string) {
-	c.t.Helper()
-	c.AssertCondition[T, PT](name, "Ready", metav1.ConditionTrue, reason)
-}
-
-// AssertNotReady fails the test unless the object has its Ready condition False with that reason, polling until it does.
-func (c *Cluster) AssertNotReady[T any, PT interface {
-	*T
-	client.Object
-}](name, reason string) {
-	c.t.Helper()
-	c.AssertCondition[T, PT](name, "Ready", metav1.ConditionFalse, reason)
 }
 
 // AssertReconciled fails the test unless the operator has handled the current generation of the object, polling until status.observedGeneration equals metadata.generation.
@@ -659,68 +446,4 @@ func (c *Cluster) AssertReconciled[T any, PT interface {
 
 		return obj.GetGeneration() > 0 && observed == obj.GetGeneration(), fmt.Sprintf("generation %d, observed %d", obj.GetGeneration(), observed)
 	})
-}
-
-// AssertEvent fails the test unless an event of that type and reason was recorded for name, polling until it appears.
-func (c *Cluster) AssertEvent(name string, kind operator.EventType, reason string) {
-	c.t.Helper()
-	c.boot()
-	want := fmt.Sprintf("event %s/%s for %q", kind, reason, name)
-	c.eventually(want, func(ctx context.Context) (bool, string) {
-		events, err := c.eventsAbout(ctx)
-		if err != nil {
-			return false, err.Error()
-		}
-		var seen []string
-		for _, ev := range events {
-			if ev.Regarding.Name == name && ev.Type == string(kind) && ev.Reason == reason {
-				return true, ""
-			}
-			seen = append(seen, fmt.Sprintf("%s %s/%s", ev.Regarding.Name, ev.Type, ev.Reason))
-		}
-		if len(seen) == 0 {
-			return false, "no events"
-		}
-
-		return false, strings.Join(seen, ", ")
-	})
-}
-
-func findCondition(conditions []metav1.Condition, conditionType string) *metav1.Condition {
-	for i := range conditions {
-		if conditions[i].Type == conditionType {
-			return &conditions[i]
-		}
-	}
-
-	return nil
-}
-
-func describe(conditions []metav1.Condition) string {
-	if len(conditions) == 0 {
-		return "none"
-	}
-	parts := make([]string, len(conditions))
-	for i, c := range conditions {
-		parts[i] = c.Type + "=" + string(c.Status)
-	}
-
-	return strings.Join(parts, ", ")
-}
-
-func (c *Cluster) eventsAbout(ctx context.Context) ([]eventsv1.Event, error) {
-	var events []eventsv1.Event
-	for _, namespace := range []string{c.namespace, metav1.NamespaceDefault} {
-		var list eventsv1.EventList
-		if err := c.client.List(ctx, &list, client.InNamespace(namespace)); err != nil {
-			return nil, err
-		}
-		for _, ev := range list.Items {
-			if namespace == c.namespace || !ev.CreationTimestamp.Before(&c.bootedAt) {
-				events = append(events, ev)
-			}
-		}
-	}
-
-	return events, nil
 }

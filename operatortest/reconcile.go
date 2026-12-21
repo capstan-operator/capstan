@@ -20,57 +20,57 @@ import (
 )
 
 // WithOwned sets the objects that already exist for the subject.
-func WithOwned(objs ...client.Object) Option {
-	return func(_ testing.TB, s *settings) {
+func WithOwned(objs ...client.Object) ReconcileOption {
+	return reconcileOption(func(_ testing.TB, s *settings) {
 		s.owned = append(s.owned, objs...)
-	}
+	})
 }
 
 // WithObjects sets the objects that the handler can read with List.
-func WithObjects(objs ...client.Object) Option {
-	return func(_ testing.TB, s *settings) {
+func WithObjects(objs ...client.Object) ReconcileOption {
+	return reconcileOption(func(_ testing.TB, s *settings) {
 		s.objects = append(s.objects, objs...)
-	}
+	})
 }
 
 // WithIndex sets the function that ListBy uses for the index of kind U. Pass the function given to Binding.Index.
 func WithIndex[U any, PU interface {
 	*U
 	client.Object
-}](index string, fn func(PU) []string) Option {
-	return func(_ testing.TB, s *settings) {
+}](index string, fn func(PU) []string) ReconcileOption {
+	return reconcileOption(func(_ testing.TB, s *settings) {
 		s.indexes = append(s.indexes, func(r *operator.Request) { r.ReadingIndex[U, PU](index, fn) })
-	}
+	})
 }
 
 // WithMemberObjects sets the objects that the handler can read with Request.Member(member).
-func WithMemberObjects(member string, objs ...client.Object) Option {
-	return func(_ testing.TB, s *settings) {
+func WithMemberObjects(member string, objs ...client.Object) ReconcileOption {
+	return reconcileOption(func(_ testing.TB, s *settings) {
 		if s.memberObjects == nil {
 			s.memberObjects = map[string][]client.Object{}
 		}
 		s.memberObjects[member] = append(s.memberObjects[member], objs...)
-	}
+	})
 }
 
 // WithServices sets the services that the handler reads with operator.ServicesOf, for example a pointer to the app Services.
-func WithServices(services ...any) Option {
-	return func(_ testing.TB, s *settings) { s.services = append(s.services, services...) }
+func WithServices(services ...any) SharedOption {
+	return sharedOption(func(_ testing.TB, s *settings) { s.services = append(s.services, services...) })
 }
 
 // WithContext sets the base context for the reconcile request or cluster.
-func WithContext(ctx context.Context) Option {
-	return func(_ testing.TB, s *settings) { s.ctx = ctx }
+func WithContext(ctx context.Context) SharedOption {
+	return sharedOption(func(_ testing.TB, s *settings) { s.ctx = ctx })
 }
 
 // WithHTTP sets the application-scoped HTTP client for the reconcile request or cluster.
-func WithHTTP(httpClient *httpclient.Client) Option {
-	return func(_ testing.TB, s *settings) { s.http = httpClient }
+func WithHTTP(httpClient *httpclient.Client) SharedOption {
+	return sharedOption(func(_ testing.TB, s *settings) { s.http = httpClient })
 }
 
 // WithNow freezes the application clock at at for the reconcile request or cluster.
-func WithNow(at time.Time) Option {
-	return func(_ testing.TB, s *settings) { s.now = &at }
+func WithNow(at time.Time) SharedOption {
+	return sharedOption(func(_ testing.TB, s *settings) { s.now = &at })
 }
 
 // Outcome is what a reconcile function asked for.
@@ -83,11 +83,11 @@ type Outcome struct {
 // Reconcile runs fn for the subject without a cluster.
 // It runs fn on any subject: Matching and MatchingAnnotations belong to the controller, so test them with New.
 // The result is completed the way the framework does before it applies: names, namespaces and labels are filled.
-func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *operator.Result, subject T, opts ...Option) *Outcome {
+func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *operator.Result, subject T, opts ...ReconcileOption) *Outcome {
 	t.Helper()
 	s := &settings{}
 	for _, apply := range opts {
-		apply(t, s)
+		apply.applyToReconcile(t, s)
 	}
 
 	for _, o := range s.owned {

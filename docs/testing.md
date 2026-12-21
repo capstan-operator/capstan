@@ -403,7 +403,7 @@ Keep snapshots for deterministic outputs such as rendered manifests and console 
 | `operatortest.AssertSnapshot(t, values...)` | The values match the saved snapshot |
 | `operatortest.AssertYAML(t, objs...)` | The rendered Kubernetes YAML matches the saved snapshot |
 | `operatortest.AssertRoundTrip[Hub](t, opts, obj)` | The object survives a [conversion](versions.md#testing-versions) to the hub version and back |
-| `cluster.Member(name)` | Returns a handle for a registered member cluster with the same assertions |
+| `cluster.Member(name)` | Returns a handle for a registered member cluster with the same assertions, `Create`, `Update`, `UpdateStatus` and `Delete` |
 
 <a name="available-options"></a>
 ## Available options
@@ -411,15 +411,17 @@ Keep snapshots for deterministic outputs such as rendered manifests and console 
 | Option | Effect |
 |---|---|
 | `operatortest.Env(vars)` | Sets environment variables for the test |
-| `operatortest.Timeout(d)` | Sets how long an assertion waits |
+| `operatortest.Timeout(d)` | Sets how long an assertion waits, for `operatortest.New` |
 | `operatortest.WithHTTP(client)` | Gives the application the HTTP client of a fake |
 | `operatortest.WithNow(t)` | Stops the clock at a time |
 | `operatortest.WithExec(command, output)` | Answers `r.Exec` for a command |
 | `operatortest.WithLogs(pod, output)` | Answers `r.Logs` for a pod, for `operatortest.Reconcile` |
-| `operatortest.WithMember(name)` | Starts and registers a member cluster API server |
+| `operatortest.WithMember(name)` | Starts and registers a member cluster API server, for `operatortest.New` |
 | `operatortest.WithServices(services...)` | Sets the services that `services.From` returns |
 | `operatortest.WithContext(ctx)` | Sets the base context |
 | `operatortest.WithOwned(objs...)` | Sets the objects the subject owns, for `operatortest.Reconcile` |
 | `operatortest.WithObjects(objs...)` | Sets the objects the reconcile reads, for `operatortest.Reconcile` |
+
+`operatortest.New` takes an `operatortest.Option` and `operatortest.Reconcile` takes an `operatortest.ReconcileOption`, so the compiler refuses an option that the function would ignore. `Env`, `WithServices`, `WithContext`, `WithHTTP`, `WithNow`, `WithExec`, `WithLogs` and `WithMemberLogs` fit both. A helper that forwards options to `operatortest.Reconcile` takes `...operatortest.ReconcileOption`.
 
 To learn more, check out the services guide's section on [testing with services](services.md#testing-with-services).

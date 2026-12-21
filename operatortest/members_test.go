@@ -659,3 +659,27 @@ func TestDeletingTheStoredSecretOfAMemberFallsBackToTheOtherSecretThatNamesIt(t 
 		t.Fatalf("the object was deleted and created again: uid %s, was %s", got, before)
 	}
 }
+
+func TestATestCreatesUpdatesAndDeletesObjectsDirectlyInAMember(t *testing.T) {
+	cluster := regionalCaches(t, false, "eu-1")
+	member := cluster.Member("eu-1")
+
+	member.Create(&corev1.ConfigMap{Name: "direct", Data: map[string]string{"mode": "a"}})
+	member.Update[corev1.ConfigMap]("direct", func(cm *corev1.ConfigMap) { cm.Data["mode"] = "b" })
+	member.AssertThat[corev1.ConfigMap]("direct", "mode b", func(cm *corev1.ConfigMap) bool { return cm.Data["mode"] == "b" })
+	member.Delete[corev1.ConfigMap]("direct")
+
+	member.AssertMissing[corev1.ConfigMap]("direct")
+	cluster.AssertMissing[corev1.ConfigMap]("direct")
+}
+
+func TestATestWritesTheStatusOfAnObjectDirectlyInAMember(t *testing.T) {
+	cluster := regionalCaches(t, true, "eu-1")
+	cluster.Create(regionalCache("eu-1", "hello"))
+	member := cluster.Member("eu-1")
+	member.AssertExists[appsv1.Deployment]("web")
+
+	member.UpdateStatus[appsv1.Deployment]("web", func(d *appsv1.Deployment) { d.Status.Replicas, d.Status.ReadyReplicas = 1, 1 })
+
+	member.AssertThat[appsv1.Deployment]("web", "one ready replica", func(d *appsv1.Deployment) bool { return d.Status.ReadyReplicas == 1 })
+}
