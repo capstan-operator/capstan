@@ -49,31 +49,17 @@ func (m makeResource) command(ctx context.Context, c *console.Console) *cobra.Co
 }
 
 func (makeResource) execute(ctx context.Context, c *console.Console, kind string, f resourceFlags) error {
-	group, version, short, field := f.group, f.version, f.short, f.field
-	root, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	if version, err = scaffold.ResolveVersion(root, version); err != nil {
-		return err
-	}
-	if strings.TrimSpace(group) == "" {
-		if group, err = resolveGroup(ctx, c, root, version); err != nil {
-			return err
+	root, resource, err := newResource(ctx, c, f.group, f.version, func(group, version string) (scaffold.Resource, error) {
+		resource, err := scaffold.NewResource(kind, group, version, f.short)
+		if err != nil {
+			return resource, err
 		}
-	}
 
-	resource, err := scaffold.NewResourceWithVersion(kind, group, version, short)
+		return resource.WithField(f.field)
+	})
 	if err != nil {
 		return err
 	}
-	if resource, err = resource.WithField(field); err != nil {
-		return err
-	}
-	if resource.Module, err = scaffold.ModulePath(root); err != nil {
-		return err
-	}
-
 	written, err := resource.Generate(root)
 	if err != nil {
 		return err
@@ -81,6 +67,28 @@ func (makeResource) execute(ctx context.Context, c *console.Console, kind string
 	reportChanges(c, written, "run capstan build")
 
 	return nil
+}
+
+func newResource(ctx context.Context, c *console.Console, group, version string, build func(group, version string) (scaffold.Resource, error)) (string, scaffold.Resource, error) {
+	root, err := os.Getwd()
+	if err != nil {
+		return "", scaffold.Resource{}, err
+	}
+	if version, err = scaffold.ResolveVersion(root, version); err != nil {
+		return "", scaffold.Resource{}, err
+	}
+	if strings.TrimSpace(group) == "" {
+		if group, err = resolveGroup(ctx, c, root, version); err != nil {
+			return "", scaffold.Resource{}, err
+		}
+	}
+	resource, err := build(group, version)
+	if err != nil {
+		return "", scaffold.Resource{}, err
+	}
+	resource.Module, err = scaffold.ModulePath(root)
+
+	return root, resource, err
 }
 
 func resolveGroup(ctx context.Context, c *console.Console, root, version string) (string, error) {
@@ -112,7 +120,7 @@ func (m makeSettings) Run(ctx context.Context, c *console.Console) error {
 	return runBuiltin(ctx, c, m)
 }
 
-func (m makeSettings) command(_ context.Context, c *console.Console) *cobra.Command {
+func (m makeSettings) command(ctx context.Context, c *console.Console) *cobra.Command {
 	var group, version string
 	cmd := &cobra.Command{
 		Use:   "make:settings NAME",
@@ -122,7 +130,7 @@ func (m makeSettings) command(_ context.Context, c *console.Console) *cobra.Comm
   capstan make:settings Limits --group=hello.example.com --version=v1`,
 		Args: exactArgs(1, "expected exactly one name"),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return m.execute(c, args[0], group, version)
+			return m.execute(ctx, c, args[0], group, version)
 		},
 	}
 	fs := cmd.Flags()
@@ -132,12 +140,10 @@ func (m makeSettings) command(_ context.Context, c *console.Console) *cobra.Comm
 	return cmd
 }
 
-func (makeSettings) execute(c *console.Console, kind, group, version string) error {
-	root, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	settings, err := scaffold.NewSettings(root, kind, group, version)
+func (makeSettings) execute(ctx context.Context, c *console.Console, kind, group, version string) error {
+	root, settings, err := newResource(ctx, c, group, version, func(group, version string) (scaffold.Resource, error) {
+		return scaffold.NewSettings(kind, group, version)
+	})
 	if err != nil {
 		return err
 	}

@@ -66,7 +66,7 @@ func (a *clusterApply) run(t *testing.T, input string, args ...string) error {
 		c = console.New(nil, &a.stdout, &a.stderr)
 	}
 	c.Args = args
-	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return a.cfg, nil }}
+	setup := clusterSetup{dir: a.dir, restCfg: func(clusterFlags) (*rest.Config, error) { return a.cfg, nil }}
 
 	return apply{applyOptions}.runWith(t.Context(), c, setup)
 }

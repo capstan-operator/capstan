@@ -13,7 +13,7 @@ import (
 
 func database(t *testing.T) Resource {
 	t.Helper()
-	r, err := NewResource("Database", "db.acme.io", "db")
+	r, err := NewResource("Database", "db.acme.io", "v1", "db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,10 +47,10 @@ func TestNewResourceRefusesBadInput(t *testing.T) {
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := NewResource(tt.kind, tt.group, tt.short)
+			_, err := NewResource(tt.kind, tt.group, "v1", tt.short)
 
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("NewResource(%q, %q, %q) error = %v, want it to contain %q", tt.kind, tt.group, tt.short, err, tt.want)
+				t.Errorf("NewResource(%q, %q, v1, %q) error = %v, want it to contain %q", tt.kind, tt.group, tt.short, err, tt.want)
 			}
 		})
 	}
@@ -117,7 +117,7 @@ func TestRenderedFilesMatchTheDocByteForByte(t *testing.T) {
 }
 
 func TestRenderedFilesFollowTheKindAndTheModule(t *testing.T) {
-	r, err := NewResource("BackupJob", "ops.acme.io", "")
+	r, err := NewResource("BackupJob", "ops.acme.io", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestTwoResourcesShareOneProject(t *testing.T) {
 	if _, err := database(t).Generate(root); err != nil {
 		t.Fatal(err)
 	}
-	cache, err := NewResource("Cache", "db.acme.io", "")
+	cache, err := NewResource("Cache", "db.acme.io", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,13 +336,13 @@ func TestModulePathReadsGoMod(t *testing.T) {
 
 func TestNewResourceWithVersionValidatesAndGeneratesIntoVersionedDir(t *testing.T) {
 	for _, bad := range []string{"", "v0", "1", "v1alpha0", "v1gamma1", "V1"} {
-		if _, err := NewResourceWithVersion("Bucket", "s3.acme.io", bad, ""); err == nil {
-			t.Errorf("NewResourceWithVersion(version %q) error = nil, want an error", bad)
+		if _, err := NewResource("Bucket", "s3.acme.io", bad, ""); err == nil {
+			t.Errorf("NewResource(version %q) error = nil, want an error", bad)
 		}
 	}
 
 	root := project(t, emptyControllers)
-	r, err := NewResourceWithVersion("Bucket", "s3.acme.io", "v1alpha1", "bkt")
+	r, err := NewResource("Bucket", "s3.acme.io", "v1alpha1", "bkt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestVarNeverEqualsAGeneratedName(t *testing.T) {
 
 func TestNewResourceRefusesAKindWhosePackageNameIsAlreadyImported(t *testing.T) {
 	for _, kind := range []string{"Operator", "Operatortest", "Factory", "V1"} {
-		_, err := NewResource(kind, "db.acme.io", "")
+		_, err := NewResource(kind, "db.acme.io", "v1", "")
 
 		if err == nil || !strings.Contains(err.Error(), "already import") {
 			t.Errorf("NewResource(%q) error = %v, want it to contain %q", kind, err, "already import")
@@ -505,7 +505,7 @@ func TestGenerateReportsOnlyTheControllersAndBootstrapFilesAsUpdated(t *testing.
 
 func TestNewResourceRefusesKindNamesThatCollideWithGeneratedImportsAndParameters(t *testing.T) {
 	for _, kind := range []string{"Testing", "C", "Cfg"} {
-		if _, err := NewResource(kind, "db.acme.io", ""); err == nil || !strings.Contains(err.Error(), "already import") {
+		if _, err := NewResource(kind, "db.acme.io", "v1", ""); err == nil || !strings.Contains(err.Error(), "already import") {
 			t.Errorf("NewResource(%q) error = %v, want it to contain %q", kind, err, "already import")
 		}
 	}
@@ -528,5 +528,43 @@ func TestGenerateRestoresTheControllersWhenTheBootstrapCannotBeWritten(t *testin
 
 	if diff := cmp.Diff(before, snapshot(t, root)); diff != "" {
 		t.Errorf("Generate() left files behind (-before +after):\n%s", diff)
+	}
+}
+
+func TestCommitRestoresEveryRewrittenFileWhenALaterWriteFails(t *testing.T) {
+	root := project(t, emptyControllers)
+	controllers := filepath.Join(root, controllersFile)
+	if err := os.Chmod(controllers, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if os.WriteFile(controllers, nil, 0o644) == nil {
+		t.Skip("the file system ignores read-only files")
+	}
+	before := snapshot(t, root)
+	files := []file{{path: "api/v1/new.go", content: []byte("package v1\n")}}
+	rewrites := []file{{path: bootstrapFile, content: []byte("package bootstrap\n")}, {path: controllersFile, content: []byte("package controllers\n")}}
+
+	if _, err := commit(root, files, rewrites); err == nil {
+		t.Fatal("commit() error = nil, want the controllers write error")
+	}
+
+	if diff := cmp.Diff(before, snapshot(t, root)); diff != "" {
+		t.Errorf("commit() left files behind (-before +after):\n%s", diff)
+	}
+}
+
+func TestGenerateRefusesAResourceWithoutAModule(t *testing.T) {
+	root := project(t, emptyControllers)
+	r := database(t)
+	r.Module = ""
+	before := snapshot(t, root)
+
+	_, err := r.Generate(root)
+
+	if err == nil || !strings.Contains(err.Error(), "no module path") {
+		t.Errorf("Generate() error = %v, want it to contain %q", err, "no module path")
+	}
+	if diff := cmp.Diff(before, snapshot(t, root)); diff != "" {
+		t.Errorf("Generate() wrote files (-before +after):\n%s", diff)
 	}
 }

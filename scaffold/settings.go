@@ -20,34 +20,16 @@ var settingsFiles = []stub{
 	{"settings.go.tmpl", func(r Resource) string { return r.apiDir() + "/" + r.Lower() + ".go" }},
 }
 
-// NewSettings validates the names of a settings kind. An empty group is read from the groupversion.go under root.
-func NewSettings(root, kind, group, apiVersion string) (Resource, error) {
+// NewSettings validates the names of a settings kind. The caller sets Module.
+func NewSettings(kind, group, apiVersion string) (Resource, error) {
 	if !strings.HasSuffix(kind, settingsSuffix) || kind == settingsSuffix {
 		return Resource{}, refuse(
 			fmt.Sprintf("kind %q must end in %s and name what it configures, such as Postgres%s", kind, settingsSuffix, settingsSuffix),
 			fmt.Sprintf("run `capstan make:settings <What>%s`, such as Postgres%s", settingsSuffix, settingsSuffix),
 		)
 	}
-	apiVersion, err := ResolveVersion(root, apiVersion)
-	if err != nil {
-		return Resource{}, err
-	}
-	if group == "" {
-		known, err := GroupOf(root, apiVersion)
-		if err != nil {
-			return Resource{}, err
-		}
-		group = known
-	}
 
-	module, err := ModulePath(root)
-	if err != nil {
-		return Resource{}, err
-	}
-	settings, err := NewResourceWithVersion(kind, group, apiVersion, "")
-	settings.Module = module
-
-	return settings, err
+	return NewResource(kind, group, apiVersion, "")
 }
 
 // ResolveVersion returns requested when set. Otherwise it returns the only API version under root, v1 when there is none, and an error that lists the versions when there are several.
@@ -108,6 +90,9 @@ func GroupOf(root, apiVersion string) (string, error) {
 
 // GenerateSettings writes the API file of the settings kind under root and returns the files it wrote, relative to root.
 func (r Resource) GenerateSettings(root string) ([]Change, error) {
+	if err := r.requireModule(); err != nil {
+		return nil, err
+	}
 	files, err := r.renderStubs(settingsFiles)
 	if err != nil {
 		return nil, err
@@ -122,13 +107,6 @@ func (r Resource) GenerateSettings(root string) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	written, err := writeAll(root, files)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
-	}
-	if err != nil {
-		return nil, errors.Join(err, remove(root, written))
-	}
 
-	return append(created(written), Change{Path: bootstrapFile, Updated: true}), nil
+	return commit(root, files, []file{{bootstrapFile, bootstrap}})
 }

@@ -203,3 +203,24 @@ func TestLatestLeavesUpstreamUntouchedWhenACopyFails(t *testing.T) {
 		t.Fatalf("UPSTREAM was rewritten:\n%s", after)
 	}
 }
+
+func TestDropRemovesTheFunctionItsCommentAndTheImportOnlyItUsed(t *testing.T) {
+	src := "package pkg\n\nimport (\n\t\"fmt\"\n\t\"go.laravel.com/config\"\n)\n\n// Keep stays.\nfunc Keep() { fmt.Println() }\n\n// Gone goes with this comment.\nfunc Gone() bool { return config.On }\n"
+
+	got, err := dropDecls([]byte(src), "pkg.go", "pkg/pkg.go", []string{"Gone"}, map[string]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snaps.MatchSnapshot(t, string(got))
+}
+
+func TestSyncFailsWhenADropEntryMatchesNoFunction(t *testing.T) {
+	root, source := fixture(t)
+	upstream, _ := os.ReadFile(filepath.Join(root, "UPSTREAM"))
+	write(t, filepath.Join(root, "UPSTREAM"), strings.Replace(string(upstream), "rewrite:\n", "drop:\n  pkg/pkg.go Nowhere\nrewrite:\n", 1))
+	err := run([]string{"-root", root, "-source", source})
+	if err == nil || !strings.Contains(err.Error(), "drop pkg/pkg.go Nowhere") {
+		t.Fatalf("err = %v", err)
+	}
+}

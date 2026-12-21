@@ -175,7 +175,7 @@ func TestMakeVersionChainsAfterTheNewestVersion(t *testing.T) {
 
 func TestMakeVersionForASecondKindOfTheSameVersionWritesItsOwnConversionFiles(t *testing.T) {
 	root := projectWithADatabase(t)
-	cache, err := NewResource("Cache", "db.acme.io", "")
+	cache, err := NewResource("Cache", "db.acme.io", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

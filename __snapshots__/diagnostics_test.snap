@@ -2,7 +2,7 @@
 [TestAnUnknownKindNamesTheKindsOfTheOperator - 1]
 error: unknown kind "lamp"
    = note: the operator reconciles Beacon, Lantern (ln)
-   = help: run `capstan explain Beacon/<name>` with one of these kinds
+   = help: run `capstan explain Beacon` with one of these kinds
 
 ---
 
@@ -71,7 +71,7 @@ error: no ready pod labeled app.kubernetes.io/name=lights in ops, and no leader 
 [TestTwoKindsWithTheSameNameAreAmbiguousUntilTheGroupIsGiven - 1]
 error: kind "gate" is ambiguous
    = note: the word matches gates.a.io, gates.b.io
-   = help: run `capstan explain gates.a.io/<name>` to pick that one
+   = help: run `capstan explain gates.a.io` to pick that one
 
 ---
 

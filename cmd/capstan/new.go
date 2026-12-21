@@ -42,10 +42,6 @@ var (
 )
 
 func newProject(args []string, flags newFlags, c *console.Console, interactive bool) int {
-	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		fail(diag.Usage("expected one project name", "capstan new <name>"))
-		return 1
-	}
 	name := args[0]
 	if err := checkName(name); err != nil {
 		fail(err)
@@ -141,7 +137,7 @@ func makeFirstResource(dir string, a newAnswers) error {
 	if err != nil {
 		return err
 	}
-	resource, err := scaffold.NewResourceWithVersion(a.resource, a.group, version, "")
+	resource, err := scaffold.NewResource(a.resource, a.group, version, "")
 	if err != nil {
 		return err
 	}

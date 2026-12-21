@@ -1,7 +1,6 @@
 package scaffold
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,10 +9,7 @@ import (
 func TestSettingsWritesAClusterScopedKindThatAllowsOneNameAndRegistersIt(t *testing.T) {
 	root := project(t, emptyControllers)
 	write(t, root, "api/v1/groupversion.go", groupVersion)
-	settings, err := NewSettings(root, "PostgresSettings", "", "v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings := settingsOf(t, "PostgresSettings", "db.acme.io", "v1")
 
 	changes, err := settings.GenerateSettings(root)
 	if err != nil {
@@ -42,10 +38,7 @@ func TestSettingsWritesAClusterScopedKindThatAllowsOneNameAndRegistersIt(t *test
 
 func TestSettingsWritesTheGroupVersionWhenGivenAGroupAndNoneExists(t *testing.T) {
 	root := project(t, emptyControllers)
-	settings, err := NewSettings(root, "CacheSettings", "db.acme.io", "v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings := settingsOf(t, "CacheSettings", "db.acme.io", "v1")
 
 	changes, err := settings.GenerateSettings(root)
 	if err != nil {
@@ -58,17 +51,9 @@ func TestSettingsWritesTheGroupVersionWhenGivenAGroupAndNoneExists(t *testing.T)
 	}
 }
 
-func TestSettingsWithoutAGroupAndWithoutAGroupVersionAsksForTheGroup(t *testing.T) {
-	_, err := NewSettings(t.TempDir(), "CacheSettings", "", "v1")
-
-	if !errors.Is(err, ErrNoGroupVersion) {
-		t.Errorf("NewSettings() error = %v, want ErrNoGroupVersion", err)
-	}
-}
-
 func TestSettingsKindMustEndInSettingsAndNameWhatItConfigures(t *testing.T) {
 	for _, kind := range []string{"Postgres", "Settings", "PostgresConfig"} {
-		if _, err := NewSettings(t.TempDir(), kind, "db.acme.io", "v1"); err == nil || !strings.Contains(err.Error(), "must end in Settings") {
+		if _, err := NewSettings(kind, "db.acme.io", "v1"); err == nil || !strings.Contains(err.Error(), "must end in Settings") {
 			t.Errorf("NewSettings(%q) error = %v, want it to contain %q", kind, err, "must end in Settings")
 		}
 	}
@@ -79,12 +64,9 @@ func TestSettingsRefusesAnExistingFileAndWritesNothing(t *testing.T) {
 	write(t, root, "api/v1/groupversion.go", groupVersion)
 	write(t, root, "api/v1/cachesettings.go", "package v1\n")
 	before := snapshot(t, root)
-	settings, err := NewSettings(root, "CacheSettings", "", "v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings := settingsOf(t, "CacheSettings", "db.acme.io", "v1")
 
-	_, err = settings.GenerateSettings(root)
+	_, err := settings.GenerateSettings(root)
 
 	if err == nil || !strings.Contains(err.Error(), "api/v1/cachesettings.go already exists") {
 		t.Errorf("GenerateSettings() error = %v, want it to contain %q", err, "api/v1/cachesettings.go already exists")
@@ -138,10 +120,7 @@ func TestSettingsUseTheOnlyVersionOfTheProject(t *testing.T) {
 	root := project(t, emptyControllers)
 	write(t, root, "api/v1alpha1/groupversion.go", groupVersion)
 
-	settings, err := NewSettings(root, "PostgresSettings", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings := settingsOf(t, "PostgresSettings", "db.acme.io", "v1alpha1")
 	changes, err := settings.GenerateSettings(root)
 	if err != nil {
 		t.Fatal(err)
@@ -157,10 +136,7 @@ func TestSettingsTakesTheModuleFromGoMod(t *testing.T) {
 	root := project(t, emptyControllers)
 	write(t, root, "api/v1/groupversion.go", groupVersion)
 
-	settings, err := NewSettings(root, "LimitsSettings", "", "v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings := settingsOf(t, "LimitsSettings", "db.acme.io", "v1")
 	if _, err := settings.GenerateSettings(root); err != nil {
 		t.Fatal(err)
 	}
@@ -168,4 +144,15 @@ func TestSettingsTakesTheModuleFromGoMod(t *testing.T) {
 	if bootstrap := read(t, root, "bootstrap/app.go"); !strings.Contains(bootstrap, `"app/api/v1"`) {
 		t.Errorf("bootstrap/app.go lacks the import of app/api/v1:\n%s", bootstrap)
 	}
+}
+
+func settingsOf(t *testing.T, kind, group, apiVersion string) Resource {
+	t.Helper()
+	settings, err := NewSettings(kind, group, apiVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Module = "app"
+
+	return settings
 }
