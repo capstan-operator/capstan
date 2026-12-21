@@ -52,13 +52,11 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, nil
 	}
 
-	if opts.built == nil {
-		b, err := newBuilt(opts, ReadEnv())
-		if err != nil {
-			return ctx, err
-		}
-		opts.built = b
+	b, err := newBuilt(opts, ReadEnv())
+	if err != nil {
+		return ctx, err
 	}
+	opts.built = b
 	if err := checkResources(opts); err != nil {
 		return ctx, err
 	}

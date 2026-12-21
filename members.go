@@ -589,13 +589,17 @@ func (r *memberRegistry) engage(ctx context.Context, m *member) {
 
 func (r *memberRegistry) engageKind(ctx context.Context, m *member, typ string, obj client.Object, wake func(any)) bool {
 	informer, err := m.cluster.GetCache().GetInformer(ctx, obj, cache.BlockUntilSynced(false))
-	if err != nil {
+	for err != nil {
 		if ctx.Err() != nil {
 			return false
 		}
 		slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", typ, "error", err)
-
-		return true
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(memberRetryFloor):
+		}
+		informer, err = m.cluster.GetCache().GetInformer(ctx, obj, cache.BlockUntilSynced(false))
 	}
 	go reportUnsynced(ctx, m.name, typ, informer)
 	if wake == nil {
