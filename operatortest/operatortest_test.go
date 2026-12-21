@@ -8,49 +8,39 @@ import (
 	"github.com/capstan-operator/capstan/httpclient"
 	"github.com/capstan-operator/capstan/httpclienttest"
 	"github.com/capstan-operator/capstan/operatortest"
+	"github.com/capstan-operator/capstan/operatortest/internal/tbtest"
 )
 
-type recorder struct {
-	testing.TB
-	failures []string
-}
-
-func (r *recorder) Helper() {}
-
-func (r *recorder) Errorf(format string, _ ...any) {
-	r.failures = append(r.failures, format)
-}
-
 func TestAssertRowPassesOnAPresentRow(t *testing.T) {
-	r := &recorder{TB: t}
+	r := tbtest.New(t)
 	cluster := operatortest.New(r, operator.Options{Name: "sessions", Group: "cache.example.com"})
 
 	cluster.Operator().Command("about").AssertSuccess().AssertRow("Name", "sessions").AssertRow("Group", "cache.example.com")
 
-	if len(r.failures) != 0 {
-		t.Fatalf("unexpected failures: %v", r.failures)
+	if len(r.Errors()) != 0 {
+		t.Fatalf("unexpected failures: %v", r.Errors())
 	}
 }
 
 func TestAssertRowFailsOnAMissingRow(t *testing.T) {
-	r := &recorder{TB: t}
+	r := tbtest.New(t)
 	cluster := operatortest.New(r, operator.Options{Name: "sessions"})
 
 	cluster.Operator().Command("about").AssertRow("Name", "billing")
 
-	if len(r.failures) != 1 {
-		t.Fatalf("expected one failure, got %v", r.failures)
+	if len(r.Errors()) != 1 {
+		t.Fatalf("expected one failure, got %v", r.Errors())
 	}
 }
 
 func TestAssertSuccessFailsOnANonZeroExit(t *testing.T) {
-	r := &recorder{TB: t}
+	r := tbtest.New(t)
 	cluster := operatortest.New(r, operator.Options{})
 
 	cluster.Operator().Command("nope").AssertSuccess()
 
-	if len(r.failures) != 1 {
-		t.Fatalf("expected one failure, got %v", r.failures)
+	if len(r.Errors()) != 1 {
+		t.Fatalf("expected one failure, got %v", r.Errors())
 	}
 }
 

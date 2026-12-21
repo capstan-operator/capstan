@@ -17,17 +17,8 @@ import (
 
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
+	"github.com/capstan-operator/capstan/operatortest/internal/tbtest"
 )
-
-type recordedFailure struct {
-	testing.TB
-	message chan string
-}
-
-func (r recordedFailure) Fatalf(format string, _ ...any) {
-	r.message <- strings.TrimSpace(format)
-	panic(r)
-}
 
 func webhookCluster(t *testing.T) (*Cluster, string, environment) {
 	t.Helper()
@@ -54,23 +45,17 @@ func waiterFor(cluster *Cluster, tb testing.TB, timeout time.Duration) *Cluster 
 
 func TestTheWebhookWaitFailsWhenTheAPIServerNeverCallsTheWebhook(t *testing.T) {
 	cluster, _, _ := webhookCluster(t)
-	failure := recordedFailure{TB: t, message: make(chan string, 1)}
+	failure := tbtest.New(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		defer func() { _ = recover() }()
-		waiterFor(cluster, failure, 300*time.Millisecond).waitWebhookRouted("never-applied")
+		failure.Run(func() { waiterFor(cluster, failure, 300*time.Millisecond).waitWebhookRouted("never-applied") })
 	}()
 
 	<-done
 
-	select {
-	case message := <-failure.message:
-		if !strings.Contains(message, "did not hold") {
-			t.Fatalf("message = %q", message)
-		}
-	default:
-		t.Fatal("the wait returned although no webhook was applied")
+	if !strings.Contains(failure.Message(), "did not hold") {
+		t.Fatalf("message = %q, want the wait to fail with a timeout", failure.Message())
 	}
 }
 

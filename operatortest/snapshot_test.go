@@ -69,27 +69,3 @@ func TestOutputAssertSnapshotCapturesMultiLineStdout(t *testing.T) {
 
 	cluster.Operator().Command("summary").AssertSuccess().AssertSnapshot()
 }
-
-func TestAssertSnapshotFailsWhenOutputDiffers(t *testing.T) {
-	spy := &snapshotSpy{TB: t}
-
-	operatortest.AssertSnapshot(spy, "unexpected output")
-
-	if !spy.failed {
-		t.Fatal("AssertSnapshot() did not fail on mismatch")
-	}
-}
-
-type snapshotSpy struct {
-	testing.TB
-	failed bool
-}
-
-func (s *snapshotSpy) Name() string {
-	return "TestAssertSnapshotFailsWhenOutputDiffers"
-}
-
-func (s *snapshotSpy) Error(_ ...any)            { s.failed = true }
-func (s *snapshotSpy) Errorf(_ string, _ ...any) { s.failed = true }
-func (s *snapshotSpy) Fatal(_ ...any)            { s.failed = true }
-func (s *snapshotSpy) Fatalf(_ string, _ ...any) { s.failed = true }

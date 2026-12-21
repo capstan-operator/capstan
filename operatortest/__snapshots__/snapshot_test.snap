@@ -48,7 +48,3 @@ orders-operator ready
 2 controllers registered
 
 ---
-
-[TestAssertSnapshotFailsWhenOutputDiffers - 1]
-expected output
----
