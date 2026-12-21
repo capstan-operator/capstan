@@ -16,30 +16,8 @@ import (
 	"github.com/capstan-operator/capstan/httpclienttest"
 	"github.com/capstan-operator/capstan/operatortest"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
+	"github.com/capstan-operator/capstan/operatortest/internal/tbtest"
 )
-
-type fakeT struct {
-	testing.TB
-	msg    string
-	failed bool
-}
-
-func (f *fakeT) Helper() {}
-
-func (f *fakeT) Fatalf(format string, args ...any) {
-	f.failed = true
-	f.msg = fmt.Sprintf(format, args...)
-	panic(f)
-}
-
-func (f *fakeT) fatal(fn func()) {
-	defer func() {
-		if r := recover(); r != f {
-			panic(r)
-		}
-	}()
-	fn()
-}
 
 func subject() *corev1.ConfigMap {
 	return &corev1.ConfigMap{Name: "sessions"}
@@ -90,14 +68,14 @@ func TestAppliedFindsAnObjectByKindAndName(t *testing.T) {
 }
 
 func TestAppliedFailsTheTestWhenTheNameIsAbsent(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	outcome := operatortest.Reconcile(ft, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
 		return operator.Apply(&appsv1.StatefulSet{Name: "other"})
 	}, subject())
 
-	ft.fatal(func() { outcome.Applied[appsv1.StatefulSet]("sessions") })
+	ft.Run(func() { outcome.Applied[appsv1.StatefulSet]("sessions") })
 
-	if !ft.failed {
+	if !ft.Failed() {
 		t.Fatal("the test did not fail")
 	}
 }
@@ -167,14 +145,14 @@ func TestPatchedFindsAnObjectByKindAndNameAndIsNotApplied(t *testing.T) {
 }
 
 func TestPatchedFailsTheTestWhenTheNameIsAbsent(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	outcome := operatortest.Reconcile(ft, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
 		return operator.Apply().Patch(&corev1.Service{Name: "other"})
 	}, subject())
 
-	ft.fatal(func() { outcome.Patched[corev1.Service]("sessions") })
+	ft.Run(func() { outcome.Patched[corev1.Service]("sessions") })
 
-	if !ft.failed {
+	if !ft.Failed() {
 		t.Fatal("the test did not fail")
 	}
 }

@@ -315,7 +315,7 @@ func TestATeamGetsItsNamespaceInEachClusterItNames(t *testing.T) {
 }
 ```
 
-`cluster.Member("eu-1").Pod(pod).Logs(output)` makes `r.Member("eu-1").Logs` return the output for that pod, because the test API server has no kubelet. A pod with no fake returns an error that names it. Create the objects that the reconcile reads with `cluster.Member("eu-1").Client()`.
+`cluster.Member("eu-1").Pod(pod).Logs(output)` makes `r.Member("eu-1").Logs` return the output for that pod, because the test API server has no kubelet. A pod with no fake returns an error that names it. Create the objects that the reconcile reads with `cluster.Member("eu-1").Create(obj)`.
 
 `cluster.Member("us-1").Stop()` shuts the API server of a member down, to test an unreachable member. The namespace of the test exists in each member.
 

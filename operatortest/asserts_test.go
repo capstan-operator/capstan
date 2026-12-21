@@ -9,6 +9,7 @@ import (
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
+	"github.com/capstan-operator/capstan/operatortest/internal/tbtest"
 )
 
 var held = operator.Gauge("operatortest_held", "Caches on hold.", "cache")
@@ -50,27 +51,27 @@ func TestAssertNotReadyWaitsForTheReadyConditionToBeFalseWithThatReason(t *testi
 }
 
 func TestAssertReadyFailsWhenTheReasonDiffersAndShowsTheConditionItSaw(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := impatient(ft, func(c *operator.Router) { c.Reconcile(readyUnlessHeld) })
 	cluster.Create(cache(1))
 
-	ft.fatal(func() { cluster.AssertReady[fixture.Cache]("sessions", "Other") })
+	ft.Run(func() { cluster.AssertReady[fixture.Cache]("sessions", "Other") })
 
-	if !strings.Contains(ft.msg, "last seen") || !strings.Contains(ft.msg, "Ready=True reason Counted") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "last seen") || !strings.Contains(ft.Message(), "Ready=True reason Counted") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
 func TestAssertNotReadyFailsWhenTheObjectIsReady(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := impatient(ft, func(c *operator.Router) { c.Reconcile(readyUnlessHeld) })
 	cluster.Create(cache(1))
 	cluster.AssertReady[fixture.Cache]("sessions", "Counted")
 
-	ft.fatal(func() { cluster.AssertNotReady[fixture.Cache]("sessions", "Counted") })
+	ft.Run(func() { cluster.AssertNotReady[fixture.Cache]("sessions", "Counted") })
 
-	if !strings.Contains(ft.msg, "Ready=True") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "Ready=True") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
@@ -89,16 +90,16 @@ func TestAssertReconciledWaitsForTheOperatorToHandleTheLatestGeneration(t *testi
 }
 
 func TestAssertReconciledFailsWhenNoControllerHandlesTheObject(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := impatient(ft, func(c *operator.Router) {
 		c.Reconcile(func(*operator.Request, *fixture.Cache) *operator.Result { return operator.Fail(errors.New("boom")) })
 	})
 	cluster.Create(cache(1))
 
-	ft.fatal(func() { cluster.AssertReconciled[fixture.Cache]("sessions") })
+	ft.Run(func() { cluster.AssertReconciled[fixture.Cache]("sessions") })
 
-	if !strings.Contains(ft.msg, "to be reconciled") || !strings.Contains(ft.msg, "generation 1, observed 0") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "to be reconciled") || !strings.Contains(ft.Message(), "generation 1, observed 0") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
@@ -123,15 +124,15 @@ func TestAssertNoMetricWaitsUntilEverySeriesIsDeleted(t *testing.T) {
 }
 
 func TestAssertNoMetricFailsWhileASeriesRemainsAndSaysHowMany(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := impatient(ft, func(c *operator.Router) { c.Reconcile(readyUnlessHeld) })
 	cluster.Create(cache(1))
 	cluster.Operator().AssertMetric("operatortest_held", 1)
 
-	ft.fatal(func() { cluster.Operator().AssertNoMetric("operatortest_held") })
+	ft.Run(func() { cluster.Operator().AssertNoMetric("operatortest_held") })
 
-	if !strings.Contains(ft.msg, "1 series") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "1 series") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
@@ -152,27 +153,27 @@ func TestAnOutcomeAssertsNotReadyWithTheReasonOfTheResult(t *testing.T) {
 }
 
 func TestAnOutcomeAssertReadyFailsWhenTheResultIsNotReadyAndShowsItsMessage(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	outcome := operatortest.Reconcile(ft, func(*operator.Request, *fixture.Cache) *operator.Result {
 		return operator.Apply().NotReadyf("OnHold", "held")
 	}, cache(1))
 
-	ft.fatal(func() { outcome.AssertReady("OnHold") })
+	ft.Run(func() { outcome.AssertReady("OnHold") })
 
-	if !strings.Contains(ft.msg, `message "held"`) {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), `message "held"`) {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
 func TestAnOutcomeAssertNotReadyFailsWhenTheResultSetsNoReadiness(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	outcome := operatortest.Reconcile(ft, func(*operator.Request, *fixture.Cache) *operator.Result {
 		return operator.Apply()
 	}, cache(1))
 
-	ft.fatal(func() { outcome.AssertNotReady("OnHold") })
+	ft.Run(func() { outcome.AssertNotReady("OnHold") })
 
-	if !strings.Contains(ft.msg, "no Ready override") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "no Ready override") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }

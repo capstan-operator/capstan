@@ -1,14 +1,10 @@
 package operatortest
 
 import (
-	"context"
 	"fmt"
-	"strings"
 
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"github.com/capstan-operator/capstan"
 )
 
 // DeleteOption changes how Delete and AssertDeleteRejected send the delete.
@@ -31,24 +27,24 @@ func DryRun() DeleteOption {
 	return func(s *deleteSettings) { s.dryRun = true }
 }
 
-func (c *Cluster) deleteWith(obj client.Object, name string, with []DeleteOption) error {
-	c.t.Helper()
-	c.boot()
+func (tg *target) deleteWith(obj client.Object, name string, with []DeleteOption) error {
+	tg.t.Helper()
+	tg.cluster.boot()
 	var s deleteSettings
 	for _, apply := range with {
 		apply(&s)
 	}
-	key := c.keyOf(obj, name)
+	key := tg.keyOf(obj, name)
 	obj.SetName(key.Name)
 	obj.SetNamespace(key.Namespace)
 
-	api := c.client
+	api := tg.client
 	if s.user != "" {
-		cfg := rest.CopyConfig(c.config)
+		cfg := rest.CopyConfig(tg.config)
 		cfg.Impersonate = rest.ImpersonationConfig{UserName: s.user, Groups: append([]string{"system:masters"}, s.groups...)}
-		impersonated, err := client.New(cfg, client.Options{Scheme: c.opts.Scheme()})
+		impersonated, err := client.New(cfg, client.Options{Scheme: tg.cluster.opts.Scheme()})
 		if err != nil {
-			c.t.Fatalf("API client as %s: %v", s.user, err)
+			tg.t.Fatalf("API client as %s: %v", s.user, err)
 		}
 		api = impersonated
 	}
@@ -57,7 +53,7 @@ func (c *Cluster) deleteWith(obj client.Object, name string, with []DeleteOption
 		opts = append(opts, client.DryRunAll)
 	}
 
-	return api.Delete(c.t.Context(), obj, opts...)
+	return api.Delete(tg.t.Context(), obj, opts...)
 }
 
 // AssertDeleteRejected fails the test unless the API server refuses to delete the object of kind T with an error containing text.
@@ -68,29 +64,4 @@ func (c *Cluster) AssertDeleteRejected[T any, PT interface {
 	c.t.Helper()
 	c.Get[T, PT](name)
 	c.assertRejected(fmt.Sprintf("delete %T %s", new(T), name), c.deleteWith(PT(new(T)), name, with), text)
-}
-
-// AssertEventMessage fails the test unless an event of that type and reason with a message containing text was recorded for name, polling until it appears.
-func (c *Cluster) AssertEventMessage(name string, kind operator.EventType, reason, text string) {
-	c.t.Helper()
-	c.boot()
-	want := fmt.Sprintf("event %s/%s for %q containing %q", kind, reason, name, text)
-	c.eventually(want, func(ctx context.Context) (bool, string) {
-		events, err := c.eventsAbout(ctx)
-		if err != nil {
-			return false, err.Error()
-		}
-		var seen []string
-		for _, ev := range events {
-			if ev.Regarding.Name == name && ev.Type == string(kind) && ev.Reason == reason && strings.Contains(ev.Note, text) {
-				return true, ""
-			}
-			seen = append(seen, fmt.Sprintf("%s %s/%s %q", ev.Regarding.Name, ev.Type, ev.Reason, ev.Note))
-		}
-		if len(seen) == 0 {
-			return false, "no events"
-		}
-
-		return false, strings.Join(seen, ", ")
-	})
 }

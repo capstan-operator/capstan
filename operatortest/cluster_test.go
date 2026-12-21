@@ -13,6 +13,7 @@ import (
 	"github.com/capstan-operator/capstan"
 	"github.com/capstan-operator/capstan/operatortest"
 	"github.com/capstan-operator/capstan/operatortest/internal/fixture"
+	"github.com/capstan-operator/capstan/operatortest/internal/tbtest"
 )
 
 func caches(t testing.TB, with ...operatortest.Option) *operatortest.Cluster {
@@ -141,13 +142,13 @@ func TestTheControllersSeeTheServicesOfTheOptions(t *testing.T) {
 }
 
 func TestTheAPIServerEnforcesTheRulesOfTheSpec(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := caches(ft)
 
-	ft.fatal(func() { cluster.Create(cache(-1)) })
+	ft.Run(func() { cluster.Create(cache(-1)) })
 
-	if !strings.Contains(ft.msg, "replicas") {
-		t.Fatalf("message = %q, want it to name replicas", ft.msg)
+	if !strings.Contains(ft.Message(), "replicas") {
+		t.Fatalf("message = %q, want it to name replicas", ft.Message())
 	}
 }
 
@@ -158,24 +159,24 @@ func TestAssertCreateRejectedPassesWhenTheRulesRefuseTheObject(t *testing.T) {
 }
 
 func TestAssertCreateRejectedFailsWhenTheObjectIsAccepted(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := caches(ft)
 
-	ft.fatal(func() { cluster.AssertCreateRejected(cache(1), "replicas") })
+	ft.Run(func() { cluster.AssertCreateRejected(cache(1), "replicas") })
 
-	if !strings.Contains(ft.msg, "was accepted") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "was accepted") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
 func TestAssertCreateRejectedFailsWhenTheMessageIsAnother(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := caches(ft)
 
-	ft.fatal(func() { cluster.AssertCreateRejected(cache(-1), "storage") })
+	ft.Run(func() { cluster.AssertCreateRejected(cache(-1), "storage") })
 
-	if !strings.Contains(ft.msg, `want it to contain "storage"`) {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), `want it to contain "storage"`) {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
@@ -187,30 +188,30 @@ func TestAssertUpdateRejectedPassesWhenTheRulesRefuseTheChange(t *testing.T) {
 }
 
 func TestAssertUpdateRejectedFailsWhenTheChangeIsAccepted(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := caches(ft)
 	cluster.Create(cache(1))
 
-	ft.fatal(func() {
+	ft.Run(func() {
 		cluster.AssertUpdateRejected[fixture.Cache]("sessions", "replicas", func(s *fixture.Cache) { s.Spec.Replicas = 2 })
 	})
 
-	if !strings.Contains(ft.msg, "was accepted") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "was accepted") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
 func TestAnAssertionThatNeverHoldsFailsWithWhatItLastSaw(t *testing.T) {
-	ft := &fakeT{TB: t}
+	ft := tbtest.New(t)
 	cluster := caches(ft, operatortest.Timeout(300*time.Millisecond))
 	cluster.Create(cache(1))
 
-	ft.fatal(func() {
+	ft.Run(func() {
 		cluster.AssertCondition[fixture.Cache]("sessions", "Ready", metav1.ConditionUnknown)
 	})
 
-	if !strings.Contains(ft.msg, "last seen") || !strings.Contains(ft.msg, "Ready=") {
-		t.Fatalf("message = %q", ft.msg)
+	if !strings.Contains(ft.Message(), "last seen") || !strings.Contains(ft.Message(), "Ready=") {
+		t.Fatalf("message = %q", ft.Message())
 	}
 }
 
