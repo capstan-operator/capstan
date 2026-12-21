@@ -63,21 +63,12 @@ func celProblems(ctx context.Context, defs []*apiextensionsv1.CustomResourceDefi
 }
 
 func celMessage(def *apiextensions.CustomResourceDefinition, failure *field.Error) string {
-	path := failure.Field
-	if _, after, found := strings.Cut(path, "openAPIV3Schema"); found {
-		path = after
-	}
-	path = strings.TrimSuffix(path, ".rule")
-	path = strings.TrimSpace(schemaStep.ReplaceAllString(path, " $1"))
-	path = strings.ReplaceAll(strings.ReplaceAll(path, ".items", " items"), ".x-kubernetes", " x-kubernetes")
-	path = strings.TrimSpace(path)
-
 	detail := compilation.ReplaceAllString(failure.Detail, "")
 	if detail == failure.Detail {
 		detail = strings.TrimPrefix(detail, "compilation failed: ")
 	}
 
-	return path + " " + ruleOf(def, failure) + ": " + detail
+	return schemaPath(failure.Field) + " " + ruleOf(def, failure) + ": " + detail
 }
 
 func ruleOf(def *apiextensions.CustomResourceDefinition, failure *field.Error) string {
@@ -93,11 +84,19 @@ func ruleOf(def *apiextensions.CustomResourceDefinition, failure *field.Error) s
 	}
 	rules := map[string]string{}
 	collectRules(root, "", rules)
-	key := strings.TrimSuffix(failure.Field[strings.Index(failure.Field, "openAPIV3Schema")+len("openAPIV3Schema"):], ".rule")
-	key = strings.TrimSpace(schemaStep.ReplaceAllString(key, " $1"))
-	key = strings.ReplaceAll(strings.ReplaceAll(key, ".items", " items"), ".x-kubernetes", " x-kubernetes")
 
-	return strconv.Quote(rules[strings.TrimSpace(key)])
+	return strconv.Quote(rules[schemaPath(failure.Field)])
+}
+
+func schemaPath(field string) string {
+	if _, after, found := strings.Cut(field, "openAPIV3Schema"); found {
+		field = after
+	}
+	field = strings.TrimSuffix(field, ".rule")
+	field = strings.TrimSpace(schemaStep.ReplaceAllString(field, " $1"))
+	field = strings.ReplaceAll(strings.ReplaceAll(field, ".items", " items"), ".x-kubernetes", " x-kubernetes")
+
+	return strings.TrimSpace(field)
 }
 
 func schemaOf(def *apiextensions.CustomResourceDefinition, path string) *apiextensions.JSONSchemaProps {

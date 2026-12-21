@@ -2,9 +2,11 @@ package operatortest_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/capstan-operator/capstan"
@@ -114,4 +116,27 @@ func TestTheLastAnswerToACommandWinsSoATestCanChangeItMidway(t *testing.T) {
 	cluster.AssertThat[fixture.Cache]("sessions", "the newest answer", func(s *fixture.Cache) bool {
 		return s.Status.Seen == "accepting connections"
 	})
+}
+
+func TestAnAnswerOfThePodInTheTestNamespaceDoesNotAnswerThePodOfTheSameNameInAnotherNamespace(t *testing.T) {
+	record := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
+		_, err := r.Exec(cache.Name+"-0", "cache", "pg_isready")
+
+		return operator.Apply(&corev1.ConfigMap{Name: "outcome", Data: map[string]string{"error": fmt.Sprint(err)}})
+	}
+	cluster := operatortest.New(t, operator.Options{
+		Resources:   fixture.Resources,
+		Name:        "caches",
+		Group:       fixture.GroupVersion.Group,
+		Controllers: func(c *operator.Router, _ *operator.Config) { c.Reconcile(record).Execs() },
+	}, operatortest.WithExtraNamespace())
+	cluster.Pod("sessions-0").Answers("pg_isready", "accepting connections")
+	other := cluster.OtherNamespace()
+
+	cluster.Create(cache(1, func(s *fixture.Cache) { s.Namespace = other }))
+
+	got := cluster.GetIn[corev1.ConfigMap](other, "outcome").Data["error"]
+	if !strings.Contains(got, other+"/sessions-0") {
+		t.Fatalf("error = %q, want it to name %s/sessions-0", got, other)
+	}
 }

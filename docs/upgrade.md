@@ -161,3 +161,19 @@ What to do: move the default from the reconcile to `Rules()`, then run `capstan 
 Each subject now server-side applies with its own field manager, `<name>/<namespace>/<subject>`, so two subjects that patch different keys of one shared object keep each other's keys. Keys written by an earlier release stay owned by the old shared manager. A key that no subject sends any more is therefore never removed.
 
 What to do: nothing, unless a subject stopped sending a key before this upgrade. Remove such a key by hand once, with `kubectl edit` or a patch.
+
+### `operatortest.New` and `operatortest.Reconcile` take different options
+
+**Search for:** `operatortest.WithObjects`, `WithOwned`, `WithIndex` or `WithMemberObjects` passed to `operatortest.New` or to a helper such as `tests.New`, and a helper that takes `...operatortest.Option` and passes them to `operatortest.Reconcile`.
+
+Before, both functions took `operatortest.Option` and each ignored the options of the other, so `operatortest.New(t, opts, operatortest.WithObjects(secret))` dropped the Secret without a message. Now `New` takes `operatortest.Option` and `Reconcile` takes `operatortest.ReconcileOption`. `Env`, `WithServices`, `WithContext`, `WithHTTP`, `WithNow`, `WithExec`, `WithLogs` and `WithMemberLogs` fit both. `Timeout`, `WithMember` and `WithExtraNamespace` fit only `New`. `WithOwned`, `WithObjects`, `WithIndex` and `WithMemberObjects` fit only `Reconcile`.
+
+What to do: the compiler names each call that is wrong. Create the objects with `cluster.Create` instead of passing them to `New`. Change the type of a helper that forwards options to `operatortest.Reconcile` from `...operatortest.Option` to `...operatortest.ReconcileOption`.
+
+### A faked pod answers only in the test namespace
+
+**Search for:** `cluster.Pod(name).Answers` and `cluster.Pod(name).Logs` in a test whose subject lives in `cluster.OtherNamespace()`.
+
+`r.Exec` and `r.Logs` read the pod in the namespace of the subject. The fake of `cluster.Pod(name)` now answers for the pod of that name in the test namespace only, as the real call would. Before, it answered for a pod of that name in any namespace.
+
+What to do: give the subject the test namespace, or fake the pod with `operatortest.WithExec` and `operatortest.WithLogs`, which answer in any namespace.
