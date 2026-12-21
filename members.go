@@ -219,6 +219,7 @@ func (r *memberRegistry) Start(ctx context.Context) error {
 	r.mu.Unlock()
 	r.initial.Wait()
 	close(r.synced)
+	go r.watchHealth(ctx)
 
 	<-ctx.Done()
 	r.mu.Lock()
