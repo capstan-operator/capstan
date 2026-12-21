@@ -111,15 +111,8 @@ func checkFiles(out string, want map[string][]byte) error {
 	if err != nil {
 		return err
 	}
-	if diff := manifest.Differences(want, have); len(diff) > 0 {
-		return &diag.Diagnostic{
-			Message: out + " is out of date",
-			Notes:   []string{strings.Join(diff, "\n")},
-			Helps:   []string{"run `capstan build` to write the files again, then commit them"},
-		}
-	}
 
-	return nil
+	return checkTree(out+" is out of date", want, have)
 }
 
 func checkSchemas(root string, want map[string][]byte) error {
@@ -139,15 +132,21 @@ func checkSchemas(root string, want map[string][]byte) error {
 		}
 		have[filepath.ToSlash(rel)] = data
 	}
-	if diff := manifest.Differences(want, have); len(diff) > 0 {
-		return &diag.Diagnostic{
-			Message: "the api schema snapshots are out of date",
-			Notes:   []string{strings.Join(diff, "\n")},
-			Helps:   []string{"run `capstan build` to write the files again, then commit them"},
-		}
+
+	return checkTree("the api schema snapshots are out of date", want, have)
+}
+
+func checkTree(message string, want, have map[string][]byte) error {
+	diff := manifest.Differences(want, have)
+	if len(diff) == 0 {
+		return nil
 	}
 
-	return nil
+	return &diag.Diagnostic{
+		Message: message,
+		Notes:   []string{strings.Join(diff, "\n")},
+		Helps:   []string{"run `capstan build` to write the files again, then commit them"},
+	}
 }
 
 func readFiles(out string) (map[string][]byte, error) {
@@ -199,14 +198,14 @@ func writeFiles(c *console.Console, out string, files, schemas map[string][]byte
 	}{{out, files}, {".", schemas}} {
 		for _, name := range slices.Sorted(maps.Keys(set.files)) {
 			path := filepath.Join(set.root, filepath.FromSlash(name))
-			if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, set.files[name]) {
-				continue
-			}
 			verb := "created"
-			if _, err := os.Stat(path); err == nil {
+			if current, err := os.ReadFile(path); err == nil {
+				if bytes.Equal(current, set.files[name]) {
+					continue
+				}
 				verb = "updated"
 			}
-			if err := write(set.root, map[string][]byte{name: set.files[name]}); err != nil {
+			if err := write(path, set.files[name]); err != nil {
 				return err
 			}
 			c.Successf("%s %s", verb, path)
@@ -220,18 +219,12 @@ func writeFiles(c *console.Console, out string, files, schemas map[string][]byte
 	return nil
 }
 
-func write(root string, files map[string][]byte) error {
-	for name, data := range files {
-		path := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return err
-		}
+func write(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
 
-	return nil
+	return os.WriteFile(path, data, 0o644)
 }
 
 func grantsAllKinds(opts Options) bool {
