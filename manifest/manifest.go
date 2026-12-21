@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/capstan-operator/capstan/crd"
+	"github.com/capstan-operator/capstan/internal/crdprops"
 )
 
 var nameFormat = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
@@ -69,10 +70,14 @@ func (s Spec) crdFiles(files map[string][]byte) error {
 		if err != nil {
 			return err
 		}
-		files[path.Join("crds", def.Name+".yaml")] = doc
+		files[crdPath(def)] = doc
 	}
 
 	return nil
+}
+
+func crdPath(def *apiextensionsv1.CustomResourceDefinition) string {
+	return path.Join("crds", def.Name+".yaml")
 }
 
 func (s Spec) roleFiles(files map[string][]byte) error {
@@ -180,24 +185,23 @@ func (s Spec) Install() ([]byte, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
-	docs := make([][]byte, 0, len(s.CRDs))
-	for _, def := range s.CRDs {
-		doc, err := crd.YAML(def)
-		if err != nil {
-			return nil, err
-		}
-		docs = append(docs, doc)
+	files := map[string][]byte{}
+	if err := s.crdFiles(files); err != nil {
+		return nil, err
+	}
+	docs := make([][]byte, len(s.CRDs))
+	for i, def := range s.CRDs {
+		docs[i] = files[crdPath(def)]
 	}
 
 	return join(docs...), nil
 }
 
 func document(obj runtime.Object) ([]byte, error) {
-	fields, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	fields, err := crdprops.WithoutStatus(obj)
 	if err != nil {
 		return nil, err
 	}
-	delete(fields, "status")
 
 	return yaml.Marshal(fields)
 }

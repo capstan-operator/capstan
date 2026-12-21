@@ -114,14 +114,13 @@ func breakingChanges(root string, defs []*apiextensionsv1.CustomResourceDefiniti
 			return nil, fmt.Errorf("%s: %w", schemaPath(version), err)
 		}
 		for _, old := range released {
-			crd.RefreshParentDefaults(old)
-			crd.MoveOptionalImmutables(old)
+			normalizeReleased(old)
 			current := findDefinition(definitionsOf(defs, version), old.Name)
 			if current == nil {
 				problems = append(problems, breakage{version: version, crd: old.Name, kind: old.Spec.Names.Kind, text: fmt.Sprintf("%s %s: the kind is gone", version, old.Name)})
 				continue
 			}
-			crd.DropAddedParentDefaults(old, current)
+			dropAddedParentDefaults(old, current)
 			if results := checker.Run(old, current); results.HasFailures() {
 				problems = append(problems, breakage{
 					version:    version,

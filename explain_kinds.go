@@ -48,7 +48,7 @@ func explainKindsOf(opts Options) ([]explainKind, error) {
 		subject := b.newSubject()
 		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			return nil, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap, or to Requires when another project defines it: %w", subject, err)
+			return nil, notRegistered(subject, err)
 		}
 		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: crd.ScopeOf(subject) != crd.Cluster}
 		if s, ok := any(subject).(shortNamer); ok {

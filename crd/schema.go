@@ -1,13 +1,11 @@
 package crd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	goruntime "runtime"
 	"slices"
-	"strings"
 	"time"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -15,6 +13,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/capstan-operator/capstan/internal/crdprops"
+	"github.com/capstan-operator/capstan/internal/jsontag"
 )
 
 const quantityPattern = `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`
@@ -117,27 +118,15 @@ func (b *builder) mapOf(t reflect.Type) (props, error) {
 }
 
 func (b *builder) structOf(t reflect.Type) (props, error) {
-	if b.visiting[t] {
-		return props{}, fmt.Errorf("type %s contains itself", t)
-	}
-	b.visiting[t] = true
-	defer delete(b.visiting, t)
-
 	out := props{Type: "object", Properties: map[string]props{}}
-	if err := b.addFields(&out, t); err != nil {
+	if err := b.addEmbedded(&out, t); err != nil {
 		return props{}, err
 	}
 	if t == conditionType {
 		constrainCondition(&out)
 	}
-	if err := applyDeclared(&out, t); err != nil {
+	if err := crdprops.Walk(&out, nil, defaultParent); err != nil {
 		return props{}, err
-	}
-	if err := defaultParents(&out); err != nil {
-		return props{}, err
-	}
-	if s, ok := reflect.New(t).Interface().(schemer); ok && declares(t, "Schema") {
-		s.Schema(&out)
 	}
 
 	return out, nil
@@ -172,8 +161,7 @@ func declares(t reflect.Type, method string) bool {
 
 func (b *builder) addFields(out *props, t reflect.Type) error {
 	for sf := range t.Fields() {
-		name, opts, _ := strings.Cut(sf.Tag.Get("json"), ",")
-		if err := b.addField(out, t, sf, name, opts); err != nil {
+		if err := b.addField(out, t, sf, jsontag.Parse(sf)); err != nil {
 			return err
 		}
 	}
@@ -201,13 +189,13 @@ func (b *builder) addEmbedded(out *props, t reflect.Type) error {
 	return nil
 }
 
-func (b *builder) addField(out *props, t reflect.Type, sf reflect.StructField, name, opts string) error {
+func (b *builder) addField(out *props, t reflect.Type, sf reflect.StructField, tag jsontag.Tag) error {
 	switch {
-	case name == "-" && opts == "":
+	case tag.Skip:
 		return nil
 	case !sf.IsExported() && !sf.Anonymous:
 		return nil
-	case opts == "inline" || sf.Anonymous && name == "":
+	case tag.Inline:
 		inner := sf.Type
 		for inner.Kind() == reflect.Pointer {
 			inner = inner.Elem()
@@ -218,12 +206,9 @@ func (b *builder) addField(out *props, t reflect.Type, sf reflect.StructField, n
 		if !sf.IsExported() {
 			return nil
 		}
-		if opts == "inline" {
+		if tag.Opts == "inline" {
 			return fmt.Errorf("%s.%s: inline needs a struct, field is %s", t.Name(), sf.Name, sf.Type)
 		}
-	}
-	if name == "" {
-		name = sf.Name
 	}
 
 	prop, err := b.schemaOf(sf.Type)
@@ -233,9 +218,9 @@ func (b *builder) addField(out *props, t reflect.Type, sf reflect.StructField, n
 	if prop.Description == "" {
 		prop.Description = b.docs.fieldDoc(t, sf)
 	}
-	out.Properties[name] = prop
-	if prop.Type != "object" && !strings.Contains(opts, "omitempty") && !strings.Contains(opts, "omitzero") {
-		out.Required = append(out.Required, name)
+	out.Properties[tag.Name] = prop
+	if prop.Type != "object" && !tag.Optional() {
+		out.Required = append(out.Required, tag.Name)
 	}
 
 	return nil
@@ -263,157 +248,15 @@ func constrainCondition(p *props) {
 	condition("message", func(f *props) { f.MaxLength = new(int64(32768)) })
 }
 
-func defaultParents(p *props) error {
-	if schema := itemSchema(p); schema != nil {
-		if err := defaultParents(schema); err != nil {
-			return err
-		}
+func defaultParent(_ *props, name string, child, _ *props) error {
+	if child.Type != "object" || len(child.Properties) == 0 || child.Default != nil || len(child.Required) != 0 {
+		return nil
 	}
-	if schema := valueSchema(p); schema != nil {
-		if err := defaultParents(schema); err != nil {
-			return err
-		}
+	value, err := crdprops.ChildDefaults(*child)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
-	for name, child := range p.Properties {
-		if err := defaultParents(&child); err != nil {
-			return err
-		}
-		if child.Type == "object" && len(child.Properties) > 0 && child.Default == nil && len(child.Required) == 0 {
-			value, err := childDefaults(child)
-			if err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-			child.Default = value
-		}
-		p.Properties[name] = child
-	}
+	child.Default = value
 
 	return nil
-}
-
-func itemSchema(p *props) *props {
-	if p.Items == nil {
-		return nil
-	}
-
-	return p.Items.Schema
-}
-
-func valueSchema(p *props) *props {
-	if p.AdditionalProperties == nil {
-		return nil
-	}
-
-	return p.AdditionalProperties.Schema
-}
-
-func childDefaults(p props) (*apiextensionsv1.JSON, error) {
-	values := map[string]json.RawMessage{}
-	for name, child := range p.Properties {
-		if child.Default != nil {
-			values[name] = child.Default.Raw
-		}
-	}
-	if len(values) == 0 {
-		return nil, nil
-	}
-	raw, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-
-	return &apiextensionsv1.JSON{Raw: raw}, nil
-}
-
-// RefreshParentDefaults turns the {} default of an object in a released schema into the object of its children's defaults.
-func RefreshParentDefaults(def *apiextensionsv1.CustomResourceDefinition) {
-	for i := range def.Spec.Versions {
-		if schema := def.Spec.Versions[i].Schema; schema != nil && schema.OpenAPIV3Schema != nil {
-			refreshParents(schema.OpenAPIV3Schema)
-		}
-	}
-}
-
-func refreshParents(p *props) {
-	if schema := itemSchema(p); schema != nil {
-		refreshParents(schema)
-	}
-	if schema := valueSchema(p); schema != nil {
-		refreshParents(schema)
-	}
-	for name, child := range p.Properties {
-		refreshParents(&child)
-		if child.Type == "object" && len(child.Required) == 0 && child.Default != nil && string(child.Default.Raw) == "{}" {
-			if value, err := childDefaults(child); err == nil && value != nil {
-				child.Default = value
-			}
-		}
-		p.Properties[name] = child
-	}
-}
-
-// DropAddedParentDefaults removes from current the default that the first defaulted child gave to an object with no properties in old.
-func DropAddedParentDefaults(old, current *apiextensionsv1.CustomResourceDefinition) {
-	for _, cv := range current.Spec.Versions {
-		for _, ov := range old.Spec.Versions {
-			if cv.Name == ov.Name && cv.Schema != nil && ov.Schema != nil && cv.Schema.OpenAPIV3Schema != nil && ov.Schema.OpenAPIV3Schema != nil {
-				dropAddedParents(ov.Schema.OpenAPIV3Schema, cv.Schema.OpenAPIV3Schema)
-			}
-		}
-	}
-}
-
-func dropAddedParents(old, current *props) {
-	if before, after := itemSchema(old), itemSchema(current); before != nil && after != nil {
-		dropAddedParents(before, after)
-	}
-	if before, after := valueSchema(old), valueSchema(current); before != nil && after != nil {
-		dropAddedParents(before, after)
-	}
-	for name, child := range current.Properties {
-		before, ok := old.Properties[name]
-		if !ok {
-			continue
-		}
-		dropAddedParents(&before, &child)
-		if child.Type == "object" && before.Type == "object" && len(before.Properties) == 0 && before.AdditionalProperties == nil && !isTrue(before.XPreserveUnknownFields) && before.Default == nil && child.Default != nil {
-			if value, err := childDefaults(child); err == nil && value != nil && string(value.Raw) == string(child.Default.Raw) {
-				child.Default = nil
-			}
-		}
-		current.Properties[name] = child
-	}
-}
-
-func isTrue(b *bool) bool { return b != nil && *b }
-
-// MoveOptionalImmutables rewrites the field-level Immutable rule of an optional field in a released schema into the parent-level rule the generator writes now.
-func MoveOptionalImmutables(def *apiextensionsv1.CustomResourceDefinition) {
-	for i := range def.Spec.Versions {
-		if schema := def.Spec.Versions[i].Schema; schema != nil && schema.OpenAPIV3Schema != nil {
-			moveImmutables(schema.OpenAPIV3Schema)
-		}
-	}
-}
-
-func moveImmutables(p *props) {
-	if schema := itemSchema(p); schema != nil {
-		moveImmutables(schema)
-	}
-	if schema := valueSchema(p); schema != nil {
-		moveImmutables(schema)
-	}
-	for name, child := range p.Properties {
-		moveImmutables(&child)
-		ident, ok := celIdentifier(name)
-		at := slices.IndexFunc(child.XValidations, func(r apiextensionsv1.ValidationRule) bool { return r.Rule == immutableRule })
-		if ok && at >= 0 && !slices.Contains(p.Required, name) {
-			p.XValidations = append(p.XValidations, apiextensionsv1.ValidationRule{Rule: optionalImmutableRule(ident), Message: child.XValidations[at].Message})
-			child.XValidations = slices.Delete(child.XValidations, at, at+1)
-			if len(child.XValidations) == 0 {
-				child.XValidations = nil
-			}
-		}
-		p.Properties[name] = child
-	}
 }

@@ -77,9 +77,12 @@ type Cluster struct {
 	opts    operator.Options
 	timeout time.Duration
 	appCtx  context.Context
-	exec    *execFake
-	logs    *logsFake
-	metrics *prometheus.Registry
+
+	connectedMu sync.Mutex
+	connected   map[string]bool
+	exec        *execFake
+	logs        *logsFake
+	metrics     *prometheus.Registry
 
 	memberLogs map[string]*logsFake
 
@@ -129,9 +132,25 @@ func New(t testing.TB, opts operator.Options, with ...Option) *Cluster {
 		memberNames: s.members,
 		hasOther:    s.otherNamespace,
 	}
-	c.appCtx = operator.WithMisuseReporter(fake.WithTest(ctx, t), c.noteMisuse)
+	c.appCtx = operator.WithMemberConnected(operator.WithMisuseReporter(fake.WithTest(ctx, t), c.noteMisuse), c.noteConnected)
 
 	return c
+}
+
+func (c *Cluster) noteConnected(member, secretVersion string) {
+	c.connectedMu.Lock()
+	defer c.connectedMu.Unlock()
+	if c.connected == nil {
+		c.connected = map[string]bool{}
+	}
+	c.connected[member+"@"+secretVersion] = true
+}
+
+func (c *Cluster) hasConnected(member, secretVersion string) bool {
+	c.connectedMu.Lock()
+	defer c.connectedMu.Unlock()
+
+	return c.connected[member+"@"+secretVersion]
 }
 
 func (c *Cluster) noteMisuse(message string) {

@@ -53,7 +53,7 @@ func TestAMemberKubeconfigWithAFileOrPluginCredentialIsRejectedAndNamesTheField(
 				Data: map[string][]byte{memberKubeconfigKey: memberKubeconfig(strings.ReplaceAll(tc.cluster, "FILE", file), strings.ReplaceAll(tc.user, "FILE", file))},
 			}
 
-			m := registry.connect("eu", secret)
+			m, _ := registry.connect("eu", secret)
 
 			if m.err == nil || !strings.Contains(m.err.Error(), tc.field+" ") || !strings.Contains(m.err.Error(), "Secret member-eu") {
 				t.Fatalf("err = %v", m.err)
