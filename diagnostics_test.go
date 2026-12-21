@@ -31,7 +31,7 @@ func TestExplainWithoutAKubeconfigAlsoOffersTheKubeconfigFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := restConfigFor(explainArgs{kubeconfig: empty})
+	_, err := restConfigFor(clusterFlags{kubeconfig: empty})
 
 	matchSnapshot(t, renderedText(err))
 }
@@ -44,7 +44,7 @@ func TestExplainWithoutALocalOperatorNorAKubeconfigSaysWhyItAsksTheCluster(t *te
 	c := console.New(strings.NewReader(""), &strings.Builder{}, &strings.Builder{})
 	c.Args = []string{"lantern/porch", "--kubeconfig=" + empty}
 
-	err := explain{lanternOptions()}.runWith(t.Context(), c, explainSetup{dir: t.TempDir(), restCfg: restConfigFor})
+	err := explain{lanternOptions()}.runWith(t.Context(), c, clusterSetup{dir: t.TempDir(), restCfg: restConfigFor})
 
 	matchSnapshot(t, renderedText(err))
 }
@@ -85,7 +85,7 @@ func TestExplainOfAnOperatorWithoutControllersSaysHowToAddOne(t *testing.T) {
 	c := console.New(strings.NewReader(""), &strings.Builder{}, &strings.Builder{})
 	c.Args = []string{"lantern/porch"}
 
-	err := explain{Options{}}.runWith(t.Context(), c, explainSetup{dir: t.TempDir()})
+	err := explain{Options{}}.runWith(t.Context(), c, clusterSetup{dir: t.TempDir()})
 
 	matchSnapshot(t, renderedText(err))
 }

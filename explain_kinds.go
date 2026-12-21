@@ -48,7 +48,7 @@ func explainKindsOf(opts Options) ([]explainKind, error) {
 		subject := b.newSubject()
 		gvk, err := apiutil.GVKForObject(subject, scheme)
 		if err != nil {
-			return nil, fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) to Resources in bootstrap, or to Requires when another project defines it: %w", subject, err)
+			return nil, notRegistered(subject, err)
 		}
 		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: crd.ScopeOf(subject) != crd.Cluster}
 		if s, ok := any(subject).(shortNamer); ok {
@@ -58,16 +58,24 @@ func explainKindsOf(opts Options) ([]explainKind, error) {
 			kinds = append(kinds, kind)
 		}
 	}
-	slices.SortFunc(kinds, func(a, b explainKind) int { return compareStrings(a.qualified(), b.qualified()) })
+	slices.SortFunc(kinds, func(a, b explainKind) int { return strings.Compare(a.qualified(), b.qualified()) })
 
 	return kinds, nil
 }
 
-func resolveExplainKind(kinds []explainKind, word string) (explainKind, error) {
+type kinded interface{ base() explainKind }
+
+func (k explainKind) base() explainKind { return k }
+
+type errUnknownKind struct{ *diag.Diagnostic }
+
+func (e errUnknownKind) Unwrap() error { return e.Diagnostic }
+
+func resolveKind[K kinded](kinds []K, word, command string) (K, error) {
 	word = strings.ToLower(word)
-	var found []explainKind
+	var found []K
 	for _, k := range kinds {
-		if slices.Contains(k.words(), word) {
+		if slices.Contains(k.base().words(), word) {
 			found = append(found, k)
 		}
 	}
@@ -75,43 +83,46 @@ func resolveExplainKind(kinds []explainKind, word string) (explainKind, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return explainKind{}, unknownExplainKind(word, kinds)
+		var none K
+
+		return none, unknownKind(word, kinds, command)
 	}
 	names := make([]string, len(found))
 	for i, k := range found {
-		names[i] = k.qualified()
+		names[i] = k.base().qualified()
 	}
+	var none K
 
-	return explainKind{}, &diag.Diagnostic{
+	return none, &diag.Diagnostic{
 		Message: fmt.Sprintf("kind %q is ambiguous", word),
 		Notes:   []string{"the word matches " + strings.Join(names, ", ")},
-		Helps:   []string{"run `capstan explain " + names[0] + "/<name>` to pick that one"},
+		Helps:   []string{"run `capstan " + command + " " + names[0] + "` to pick that one"},
 	}
 }
 
-func describeExplainKinds(kinds []explainKind) string {
+func describeKinds[K kinded](kinds []K) string {
 	if len(kinds) == 0 {
 		return "no kind"
 	}
 	names := make([]string, len(kinds))
 	for i, k := range kinds {
-		names[i] = k.Kind
-		if len(k.Short) > 0 {
-			names[i] += " (" + strings.Join(k.Short, ", ") + ")"
+		names[i] = k.base().Kind
+		if short := k.base().Short; len(short) > 0 {
+			names[i] += " (" + strings.Join(short, ", ") + ")"
 		}
 	}
 
 	return strings.Join(names, ", ")
 }
 
-func unknownExplainKind(word string, kinds []explainKind) *diag.Diagnostic {
+func unknownKind[K kinded](word string, kinds []K, command string) errUnknownKind {
 	d := &diag.Diagnostic{
 		Message: fmt.Sprintf("unknown kind %q", word),
-		Notes:   []string{"the operator reconciles " + describeExplainKinds(kinds)},
+		Notes:   []string{"the operator reconciles " + describeKinds(kinds)},
 	}
 	if len(kinds) > 0 {
-		d.Helps = []string{"run `capstan explain " + kinds[0].Kind + "/<name>` with one of these kinds"}
+		d.Helps = []string{"run `capstan " + command + " " + kinds[0].base().Kind + "` with one of these kinds"}
 	}
 
-	return d
+	return errUnknownKind{d}
 }

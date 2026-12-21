@@ -174,7 +174,7 @@ func TestAddControllerRefusesAnAllWithoutARouterName(t *testing.T) {
 
 func TestAddControllerRefusesAKindWhosePackageNameIsAParameterOfAll(t *testing.T) {
 	src := "package controllers\n\nfunc All(router *operator.Router, cache *operator.Config) {}\n"
-	r, err := NewResource("Cache", "db.acme.io", "")
+	r, err := NewResource("Cache", "db.acme.io", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"text/tabwriter"
@@ -140,7 +141,7 @@ func readRows(t *Trace) [][]string {
 		case r.Error != "":
 			state = "error: " + r.Error
 		case r.List:
-			target = subjectLabel(r.Namespace, cmpOr(r.Name, "*"))
+			target = subjectLabel(r.Namespace, cmp.Or(r.Name, "*"))
 			state = fmt.Sprintf("%d found", r.Count)
 		case r.Found:
 			state = "found"
@@ -183,7 +184,7 @@ func readNote(r TraceRead) string {
 type columns func(o TraceObject) []string
 
 func appliedColumns(o TraceObject) []string {
-	status := cmpOr(o.Status, "applied")
+	status := cmp.Or(o.Status, "applied")
 	if o.Error != "" {
 		status = "error: " + o.Error
 	}

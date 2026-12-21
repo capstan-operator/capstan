@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,10 +18,9 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 
+	"github.com/capstan-operator/capstan/internal/crdprops"
 	ruleschema "github.com/capstan-operator/capstan/schema"
 )
-
-const immutableRule = "self == oldSelf"
 
 type shortNamer interface{ ShortNames() []string }
 
@@ -369,37 +367,17 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 func makeImmutable(parent *props, name string, field *props, path string) error {
 	message := path + " is immutable"
 	if slices.Contains(parent.Required, name) {
-		field.XValidations = append(field.XValidations, apiextensionsv1.ValidationRule{Rule: immutableRule, Message: message})
+		field.XValidations = append(field.XValidations, apiextensionsv1.ValidationRule{Rule: crdprops.ImmutableRule, Message: message})
 
 		return nil
 	}
-	ident, ok := celIdentifier(name)
+	ident, ok := crdprops.CELIdentifier(name)
 	if !ok {
 		return fmt.Errorf("the field name %q cannot be used in a CEL rule, so Immutable cannot guard it", name)
 	}
-	parent.XValidations = append(parent.XValidations, apiextensionsv1.ValidationRule{Rule: optionalImmutableRule(ident), Message: message})
+	parent.XValidations = append(parent.XValidations, apiextensionsv1.ValidationRule{Rule: crdprops.OptionalImmutableRule(ident), Message: message})
 
 	return nil
-}
-
-func optionalImmutableRule(ident string) string {
-	return fmt.Sprintf("has(self.%[1]s) == has(oldSelf.%[1]s) && (!has(self.%[1]s) || self.%[1]s == oldSelf.%[1]s)", ident)
-}
-
-var (
-	celName     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	celReserved = []string{"true", "false", "null", "in", "as", "break", "const", "continue", "else", "for", "function", "if", "import", "let", "loop", "package", "namespace", "return", "var", "void", "while"}
-)
-
-func celIdentifier(name string) (string, bool) {
-	switch {
-	case !celName.MatchString(name) || strings.Contains(name, "__"):
-		return "", false
-	case slices.Contains(celReserved, name):
-		return "__" + name + "__", true
-	}
-
-	return name, true
 }
 
 func hasChildDefault(p props) bool {
@@ -423,11 +401,10 @@ func toInt(n *float64) *int64 {
 
 // YAML renders the CRD as a manifest, without the status the API server owns.
 func YAML(def *apiextensionsv1.CustomResourceDefinition) ([]byte, error) {
-	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(def)
+	obj, err := crdprops.WithoutStatus(def)
 	if err != nil {
 		return nil, err
 	}
-	delete(obj, "status")
 
 	return yaml.Marshal(obj)
 }
@@ -436,11 +413,10 @@ func YAML(def *apiextensionsv1.CustomResourceDefinition) ([]byte, error) {
 func MarshalJSON(defs []*apiextensionsv1.CustomResourceDefinition) ([]byte, error) {
 	list := make([]map[string]any, len(defs))
 	for i, def := range defs {
-		obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(def)
+		obj, err := crdprops.WithoutStatus(def)
 		if err != nil {
 			return nil, err
 		}
-		delete(obj, "status")
 		list[i] = obj
 	}
 

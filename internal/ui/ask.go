@@ -28,7 +28,7 @@ func Ask(ctx context.Context, c *console.Console, q Question) (string, error) {
 	return c.Ask(ctx, q.Title, options...)
 }
 
-func Select(ctx context.Context, c *console.Console, title string, choices []Choice, fallback int) (int, error) {
+func Select(ctx context.Context, c *console.Console, title string, choices []Choice, fallback int, options ...console.Option) (int, error) {
 	if r := active.Load(); r != nil {
 		return r.Select(ctx, title, choices, fallback)
 	}
@@ -37,7 +37,7 @@ func Select(ctx context.Context, c *console.Console, title string, choices []Cho
 		items[i] = console.Item[int]{Value: i, Label: choice.Label, Hint: choice.Hint}
 	}
 
-	return c.Select(ctx, title, items, console.Default(fallback))
+	return c.Select(ctx, title, items, append([]console.Option{console.Default(fallback)}, options...)...)
 }
 
 func MultiSelect(ctx context.Context, c *console.Console, title string, choices []Choice, selected []int) ([]int, error) {

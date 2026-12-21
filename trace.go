@@ -270,21 +270,10 @@ func (s *traceStore) subjectsOf(kind, group string) []TraceSubject {
 		}
 	}
 	slices.SortFunc(out, func(a, b TraceSubject) int {
-		return compareStrings(a.Kind+"/"+a.Namespace+"/"+a.Name, b.Kind+"/"+b.Namespace+"/"+b.Name)
+		return strings.Compare(a.Kind+"/"+a.Namespace+"/"+a.Name, b.Kind+"/"+b.Namespace+"/"+b.Name)
 	})
 
 	return out
-}
-
-func compareStrings(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-
-	return 0
 }
 
 func subjectOf(entry *subjectTraces) TraceSubject {

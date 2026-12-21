@@ -78,9 +78,9 @@ func fetchLatest(repository, branch, dir string) (commit, version, date string, 
 	return
 }
 
-type usage struct{ excluded, rewritten map[string]bool }
+type usage struct{ excluded, rewritten, dropped map[string]bool }
 
-func (u usage) unmatched(exclude map[string]string, rules []rewriteRule) error {
+func (u usage) unmatched(exclude map[string]string, rules []rewriteRule, drops map[string][]string) error {
 	var missing []string
 	for path := range exclude {
 		if !u.excluded[path] {
@@ -92,6 +92,13 @@ func (u usage) unmatched(exclude map[string]string, rules []rewriteRule) error {
 			missing = append(missing, "rewrite "+r.From)
 		}
 	}
+	for path, names := range drops {
+		for _, name := range names {
+			if !u.dropped[path+" "+name] {
+				missing = append(missing, "drop "+path+" "+name)
+			}
+		}
+	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		return fmt.Errorf("UPSTREAM entries match nothing upstream: %s", strings.Join(missing, ", "))
@@ -99,7 +106,7 @@ func (u usage) unmatched(exclude map[string]string, rules []rewriteRule) error {
 	return nil
 }
 
-func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]string, rules []rewriteRule, used usage) error {
+func copyPath(srcRoot, dstRoot, path, localModule string, u upstream, used usage) error {
 	src := filepath.Join(srcRoot, filepath.FromSlash(path))
 	dst := filepath.Join(dstRoot, filepath.FromSlash(path))
 	if _, err := os.Stat(src); err != nil {
@@ -117,7 +124,7 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 			return err
 		}
 		key := filepath.ToSlash(filepath.Join(path, rel))
-		if _, skipped := exclude[key]; skipped {
+		if _, skipped := u.Exclude[key]; skipped {
 			used.excluded[key] = true
 			return nil
 		}
@@ -126,7 +133,7 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 			return err
 		}
 		if strings.HasSuffix(p, ".go") {
-			if data, err = rewriteSource(data, p, localModule, rules, used.rewritten); err != nil {
+			if data, err = patchSource(data, p, key, localModule, u, used); err != nil {
 				return err
 			}
 		}
@@ -140,6 +147,14 @@ func copyPath(srcRoot, dstRoot, path, localModule string, exclude map[string]str
 		}
 		return os.WriteFile(out, data, info.Mode().Perm())
 	})
+}
+
+func patchSource(data []byte, p, key, localModule string, u upstream, used usage) ([]byte, error) {
+	data, err := rewriteSource(data, p, localModule, u.Rewrite, used.rewritten)
+	if err != nil {
+		return nil, err
+	}
+	return dropDecls(data, p, key, u.Drop[key], used.dropped)
 }
 
 func computeChecksums(root string, paths []string) (map[string]string, error) {
@@ -179,13 +194,13 @@ func runSync(root, source, branch string) error {
 	} else if err := fetchCommit(source, u.Commit, tmp); err != nil {
 		return err
 	}
-	used := usage{excluded: map[string]bool{}, rewritten: map[string]bool{}}
+	used := usage{excluded: map[string]bool{}, rewritten: map[string]bool{}, dropped: map[string]bool{}}
 	for _, p := range u.Paths {
-		if err := copyPath(tmp, root, p, module, u.Exclude, u.Rewrite, used); err != nil {
+		if err := copyPath(tmp, root, p, module, u, used); err != nil {
 			return err
 		}
 	}
-	if err := used.unmatched(u.Exclude, u.Rewrite); err != nil {
+	if err := used.unmatched(u.Exclude, u.Rewrite, u.Drop); err != nil {
 		return err
 	}
 	if err := writeUpstream(file, u); err != nil {

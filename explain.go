@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,11 +12,13 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/capstan-operator/capstan/console"
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/ui"
 )
 
 type explain struct{ opts Options }
@@ -31,18 +34,17 @@ type explainArgs struct {
 	json              bool
 	pod               string
 	operatorNamespace string
-	kubeconfig        string
-	context           string
-	debugPort         int
-	debugPortGiven    bool
-	usage             string
+	clusterFlags
+	debugPort      int
+	debugPortGiven bool
+	usage          string
 }
 
 func (e explain) command(ctx context.Context, c *console.Console) *cobra.Command {
-	return e.commandWith(ctx, c, explainSetup{dir: ".", restCfg: restConfigFor})
+	return e.commandWith(ctx, c, clusterSetup{dir: ".", restCfg: restConfigFor})
 }
 
-func (e explain) commandWith(ctx context.Context, c *console.Console, setup explainSetup) *cobra.Command {
+func (e explain) commandWith(ctx context.Context, c *console.Console, setup clusterSetup) *cobra.Command {
 	var a explainArgs
 	cmd := explainCommand(&a)
 	cmd.Short = e.Description()
@@ -71,8 +73,7 @@ Without a kind or a name, ask for them on a terminal.`,
 	fs.StringVarP(&output, "output", "o", "text", "output format, text or json")
 	fs.StringVar(&a.pod, "pod", "", "operator pod to ask, defaults to the leader")
 	fs.StringVar(&a.operatorNamespace, "operator-namespace", "", "namespace of the operator pods")
-	fs.StringVar(&a.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
-	fs.StringVar(&a.context, "context", "", "context of the kubeconfig")
+	a.declare(fs)
 	fs.IntVar(&a.debugPort, "debug-port", debugPort, "port of the explain endpoints of the operator")
 
 	return cmd
@@ -117,14 +118,24 @@ func parseExplainArgs(args []string) (explainArgs, error) {
 	return a, err
 }
 
-type explainSetup struct {
+type clusterSetup struct {
 	dir     string
-	restCfg func(a explainArgs) (*rest.Config, error)
+	restCfg func(clusterFlags) (*rest.Config, error)
+}
+
+type clusterFlags struct {
+	kubeconfig string
+	context    string
+}
+
+func (f *clusterFlags) declare(fs *pflag.FlagSet) {
+	fs.StringVar(&f.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
+	fs.StringVar(&f.context, "context", "", "context of the kubeconfig")
 }
 
 func (e explain) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, e) }
 
-func (e explain) runWith(ctx context.Context, c *console.Console, setup explainSetup) error {
+func (e explain) runWith(ctx context.Context, c *console.Console, setup clusterSetup) error {
 	root := newRoot(ctx, c, nil)
 	root.AddCommand(e.commandWith(ctx, c, setup))
 	root.SetArgs(append([]string{e.Name()}, c.Args...))
@@ -132,7 +143,7 @@ func (e explain) runWith(ctx context.Context, c *console.Console, setup explainS
 	return root.ExecuteContext(ctx)
 }
 
-func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, setup explainSetup) error {
+func (e explain) run(ctx context.Context, c *console.Console, a explainArgs, setup clusterSetup) error {
 	kinds, err := explainKindsOf(e.opts)
 	if err != nil {
 		return err
@@ -189,11 +200,12 @@ func checkExplainable(c *console.Console, a explainArgs, kinds []explainKind) er
 	return nil
 }
 
-func devKubeconfig(source explainSource, a explainArgs, setup explainSetup) string {
+func devKubeconfig(source explainSource, a explainArgs, setup clusterSetup) string {
 	if _, dev := source.(*devSource); !dev || a.kubeconfig != "" {
 		return a.kubeconfig
 	}
-	if path := filepath.Join(setup.dir, "bin", "dev", "kubeconfig"); fileExists(path) {
+	path := filepath.Join(setup.dir, "bin", "dev", "kubeconfig")
+	if _, err := os.Stat(path); err == nil {
 		return path
 	}
 
@@ -205,7 +217,7 @@ func explainSubject(ctx context.Context, c *console.Console, source explainSourc
 		return pickSubject(ctx, c, source, kind, a)
 	}
 	if a.namespace == "" && kind.Namespaced {
-		return defaultNamespace(a), a.name, nil
+		return defaultNamespace(a.clusterFlags), a.name, nil
 	}
 
 	return a.namespace, a.name, nil
@@ -213,17 +225,16 @@ func explainSubject(ctx context.Context, c *console.Console, source explainSourc
 
 func (e explain) pickKind(ctx context.Context, c *console.Console, kinds []explainKind, word string) (explainKind, error) {
 	if word != "" {
-		return resolveExplainKind(kinds, word)
+		return resolveKind(kinds, word, "explain")
 	}
-	items := make([]console.Item[string], len(kinds))
+	choices := make([]ui.Choice, len(kinds))
 	for i, k := range kinds {
-		items[i] = console.Item[string]{Value: k.qualified(), Label: k.Kind, Hint: k.qualified()}
+		choices[i] = ui.Choice{Label: k.Kind, Hint: k.qualified()}
 	}
-	picked, err := c.Select(ctx, "Which kind?", items, console.Searchable())
+	i, err := ui.Select(ctx, c, "Which kind?", choices, 0, console.Searchable())
 	if err != nil {
 		return explainKind{}, err
 	}
-	i := slices.IndexFunc(kinds, func(k explainKind) bool { return k.qualified() == picked })
 
 	return kinds[i], nil
 }
@@ -243,14 +254,16 @@ func pickSubject(ctx context.Context, c *console.Console, source explainSource, 
 			Helps:   []string{fmt.Sprintf("create a %s in the cluster, then run `capstan explain %s` again", kind.Kind, kind.Kind)},
 		}
 	}
-	type ref struct{ namespace, name string }
-	items := make([]console.Item[ref], len(subjects))
+	choices := make([]ui.Choice, len(subjects))
 	for i, s := range subjects {
-		items[i] = console.Item[ref]{Value: ref{s.Namespace, s.Name}, Label: subjectLabel(s.Namespace, s.Name), Hint: readyHint(s)}
+		choices[i] = ui.Choice{Label: subjectLabel(s.Namespace, s.Name), Hint: readyHint(s)}
 	}
-	picked, err := c.Select(ctx, "Which "+kind.Kind+"?", items, console.Searchable())
+	i, err := ui.Select(ctx, c, "Which "+kind.Kind+"?", choices, 0, console.Searchable())
+	if err != nil {
+		return "", "", err
+	}
 
-	return picked.namespace, picked.name, err
+	return subjects[i].Namespace, subjects[i].Name, nil
 }
 
 func readyHint(s TraceSubject) string {
@@ -269,7 +282,7 @@ func subjectLabel(namespace, name string) string {
 	return namespace + "/" + name
 }
 
-func (e explain) openSource(ctx context.Context, c *console.Console, a explainArgs, setup explainSetup) (explainSource, error) {
+func (e explain) openSource(ctx context.Context, c *console.Console, a explainArgs, setup clusterSetup) (explainSource, error) {
 	if a.debugPortGiven {
 		if local, err := probeLocalSource(ctx, a.debugPort, "the local operator of `run --local`"); err == nil {
 			return local, nil
@@ -282,7 +295,7 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 	if !errors.Is(err, os.ErrNotExist) {
 		c.Warnf("ignoring %s: %v", devHealthFile, err)
 	}
-	cfg, err := setup.restCfg(a)
+	cfg, err := setup.restCfg(a.clusterFlags)
 	if err != nil {
 		if d, ok := errors.AsType[*diag.Diagnostic](err); ok {
 			d.Notes = append([]string{"no operator runs from `capstan dev`, so explain asks the operator in the cluster"}, d.Notes...)
@@ -293,12 +306,12 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 		return nil, fmt.Errorf("no local operator from the dev command, and no cluster to ask: %w", err)
 	}
 	identity := identityOf(e.opts)
-	target := clusterTarget{namespace: cmpOr(a.operatorNamespace, identity.namespace), lease: e.opts.Name, app: e.opts.Name, pod: a.pod, debugPort: a.debugPort}
+	target := clusterTarget{namespace: cmp.Or(a.operatorNamespace, identity.namespace), lease: e.opts.Name, app: e.opts.Name, pod: a.pod, debugPort: a.debugPort}
 
 	return openClusterSource(ctx, cfg, target)
 }
 
-func restConfigFor(a explainArgs) (*rest.Config, error) {
+func restConfigFor(a clusterFlags) (*rest.Config, error) {
 	cfg, err := kubeconfigFor(a).ClientConfig()
 	if err != nil {
 		return nil, diag.Cluster(err, true)
@@ -307,7 +320,7 @@ func restConfigFor(a explainArgs) (*rest.Config, error) {
 	return cfg, nil
 }
 
-func kubeconfigFor(a explainArgs) clientcmd.ClientConfig {
+func kubeconfigFor(a clusterFlags) clientcmd.ClientConfig {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if a.kubeconfig != "" {
 		rules = &clientcmd.ClientConfigLoadingRules{ExplicitPath: a.kubeconfig}
@@ -316,29 +329,13 @@ func kubeconfigFor(a explainArgs) clientcmd.ClientConfig {
 	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: a.context})
 }
 
-func defaultNamespace(a explainArgs) string {
+func defaultNamespace(a clusterFlags) string {
 	namespace, _, err := kubeconfigFor(a).Namespace()
 	if err != nil || namespace == "" {
 		return "default"
 	}
 
 	return namespace
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-
-	return err == nil
-}
-
-func cmpOr(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-
-	return ""
 }
 
 type explainJSON struct {

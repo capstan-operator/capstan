@@ -37,8 +37,10 @@ rewrite:
   using laraveltest.Travel or laraveltest.Freeze. => using operatortest.Cluster.Travel or operatortest.Cluster.FreezeTime.
   client created by laravel.New for an application. => client that operator.NewContext creates for an operator.
   *laraveltest.Client, whose Context => *operatortest.Operator, whose Context
+drop:
+  console/prompt.go ConfirmToProceed
 checksums:
-  console sha256:e76277c65b01fb0581aa30a70712b5ac0a4296a0bac332ebbc2f636a6914d94f
+  console sha256:d4fdf3dee736fcfef90aea2ade2b9672d48916d62012960763c40db631f613af
   date sha256:449e017754d52c10c1567d0fc714eb66bc4f31be66e257581e39569d01ca4502
   process sha256:8f7c34ca5e7447773e413122c175460d09b2c91bb345585ee79095115c927f90
   httpclient sha256:0a3c7f185bc1120f1e8acaa9e70521f8ef95de4610a59e631cce176e02c739aa

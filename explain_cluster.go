@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -207,7 +208,7 @@ func choosePod(pods []corev1.Pod, target clusterTarget) (string, error) {
 			Helps:   []string{"pass --pod with the name of the operator pod", "or pass --operator-namespace if the operator runs in another namespace"},
 		}
 	}
-	slices.SortFunc(ready, func(a, b corev1.Pod) int { return compareStrings(a.Name, b.Name) })
+	slices.SortFunc(ready, func(a, b corev1.Pod) int { return strings.Compare(a.Name, b.Name) })
 
 	return ready[0].Name, nil
 }

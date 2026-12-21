@@ -72,16 +72,12 @@ func expandAlias(expr string) string {
 }
 
 func parseCron(expr string) (cronExpr, error) {
-	trimmed := strings.TrimSpace(expr)
+	trimmed := expandAlias(expr)
 	if trimmed == "" {
 		return cronExpr{}, fmt.Errorf("empty cron expression")
 	}
 	if strings.HasPrefix(trimmed, "@") {
-		expanded, ok := cronAliases[strings.ToLower(trimmed)]
-		if !ok {
-			return cronExpr{}, fmt.Errorf("unknown cron alias %q", trimmed)
-		}
-		trimmed = expanded
+		return cronExpr{}, fmt.Errorf("unknown cron alias %q", trimmed)
 	}
 
 	fields := strings.Fields(trimmed)

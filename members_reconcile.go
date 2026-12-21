@@ -58,11 +58,11 @@ func (s *memberState) fail(member, reason string, err error) {
 
 func severity(reason string) int {
 	switch reason {
-	case "Failed":
+	case reasonFailed:
 		return 0
 	case memberUnreachable, memberUnknown, memberApplyFailed:
 		return 1
-	case "Provisioning":
+	case reasonProvisioning:
 		return 2
 	}
 
@@ -83,7 +83,7 @@ func (s *memberState) combine(local verdict, localCount int) verdict {
 	}
 	notReady := slices.DeleteFunc(all, func(v verdict) bool { return v.status == metav1.ConditionTrue })
 	if len(notReady) == 0 {
-		return verdict{metav1.ConditionTrue, "Ready", fmt.Sprintf("%d applied objects are current", count)}
+		return verdict{metav1.ConditionTrue, reasonReady, fmt.Sprintf("%d applied objects are current", count)}
 	}
 	slices.SortStableFunc(notReady, func(a, b verdict) int { return severity(a.reason) - severity(b.reason) })
 	messages := make([]string, len(notReady))
@@ -184,7 +184,7 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 
 	targeted := targetedMembers(result, reach)
 	if len(targeted) > 0 {
-		if err := r.setMemberState(ctx, subject, before, true, slices.Concat(recorded, targeted)); err != nil {
+		if err := r.setMemberState(ctx, subject, before, slices.Concat(recorded, targeted), 0); err != nil {
 			return nil, err
 		}
 	}
@@ -199,11 +199,8 @@ func (r *reconciler) reconcileMembers(ctx context.Context, subject, before clien
 	}
 	swept := r.sweepMembers(ctx, subject, state, reach, slices.Concat(recorded, targeted), failed, keep, tr)
 	remaining := remainingMembers(targeted, recorded, swept, state, reach)
-	if len(remaining) == 0 && state.problems == 0 {
-		return state, r.setMemberState(ctx, subject, before, false, nil)
-	}
 
-	return state, r.setMemberState(ctx, subject, before, true, remaining)
+	return state, r.setMemberState(ctx, subject, before, remaining, state.problems)
 }
 
 func targetedMembers(result *Result, reach *memberReach) []string {
@@ -300,9 +297,10 @@ func remainingMembers(targeted, recorded []string, swept map[string]bool, state 
 	return remaining
 }
 
-func (r *reconciler) setMemberState(ctx context.Context, subject, before client.Object, finalizer bool, names []string) error {
+func (r *reconciler) setMemberState(ctx context.Context, subject, before client.Object, names []string, problems int) error {
 	names = slices.Compact(slices.Sorted(slices.Values(names)))
 	value := strings.Join(names, ",")
+	finalizer := len(names) > 0 || problems > 0
 	key := r.members.keys.members
 	_, hasNote := subject.GetAnnotations()[key]
 	if controllerutil.ContainsFinalizer(subject, r.memberFinalizer) == finalizer && subject.GetAnnotations()[key] == value && hasNote == (value != "") {
@@ -538,7 +536,7 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 		return reconcile.Result{RequeueAfter: r.limiter().When(req)}, nil
 	}
 	before := obj.DeepCopyObject().(client.Object)
-	if err := r.setMemberState(ctx, obj, before, false, nil); err != nil {
+	if err := r.setMemberState(ctx, obj, before, nil, 0); err != nil {
 		return reconcile.Result{}, err
 	}
 	r.limiter().Forget(req)

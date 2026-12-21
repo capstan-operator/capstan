@@ -1,7 +1,6 @@
 package operator
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/capstan-operator/capstan/crd"
-	"github.com/capstan-operator/capstan/internal/diag"
 )
 
 type applyKind struct {
@@ -91,31 +89,4 @@ func firstSentence(text string) string {
 	}
 
 	return line
-}
-
-func applyExplainKinds(kinds []applyKind) []explainKind {
-	out := make([]explainKind, len(kinds))
-	for i, k := range kinds {
-		out[i] = k.explainKind
-	}
-
-	return out
-}
-
-func resolveApplyKind(kinds []applyKind, word string) (applyKind, error) {
-	resolved, err := resolveExplainKind(applyExplainKinds(kinds), word)
-	if err != nil {
-		if d, ok := errors.AsType[*diag.Diagnostic](err); ok && strings.HasPrefix(d.Message, "unknown kind") {
-			return applyKind{}, unknownApplyKind(word, kinds)
-		}
-
-		return applyKind{}, err
-	}
-	for _, k := range kinds {
-		if k.qualified() == resolved.qualified() {
-			return k, nil
-		}
-	}
-
-	return applyKind{}, fmt.Errorf("kind %q has no schema", word)
 }

@@ -475,7 +475,7 @@ func TestMakeSettingsRefusesBadArguments(t *testing.T) {
 		"no name":        {[]string{"make:settings"}, "usage: make:settings NAME"},
 		"not settings":   {[]string{"make:settings", "Postgres", "--group=db.acme.io"}, "must end in Settings"},
 		"unknown flag":   {[]string{"make:settings", "PostgresSettings", "--nope"}, "unknown flag: --nope"},
-		"no group known": {[]string{"make:settings", "PostgresSettings"}, "--group"},
+		"no group known": {[]string{"make:settings", "PostgresSettings"}, "needs an answer"},
 	}
 
 	for name, tt := range tests {
@@ -595,4 +595,19 @@ func TestTheListCommandRendersItsRowsUnderAHeading(t *testing.T) {
 	_, stdout, _ := execute(t, operator.Options{Commands: []operator.Command{reading{}}}, "list")
 
 	snaps.MatchSnapshot(t, stdout)
+}
+
+func TestMakeSettingsAsksForTheGroupWhenInteractiveAndNoGroupversionExists(t *testing.T) {
+	projectWithoutResources(t)
+	answers := scriptedAnswers{"API group, such as db.acme.io": "db.acme.io"}
+
+	code, _, stderr := executeWithInput(t, answers, operator.Options{}, "make:settings", "LimitsSettings")
+
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr)
+	}
+	got, err := os.ReadFile("api/v1/groupversion.go")
+	if err != nil || !strings.Contains(string(got), "db.acme.io") {
+		t.Fatalf("groupversion.go = %q, err = %v", got, err)
+	}
 }

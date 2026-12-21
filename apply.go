@@ -14,7 +14,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
-	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
 
 	"github.com/capstan-operator/capstan/console"
@@ -31,33 +30,23 @@ func (apply) Description() string { return "Create or update an object of one of
 func (a apply) Run(ctx context.Context, c *console.Console) error { return runBuiltin(ctx, c, a) }
 
 type applyFlags struct {
-	namespace  string
-	set        []string
-	dryRun     bool
-	edit       bool
-	noWait     bool
-	all        bool
-	file       string
-	save       string
-	timeout    time.Duration
-	kubeconfig string
-	context    string
-}
-
-type applySetup struct {
-	dir     string
-	restCfg func(explainArgs) (*rest.Config, error)
-}
-
-func (f applyFlags) cluster() explainArgs {
-	return explainArgs{kubeconfig: f.kubeconfig, context: f.context}
+	namespace string
+	set       []string
+	dryRun    bool
+	edit      bool
+	noWait    bool
+	all       bool
+	file      string
+	save      string
+	timeout   time.Duration
+	clusterFlags
 }
 
 func (a apply) command(ctx context.Context, c *console.Console) *cobra.Command {
-	return a.commandWith(ctx, c, applySetup{dir: ".", restCfg: restConfigFor})
+	return a.commandWith(ctx, c, clusterSetup{dir: ".", restCfg: restConfigFor})
 }
 
-func (a apply) commandWith(ctx context.Context, c *console.Console, setup applySetup) *cobra.Command {
+func (a apply) commandWith(ctx context.Context, c *console.Console, setup clusterSetup) *cobra.Command {
 	var f applyFlags
 	cmd := &cobra.Command{
 		Use:   "apply [<kind> [<name>]]",
@@ -86,14 +75,13 @@ A saved copy of each applied object lives in bin/apis, so you can apply it again
 	fs.StringVarP(&f.file, "filename", "f", "", "apply the objects of a YAML file after validating them")
 	fs.StringVar(&f.save, "save", "", "also write the object under this folder, such as samples")
 	fs.DurationVar(&f.timeout, "timeout", 2*time.Minute, "how long to wait for the Ready condition")
-	fs.StringVar(&f.kubeconfig, "kubeconfig", "", "kubeconfig file to read the cluster from")
-	fs.StringVar(&f.context, "context", "", "context of the kubeconfig")
+	f.declare(fs)
 	a.completeFlags(cmd, &f, setup)
 
 	return cmd
 }
 
-func (a apply) runWith(ctx context.Context, c *console.Console, setup applySetup) error {
+func (a apply) runWith(ctx context.Context, c *console.Console, setup clusterSetup) error {
 	root := newRoot(ctx, c, nil)
 	root.AddCommand(a.commandWith(ctx, c, setup))
 	root.SetArgs(append([]string{a.Name()}, c.Args...))
@@ -101,7 +89,7 @@ func (a apply) runWith(ctx context.Context, c *console.Console, setup applySetup
 	return root.ExecuteContext(ctx)
 }
 
-func (a apply) run(ctx context.Context, c *console.Console, f applyFlags, args []string, setup applySetup) error {
+func (a apply) run(ctx context.Context, c *console.Console, f applyFlags, args []string, setup clusterSetup) error {
 	kinds, err := applyKindsOf(a.opts, f.edit || len(args) == 0 && c.Input != nil)
 	if err != nil {
 		return err
@@ -130,7 +118,7 @@ func (a apply) run(ctx context.Context, c *console.Console, f applyFlags, args [
 type applyRun struct {
 	c           *console.Console
 	flags       applyFlags
-	setup       applySetup
+	setup       clusterSetup
 	kinds       []applyKind
 	cluster     *applyCluster
 	interactive bool
@@ -166,7 +154,7 @@ func (r *applyRun) connect() error {
 	if r.cluster != nil {
 		return nil
 	}
-	cfg, err := r.setup.restCfg(r.flags.cluster())
+	cfg, err := r.setup.restCfg(r.flags.clusterFlags)
 	if err != nil {
 		return err
 	}
@@ -191,7 +179,7 @@ func (r *applyRun) savedDir() string { return filepath.Join(r.setup.dir, savedRo
 
 func (r *applyRun) pickKind(ctx context.Context, args []string) (applyKind, error) {
 	if len(args) > 0 {
-		return resolveApplyKind(r.kinds, args[0])
+		return resolveKind(r.kinds, args[0], "apply")
 	}
 	if !r.interactive {
 		return applyKind{}, diag.Usage("apply needs a kind when there is no terminal to ask", "capstan apply <kind> <name> --set <field>=<value>")
@@ -245,7 +233,7 @@ func (r *applyRun) namespaceOf(kind applyKind) string {
 		return r.flags.namespace
 	}
 
-	return defaultNamespace(r.flags.cluster())
+	return defaultNamespace(r.flags.clusterFlags)
 }
 
 type applyStart struct {
@@ -311,7 +299,7 @@ func (r *applyRun) one(ctx context.Context, args []string) error {
 		return err
 	}
 
-	return r.deliver(ctx, target, spec, false)
+	return r.deliver(ctx, target, spec, singleReport{})
 }
 
 func (r *applyRun) compose(ctx context.Context, t applyTarget, begin applyStart, given map[string]bool) (map[string]any, error) {
@@ -352,7 +340,7 @@ func (r *applyRun) edit(ctx context.Context, t applyTarget, spec map[string]any)
 			return spec, nil
 		}
 		errs = slices.Clone(errs)
-		slices.SortStableFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
+		sortByField(errs)
 		for _, e := range errs {
 			ui.Warnf(r.c, "%s", describeFailure(e))
 		}
@@ -379,7 +367,7 @@ func (r *applyRun) settle(ctx context.Context, t applyTarget, spec map[string]an
 			return nil, invalidError(t, errs)
 		}
 		errs = slices.Clone(errs)
-		slices.SortStableFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
+		sortByField(errs)
 		for _, e := range errs {
 			ui.Warnf(r.c, "%s", describeFailure(e))
 			if spec, err = f.repair(ctx, t.kind.spec(), spec, e); err != nil {
@@ -394,7 +382,7 @@ func (r *applyRun) settle(ctx context.Context, t applyTarget, spec map[string]an
 func invalidError(t applyTarget, errs field.ErrorList) *diag.Diagnostic {
 	d := &diag.Diagnostic{Message: t.label() + " is not valid"}
 	errs = slices.Clone(errs)
-	slices.SortFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
+	sortByField(errs)
 	for _, e := range errs {
 		d.Notes = append(d.Notes, describeFailure(e))
 		if e.Type == field.ErrorTypeRequired {
@@ -405,17 +393,51 @@ func invalidError(t applyTarget, errs field.ErrorList) *diag.Diagnostic {
 	return d
 }
 
-func (r *applyRun) deliver(ctx context.Context, t applyTarget, spec map[string]any, combined bool) error {
+type deliveryReport interface {
+	dryRun(data []byte) []byte
+	applied(task *ui.Task, label string)
+	saveFailed(task *ui.Task)
+	notWaited(task *ui.Task, label string)
+	readyTask(c *console.Console, applied *ui.Task) *ui.Task
+	readyDone(ready *ui.Task, label string)
+}
+
+type singleReport struct{}
+
+func (singleReport) dryRun(data []byte) []byte { return data }
+
+func (singleReport) applied(task *ui.Task, label string) { task.DoneAs("Applied " + label) }
+
+func (singleReport) saveFailed(*ui.Task) {}
+
+func (singleReport) notWaited(*ui.Task, string) {}
+
+func (singleReport) readyTask(c *console.Console, _ *ui.Task) *ui.Task { return ui.Begin(c, "Ready") }
+
+func (singleReport) readyDone(ready *ui.Task, _ string) { ready.Done() }
+
+type combinedReport struct{}
+
+func (combinedReport) dryRun(data []byte) []byte { return append([]byte("---\n"), data...) }
+
+func (combinedReport) applied(*ui.Task, string) {}
+
+func (combinedReport) saveFailed(task *ui.Task) { task.Fail() }
+
+func (combinedReport) notWaited(task *ui.Task, label string) { task.DoneAs("Applied " + label) }
+
+func (combinedReport) readyTask(_ *console.Console, applied *ui.Task) *ui.Task { return applied }
+
+func (combinedReport) readyDone(ready *ui.Task, label string) { ready.DoneAs(label) }
+
+func (r *applyRun) deliver(ctx context.Context, t applyTarget, spec map[string]any, report deliveryReport) error {
 	object := t.object(spec)
 	if r.flags.dryRun {
 		data, err := yaml.Marshal(object)
 		if err != nil {
 			return err
 		}
-		if combined {
-			data = append([]byte("---\n"), data...)
-		}
-		_, err = r.c.Stdout().Write(data)
+		_, err = r.c.Stdout().Write(report.dryRun(data))
 
 		return err
 	}
@@ -429,25 +451,19 @@ func (r *applyRun) deliver(ctx context.Context, t applyTarget, spec map[string]a
 
 		return &diag.Diagnostic{Message: "cannot apply " + label, Cause: err}
 	}
-	if !combined {
-		task.DoneAs("Applied " + label)
-	}
+	report.applied(task, label)
 	if err := r.save(t, object); err != nil {
-		if combined {
-			task.Fail()
-		}
+		report.saveFailed(task)
 
 		return err
 	}
 	if r.flags.noWait {
-		if combined {
-			task.DoneAs("Applied " + label)
-		}
+		report.notWaited(task, label)
 
 		return nil
 	}
 
-	return r.await(ctx, t, task, combined)
+	return r.await(ctx, t, task, report)
 }
 
 func (r *applyRun) save(t applyTarget, object map[string]any) error {
@@ -464,11 +480,8 @@ func (r *applyRun) save(t applyTarget, object map[string]any) error {
 	return nil
 }
 
-func (r *applyRun) await(ctx context.Context, t applyTarget, applied *ui.Task, combined bool) error {
-	ready := applied
-	if !combined {
-		ready = ui.Begin(r.c, "Ready")
-	}
+func (r *applyRun) await(ctx context.Context, t applyTarget, applied *ui.Task, report deliveryReport) error {
+	ready := report.readyTask(r.c, applied)
 	state, err := r.cluster.waitReady(ctx, t.kind, t.namespace, t.name, r.flags.timeout)
 	switch {
 	case err != nil:
@@ -482,11 +495,7 @@ func (r *applyRun) await(ctx context.Context, t applyTarget, applied *ui.Task, c
 
 		return notReadyDiagnostic(t.kind, t.name, state, errNotReady)
 	}
-	if combined {
-		ready.DoneAs(t.label())
-	} else {
-		ready.Done()
-	}
+	report.readyDone(ready, t.label())
 
 	return nil
 }
@@ -571,7 +580,7 @@ func (r *applyRun) targetOf(doc map[string]any) (applyTarget, map[string]any, er
 		return k.Kind == kindName && group == k.Group
 	})
 	if i < 0 {
-		return applyTarget{}, nil, unknownApplyKind(kindName, r.kinds)
+		return applyTarget{}, nil, unknownKind(kindName, r.kinds, "apply")
 	}
 	kind := r.kinds[i]
 	name, _, _ := unstructured.NestedString(doc, "metadata", "name")
@@ -611,7 +620,7 @@ func (r *applyRun) applyDocument(ctx context.Context, t applyTarget, spec map[st
 		return err
 	}
 
-	return r.deliver(ctx, t, spec, true)
+	return r.deliver(ctx, t, spec, combinedReport{})
 }
 
 func droppedPaths(before, after map[string]any, prefix string) []string {
@@ -636,15 +645,6 @@ func isMap(v any) bool {
 	return ok
 }
 
-func unknownApplyKind(word string, kinds []applyKind) *diag.Diagnostic {
-	names := make([]string, len(kinds))
-	for i, k := range kinds {
-		names[i] = k.Kind
-	}
-
-	return &diag.Diagnostic{
-		Message: fmt.Sprintf("unknown kind %q", word),
-		Notes:   []string{"the operator has " + strings.Join(names, ", ")},
-		Helps:   []string{"run `capstan apply` to pick a kind"},
-	}
+func sortByField(errs []*field.Error) {
+	slices.SortStableFunc(errs, func(a, b *field.Error) int { return strings.Compare(a.Field, b.Field) })
 }

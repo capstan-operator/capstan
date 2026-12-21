@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -22,11 +21,11 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/capstan-operator/capstan/internal/diag"
+	"github.com/capstan-operator/capstan/internal/terminal"
 	"github.com/capstan-operator/capstan/internal/ui"
 )
 
@@ -57,14 +56,11 @@ Apply the CRDs to the cluster first. On a cluster that is not local, ask before,
 		Example: `  capstan dev
   KUBECONFIG=bin/kubeconfig capstan dev
   capstan dev --context=kind-hello --webhook-port=0`,
-		Args: func(cmd *cobra.Command, args []string) error {
-			return usageExit(checkDevArguments(opts, cmd, args))
-		},
+		Args: usageArgs(func(cmd *cobra.Command, args []string) error {
+			return checkDevArguments(opts, cmd, args)
+		}),
 		Run: func(*cobra.Command, []string) { run() },
 	}
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return usageExit(diag.Usage(err.Error(), usageOf(cmd)))
-	})
 	fs := cmd.Flags()
 	fs.IntVar(&opts.metricsPort, "metrics-port", opts.metricsPort, "port of the metrics server, 0 turns it off")
 	fs.IntVar(&opts.healthPort, "health-port", opts.healthPort, "port of the health probes, 0 turns them off")
@@ -77,17 +73,9 @@ Apply the CRDs to the cluster first. On a cluster that is not local, ask before,
 	return cmd
 }
 
-func usageExit(err error) error {
-	if err == nil {
-		return nil
-	}
-
-	return &exitStatus{code: 2, err: err}
-}
-
 func checkDevArguments(opts *devOptions, cmd *cobra.Command, args []string) error {
-	if len(args) > 0 {
-		return diag.Usage(fmt.Sprintf("unexpected argument %q", args[0]), usageOf(cmd))
+	if err := cobra.NoArgs(cmd, args); err != nil {
+		return err
 	}
 	opts.debugGiven = cmd.Flags().Changed("debug-port")
 	for _, p := range []struct {
@@ -95,7 +83,7 @@ func checkDevArguments(opts *devOptions, cmd *cobra.Command, args []string) erro
 		port int
 	}{{"metrics-port", opts.metricsPort}, {"health-port", opts.healthPort}, {"webhook-port", opts.webhookPort}, {"debug-port", opts.debugPort}} {
 		if p.port < 0 || p.port > 65535 {
-			return diag.Usage(fmt.Sprintf("--%s %d is not a port", p.name, p.port), usageOf(cmd))
+			return fmt.Errorf("--%s %d is not a port", p.name, p.port)
 		}
 	}
 
@@ -185,19 +173,9 @@ func runDev(opts devOptions) error {
 }
 
 func confirmTarget(target cluster, yes bool) error {
-	rail := ui.Current()
-	if rail == nil || yes || target.isLocal() {
-		return confirmCluster(target, yes, os.Stdin, os.Stdout, isTerminal(os.Stdin))
-	}
-	ok, err := rail.Confirm(context.Background(), fmt.Sprintf("Apply CRDs to %s (%s)?", target.context, target.server), false)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errors.New("cancelled")
-	}
-
-	return nil
+	return confirmCluster(target, yes, terminal.IsTerminal(os.Stdin), func(question string) (bool, error) {
+		return ui.Confirm(context.Background(), stdio(), question, false)
+	})
 }
 
 type devPort struct {
@@ -342,7 +320,7 @@ func (c cluster) isLocal() bool {
 	return slices.Contains([]string{"localhost", "127.0.0.1", "::1", "host.docker.internal"}, host) || strings.HasSuffix(host, ".orb.local")
 }
 
-func confirmCluster(c cluster, yes bool, in io.Reader, out io.Writer, tty bool) error {
+func confirmCluster(c cluster, yes, tty bool, confirm func(question string) (bool, error)) error {
 	if yes || c.isLocal() {
 		return nil
 	}
@@ -353,17 +331,15 @@ func confirmCluster(c cluster, yes bool, in io.Reader, out io.Writer, tty bool) 
 			Helps:   []string{"pass --yes to apply the CRDs without asking", "or run capstan dev in a terminal to answer the question"},
 		}
 	}
-	_, _ = fmt.Fprintf(out, "Apply CRDs to %s (%s)? [y/N] ", c.context, c.server)
-	answer, _ := bufio.NewReader(in).ReadString('\n')
-	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+	ok, err := confirm(fmt.Sprintf("Apply CRDs to %s (%s)?", c.context, c.server))
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return errors.New("cancelled")
 	}
 
 	return nil
-}
-
-func isTerminal(f *os.File) bool {
-	return term.IsTerminal(int(f.Fd()))
 }
 
 func airArgs(opts devOptions) []string {

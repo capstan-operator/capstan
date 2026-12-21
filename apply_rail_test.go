@@ -17,7 +17,7 @@ import (
 
 var railTimes = regexp.MustCompile(`(?m)( +)(\d+(\.\d+)?(ms|s)|\d+m \d+s)$`)
 
-func scriptedRun(t *testing.T, screen *bytes.Buffer, rail *ui.Rail, setup applySetup, args ...string) (string, error) {
+func scriptedRun(t *testing.T, screen *bytes.Buffer, rail *ui.Rail, setup clusterSetup, args ...string) (string, error) {
 	t.Helper()
 	defer ui.Activate(rail)()
 	var stdout, stderr bytes.Buffer
@@ -43,7 +43,7 @@ func TestAFullFormRunDrawsEachSectionAndAnsweredPromptOnTheRail(t *testing.T) {
 		[]string{"3", "enter"},
 	)
 
-	got, err := scriptedRun(t, &screen, rail, applySetup{dir: t.TempDir(), restCfg: noCluster}, "Database", "orders", "-n", "db", "--dry-run", "--set", "storage.size=1Gi")
+	got, err := scriptedRun(t, &screen, rail, clusterSetup{dir: t.TempDir(), restCfg: noCluster}, "Database", "orders", "-n", "db", "--dry-run", "--set", "storage.size=1Gi")
 
 	if err != nil {
 		t.Fatalf("%v\n%s", err, got)
@@ -64,7 +64,7 @@ func TestApplyAndWaitDrawTheTaskLinesOnTheRailAndAWarningForTheCELMessage(t *tes
 		[]string{"enter"},
 	)
 	a.conditionAfter(t, 400*time.Millisecond, "railed", "True", "Ready", "")
-	setup := applySetup{dir: a.dir, restCfg: func(explainArgs) (*rest.Config, error) { return a.cfg, nil }}
+	setup := clusterSetup{dir: a.dir, restCfg: func(clusterFlags) (*rest.Config, error) { return a.cfg, nil }}
 
 	got, err := scriptedRun(t, &screen, rail, setup, "Database", "railed", "-n", "db", "--set", "storage.class=fast", "--set", "storage.size=1Gi")
 
@@ -82,7 +82,7 @@ func TestCancellingTheAddAnotherQuestionStopsTheFormInsteadOfMovingOn(t *testing
 		[]string{"esc"},
 	)
 
-	got, err := scriptedRun(t, &screen, rail, applySetup{dir: t.TempDir(), restCfg: noCluster}, "Database", "orders", "-n", "db", "--dry-run",
+	got, err := scriptedRun(t, &screen, rail, clusterSetup{dir: t.TempDir(), restCfg: noCluster}, "Database", "orders", "-n", "db", "--dry-run",
 		"--set", "engine=mysql", "--set", "replicas=2", "--set", "storage.class=fast", "--set", "storage.size=1Gi", "--set", "tags=a", "--set", "labels.a=b")
 
 	if !errors.Is(err, ui.ErrCancelled) {

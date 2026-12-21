@@ -61,6 +61,9 @@ func created(paths []string) []Change {
 // Generate writes the resource files under root and registers the controller.
 // It returns the files it wrote, relative to root.
 func (r Resource) Generate(root string) ([]Change, error) {
+	if err := r.requireModule(); err != nil {
+		return nil, err
+	}
 	files, err := r.render()
 	if err != nil {
 		return nil, err
@@ -71,28 +74,24 @@ func (r Resource) Generate(root string) ([]Change, error) {
 	if err := refuseExisting(root, files); err != nil {
 		return nil, err
 	}
-	original, controllers, err := r.register(root)
+	controllers, err := r.register(root)
 	if err != nil {
 		return nil, err
 	}
-
 	bootstrap, err := r.registerKind(root)
 	if err != nil {
 		return nil, err
 	}
 
-	written, err := writeAll(root, files)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(root, controllersFile), controllers, 0o644)
-	}
-	if err == nil {
-		err = os.WriteFile(filepath.Join(root, bootstrapFile), bootstrap, 0o644)
-	}
-	if err != nil {
-		return nil, errors.Join(err, remove(root, written), os.WriteFile(filepath.Join(root, controllersFile), original, 0o644))
+	return commit(root, files, []file{{controllersFile, controllers}, {bootstrapFile, bootstrap}})
+}
+
+func (r Resource) requireModule() error {
+	if r.Module == "" {
+		return refuse("the resource has no module path, so the generated imports would be wrong", "set Resource.Module from the go.mod of the project")
 	}
 
-	return append(created(written), Change{Path: controllersFile, Updated: true}, Change{Path: bootstrapFile, Updated: true}), nil
+	return nil
 }
 
 var groupDeclaration = regexp.MustCompile(`Group:\s*"([^"]*)"`)
@@ -115,15 +114,13 @@ func (r Resource) keepGroupVersion(root string, files []file) ([]file, error) {
 	return slices.DeleteFunc(files, func(f file) bool { return f.path == path }), nil
 }
 
-func (r Resource) register(root string) (original, updated []byte, err error) {
+func (r Resource) register(root string) ([]byte, error) {
 	src, err := os.ReadFile(filepath.Join(root, controllersFile))
 	if err != nil {
-		return nil, nil, &diag.Diagnostic{Message: "cannot read " + controllersFile, Cause: err, Helps: []string{"run the command from the root of your operator"}}
+		return nil, &diag.Diagnostic{Message: "cannot read " + controllersFile, Cause: err, Helps: []string{"run the command from the root of your operator"}}
 	}
 
-	updated, err = AddController(src, r)
-
-	return src, updated, err
+	return AddController(src, r)
 }
 
 func (r Resource) render() ([]file, error) { return r.renderStubs(stubFiles) }
@@ -204,6 +201,34 @@ func writeAll(root string, files []file) ([]string, error) {
 	}
 
 	return written, nil
+}
+
+func commit(root string, files, rewrites []file) ([]Change, error) {
+	written, err := writeAll(root, files)
+	var originals []file
+	for i := 0; err == nil && i < len(rewrites); i++ {
+		var original []byte
+		if original, err = os.ReadFile(filepath.Join(root, rewrites[i].path)); err != nil {
+			break
+		}
+		originals = append(originals, file{rewrites[i].path, original})
+		err = os.WriteFile(filepath.Join(root, rewrites[i].path), rewrites[i].content, 0o644)
+	}
+	if err != nil {
+		errs := []error{err, remove(root, written)}
+		for _, o := range originals {
+			errs = append(errs, os.WriteFile(filepath.Join(root, o.path), o.content, 0o644))
+		}
+
+		return nil, errors.Join(errs...)
+	}
+
+	changes := created(written)
+	for _, r := range rewrites {
+		changes = append(changes, Change{Path: r.path, Updated: true})
+	}
+
+	return changes, nil
 }
 
 func remove(root string, paths []string) error {

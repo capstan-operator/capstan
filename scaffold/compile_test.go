@@ -29,7 +29,7 @@ func TestGeneratedFilesCompileAndPassForAnyKind(t *testing.T) {
 	writeSupportFiles(t, root, module)
 	kinds := []string{"Website", "Subject", "Resource", "Item", "Outcome", "Ready", "BackupJob", "Greeting"}
 	for _, kind := range kinds {
-		r, err := NewResource(kind, compileGroup, "")
+		r, err := NewResource(kind, compileGroup, "v1", "")
 		if err != nil {
 			t.Fatalf("NewResource(%q): %v", kind, err)
 		}
@@ -75,7 +75,7 @@ func writeSupportFiles(t *testing.T, root, module string) {
 
 func generateSettings(t *testing.T, root, module string) {
 	t.Helper()
-	settings, err := NewResourceWithVersion("LimitsSettings", compileGroup, "v1", "")
+	settings, err := NewResource("LimitsSettings", compileGroup, "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

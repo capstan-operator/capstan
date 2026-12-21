@@ -116,12 +116,12 @@ func TestEveryNonDeleteWebhookDeclaresNoneOnDryRunBecauseHandlersWriteEvents(t *
 func TestAMutateOnlyOperatorUnderAWatchNamespaceGetsTheEventsRole(t *testing.T) {
 	opts := webhookOptionsFor(func(c *Router) { c.Mutate(func(*Request, *corev1.ConfigMap) {}).WhereLabel("guard", "on") })
 	target := deployment{service: "caches", namespace: "ops", watchNamespace: "team"}.withDefaults(opts)
-	_, mutating, err := webhookConfigurations(opts, target)
+	groups, err := webhookGroups(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	roles, err := rolesOf(opts, target, nil, false, mutating != nil)
+	roles, err := rolesOf(opts, target, webhooksNeeded{groups: groups})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,10 +368,9 @@ func rulesRead(rules []rbacv1.PolicyRule, group, resource string) bool {
 
 func mutatingHandlerOf(w *Webhook) *admissionHandler {
 	return &admissionHandler{
-		group:    &webhookGroup{phase: mutatingPhase, handlers: []*Webhook{w}},
-		reader:   &reconciler{binding: &Binding{}, client: (&eventSink{}).client()},
-		declared: &Binding{},
-		budget:   time.Second,
+		group:  &webhookGroup{phase: mutatingPhase, handlers: []*Webhook{w}},
+		reader: &reconciler{binding: &Binding{}, client: (&eventSink{}).client()},
+		budget: time.Second,
 
 		namespace: "ops",
 	}

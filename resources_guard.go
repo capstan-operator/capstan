@@ -75,7 +75,7 @@ func checkResources(opts Options) error {
 			continue
 		}
 		reported[typ] = true
-		errs = append(errs, fmt.Errorf("%s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap, or to Requires when another project defines it", typ.Elem().Name(), pkgOf(typ), typ.Elem().String()))
+		errs = append(errs, unregisteredType(typ))
 	}
 
 	errs = append(errs, unlistedConversions(set)...)
@@ -98,11 +98,21 @@ func unlistedConversions(set *kindSet) []error {
 			if listed[typ] {
 				continue
 			}
-			errs = append(errs, fmt.Errorf("operator.Converts links %s and %s, but %s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) to Resources in bootstrap, or to Requires when another project defines it", l.older.Elem(), l.newer.Elem(), typ.Elem().Name(), pkgOf(typ), typ.Elem()))
+			errs = append(errs, fmt.Errorf("operator.Converts links %s and %s, but %w", l.older.Elem(), l.newer.Elem(), unregisteredType(typ)))
 		}
 	}
 
 	return errs
+}
+
+const addToResources = "to Resources in bootstrap, or to Requires when another project defines it"
+
+func notRegistered(subject any, cause error) error {
+	return fmt.Errorf("%T is not in Options.Resources, add operator.KindOf(...) %s: %w", subject, addToResources, cause)
+}
+
+func unregisteredType(typ reflect.Type) error {
+	return fmt.Errorf("%s is not in Options.Resources: add operator.KindOf(%s.GroupVersion, &%s{}) %s", typ.Elem().Name(), pkgOf(typ), typ.Elem(), addToResources)
 }
 
 func pkgOf(typ reflect.Type) string {
