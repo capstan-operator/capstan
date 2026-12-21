@@ -46,6 +46,7 @@ CLI commands:
   self-update   Update capstan to the latest release
   test          Run the tests
   version       Print the version
+  vet           Check the operator code against the rules of Capstan
 
 Project commands:
   about         Show the operator name, group and kinds
@@ -889,6 +890,7 @@ Commands:
   self-update  Update capstan to the latest release
   test         Run the tests
   version      Print the version
+  vet          Check the operator code against the rules of Capstan
 
 The commands of your project, including your own, appear when you run capstan inside a project.
 
@@ -907,6 +909,7 @@ Commands:
   self-update  Update capstan to the latest release
   test         Run the tests
   version      Print the version
+  vet          Check the operator code against the rules of Capstan
 
 Project commands:
   about          Show the operator name, group and kinds
@@ -976,5 +979,21 @@ Flags:
 [TestNewWithGoMissingStopsBeforeCopyingAnythingAndLinksTheInstallDocs - 1]
 error: Go is not installed
    = help: see https://capstan-operator.github.io/docs/0.x/installation/#before-you-start
+
+---
+
+[TestTheHelpOfEachCommandOutsideAProjectMatchesItsSnapshot/vet - 1]
+Check that handlers write through the Result, read the clock from the request, read through the request, start no goroutine and print no Secret value.
+The packages default to ./... and the exit code is 1 when a rule is broken.
+
+Usage:
+  capstan vet [packages] [flags]
+
+Examples:
+  capstan vet
+  capstan vet ./controllers/...
+
+Flags:
+  -h, --help   help for vet
 
 ---
