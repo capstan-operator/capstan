@@ -114,6 +114,7 @@ func newRoot(code *int, raw []string) *cobra.Command {
 		devCommand(code),
 		fmtCommand(code),
 		testCommand(code),
+		vetCommand(code),
 		&cobra.Command{
 			GroupID: cliGroup,
 			Use:     "self-update",
