@@ -4,15 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -181,10 +178,6 @@ func ensureLocalCertificates(dir, host string, now time.Time) ([]byte, error) {
 		return pemOf("CERTIFICATE", ca.Raw), nil
 	}
 
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, err
-	}
 	template := &x509.Certificate{
 		SerialNumber: serial(),
 		Subject:      pkix.Name{CommonName: host},
@@ -198,18 +191,7 @@ func ensureLocalCertificates(dir, host string, now time.Time) ([]byte, error) {
 	} else {
 		template.DNSNames = []string{host}
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, ca, &key.PublicKey, caKey)
-	if err != nil {
-		return nil, err
-	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, certFile), pemOf("CERTIFICATE", der), 0o600); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, keyFile), pemOf("EC PRIVATE KEY", keyDER), 0o600); err != nil {
+	if _, _, err := issueCertificate(template, ca, caKey, filepath.Join(dir, certFile), filepath.Join(dir, keyFile)); err != nil {
 		return nil, err
 	}
 
@@ -220,10 +202,6 @@ func localCA(dir string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, e
 	if ca, key, err := readLocalCA(dir, now); err == nil {
 		return ca, key, nil
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, nil, err
-	}
 	template := &x509.Certificate{
 		SerialNumber:          serial(),
 		Subject:               pkix.Name{CommonName: "operator dev webhooks"},
@@ -233,26 +211,8 @@ func localCA(dir string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, e
 		BasicConstraintsValid: true,
 		IsCA:                  true,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	ca, err := x509.ParseCertificate(der)
-	if err != nil {
-		return nil, nil, err
-	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, localCAFile), pemOf("CERTIFICATE", der), 0o600); err != nil {
-		return nil, nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, localCAKeyFile), pemOf("EC PRIVATE KEY", keyDER), 0o600); err != nil {
-		return nil, nil, err
-	}
 
-	return ca, key, nil
+	return issueCertificate(template, nil, nil, filepath.Join(dir, localCAFile), filepath.Join(dir, localCAKeyFile))
 }
 
 func readLocalCA(dir string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, error) {
@@ -308,17 +268,4 @@ func readCertificate(path string) (*x509.Certificate, error) {
 	}
 
 	return x509.ParseCertificate(block.Bytes)
-}
-
-func pemOf(kind string, der []byte) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der})
-}
-
-func serial() *big.Int {
-	n, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
-	if err != nil {
-		panic(err)
-	}
-
-	return n
 }

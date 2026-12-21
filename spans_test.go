@@ -223,10 +223,9 @@ func admissionSpan(t *testing.T, phase webhookPhase, run func(*Request, client.O
 	ctx, exporter := tracedContext(t)
 	w := &Webhook{phase: phase, subject: reflect.TypeFor[*corev1.ConfigMap](), run: run}
 	handler := &admissionHandler{
-		group:    &webhookGroup{phase: phase, handlers: []*Webhook{w}},
-		reader:   &reconciler{binding: &Binding{}},
-		declared: &Binding{},
-		budget:   time.Second,
+		group:  &webhookGroup{phase: phase, handlers: []*Webhook{w}},
+		reader: &reconciler{binding: &Binding{}},
+		budget: time.Second,
 	}
 	raw, err := json.Marshal(&corev1.ConfigMap{Name: "theme", Namespace: "caches"})
 	if err != nil {

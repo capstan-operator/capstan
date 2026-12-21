@@ -11,7 +11,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const readyType = "Ready"
+const (
+	readyType          = "Ready"
+	reasonReady        = "Ready"
+	reasonFailed       = "Failed"
+	reasonProvisioning = "Provisioning"
+	reasonProgressing  = "Progressing"
+)
 
 type verdict struct {
 	status  metav1.ConditionStatus
@@ -53,14 +59,14 @@ func computeReadyDetail(objs []client.Object) (verdict, []objectStatus, error) {
 
 	switch {
 	case len(failed) > 0:
-		return verdict{metav1.ConditionFalse, "Failed", strings.Join(failed, "; ")}, details, nil
+		return verdict{metav1.ConditionFalse, reasonFailed, strings.Join(failed, "; ")}, details, nil
 	case len(provisioning) > 0:
-		return verdict{metav1.ConditionFalse, "Provisioning", strings.Join(provisioning, "; ")}, details, nil
+		return verdict{metav1.ConditionFalse, reasonProvisioning, strings.Join(provisioning, "; ")}, details, nil
 	case len(progressing) > 0:
-		return verdict{metav1.ConditionFalse, "Progressing", strings.Join(progressing, "; ")}, details, nil
+		return verdict{metav1.ConditionFalse, reasonProgressing, strings.Join(progressing, "; ")}, details, nil
 	}
 
-	return verdict{metav1.ConditionTrue, "Ready", fmt.Sprintf("%d applied objects are current", len(objs))}, details, nil
+	return verdict{metav1.ConditionTrue, reasonReady, fmt.Sprintf("%d applied objects are current", len(objs))}, details, nil
 }
 
 func (v verdict) withOverride(r *Readiness) verdict {

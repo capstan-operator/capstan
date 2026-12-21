@@ -31,7 +31,7 @@ func webhookReading(t *testing.T, reads func(*Request) error, budget time.Durati
 		run:     func(r *Request, _, _ client.Object) error { return reads(r) },
 	}
 	declared := &Binding{logs: true}
-	handler := &admissionHandler{group: &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}}, reader: &reconciler{binding: declared}, declared: declared, budget: budget}
+	handler := &admissionHandler{group: &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}}, reader: &reconciler{binding: declared}, budget: budget}
 	raw, err := json.Marshal(&corev1.ConfigMap{Name: "theme", Namespace: "caches"})
 	if err != nil {
 		t.Fatal(err)

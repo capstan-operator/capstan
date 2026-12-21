@@ -70,6 +70,14 @@ type conversionStep struct {
 	up   bool
 }
 
+func (s conversionStep) convert() func(in, out client.Object) {
+	if s.up {
+		return s.link.up
+	}
+
+	return s.link.down
+}
+
 func (s *kindSet) conversionPath(from, to reflect.Type) ([]conversionStep, bool) {
 	links := s.links
 	type node struct {
@@ -128,11 +136,7 @@ func convertTo(set *kindSet, obj client.Object, gv schema.GroupVersion) (client.
 	current := obj
 	for _, step := range steps {
 		out := reflect.New(step.to.Elem()).Interface().(client.Object)
-		fn := step.link.down
-		if step.up {
-			fn = step.link.up
-		}
-		if err := convertStep(set, current, out, fn, !step.up); err != nil {
+		if err := convertStep(set, current, out, step); err != nil {
 			return nil, err
 		}
 		current = out
@@ -156,7 +160,7 @@ func lostFieldsKey(set *kindSet, obj client.Object) string {
 	return "conversion." + gv.Group + "/lost-fields"
 }
 
-func convertStep(set *kindSet, in, out client.Object, fn func(in, out client.Object), down bool) error {
+func convertStep(set *kindSet, in, out client.Object, step conversionStep) error {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -175,13 +179,13 @@ func convertStep(set *kindSet, in, out client.Object, fn func(in, out client.Obj
 	}
 	lost := map[string]json.RawMessage{}
 	transfer(fields, reflect.ValueOf(out).Elem(), "", lost)
-	if !down {
+	if step.up {
 		if err := restoreFields(in, out, kept); err != nil {
 			return err
 		}
 	}
-	fn(in, out)
-	if down {
+	step.convert()(in, out)
+	if !step.up {
 		for path, raw := range lost {
 			if isSpecPath(path) {
 				kept[path] = raw
