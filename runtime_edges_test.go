@@ -162,15 +162,15 @@ func TestPatchReadsAnUnstructuredObjectThroughItsKind(t *testing.T) {
 func TestACloneOfTheApplicationKeepsKindsMetricsAndWakesAndOwnsItsServices(t *testing.T) {
 	ctx := WithServices(t.Context(), &corev1.Pod{})
 	app, _ := scope.Find[*application](ctx)
-	app.kinds = &kindSet{}
+	app.built = &built{}
 	app.subscribeWake()
 
 	clone := WithHTTP(ctx, nil)
 	cloned, _ := scope.Find[*application](clone)
 	WithServices(clone, &corev1.Secret{})
 
-	if cloned.kinds != app.kinds || len(cloned.wakes) != 1 {
-		t.Fatalf("kinds kept = %v, wakes = %d", cloned.kinds == app.kinds, len(cloned.wakes))
+	if cloned.built != app.built || len(cloned.wakes) != 1 {
+		t.Fatalf("kinds kept = %v, wakes = %d", cloned.built == app.built, len(cloned.wakes))
 	}
 	if len(app.getServices()) != 1 || len(cloned.getServices()) != 2 {
 		t.Fatalf("services: original %d, clone %d", len(app.getServices()), len(cloned.getServices()))

@@ -21,19 +21,17 @@ type clientKey struct{}
 
 type application struct {
 	clock   *scope.Clock
-	kinds   *kindSet
+	built   *built
 	metrics metrics.RegistererGatherer
 	vecs    *vecSet
 	http    *httpclient.Client
 
-	mu             sync.RWMutex
-	client         client.Client
-	services       []any
-	exec           Executor
-	override       Executor
-	logs           LogReader
-	logsFake       LogReader
-	memberLogsFake map[string]LogReader
+	mu         sync.RWMutex
+	client     client.Client
+	services   []any
+	exec       Executor
+	logs       LogReader
+	memberLogs map[string]LogReader
 
 	traces  *traceStore
 	tracing *otel.Tracing
@@ -100,11 +98,11 @@ func (a *application) vecSet() *vecSet {
 func (a *application) scheme() *runtime.Scheme {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.kinds == nil {
+	if a.built == nil {
 		return newScheme()
 	}
 
-	return a.kinds.scheme
+	return a.built.kinds.scheme
 }
 
 func (a *application) Clock() *scope.Clock { return a.clock }
@@ -127,9 +125,6 @@ func (a *application) setClient(c client.Client) {
 func (a *application) executor() Executor {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.override != nil {
-		return a.override
-	}
 
 	return a.exec
 }
@@ -140,18 +135,17 @@ func (a *application) setExec(e Executor) {
 	a.exec = e
 }
 
-func (a *application) setExecOverride(e Executor) {
+func (a *application) setExecIfNone(e Executor) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.override = e
+	if a.exec == nil {
+		a.exec = e
+	}
 }
 
 func (a *application) logReader() LogReader {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.logsFake != nil {
-		return a.logsFake
-	}
 
 	return a.logs
 }
@@ -162,26 +156,28 @@ func (a *application) setLogs(l LogReader) {
 	a.logs = l
 }
 
-func (a *application) setLogsOverride(l LogReader) {
+func (a *application) setLogsIfNone(l LogReader) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.logsFake = l
+	if a.logs == nil {
+		a.logs = l
+	}
 }
 
 func (a *application) memberLogReader(member string) LogReader {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
-	return a.memberLogsFake[member]
+	return a.memberLogs[member]
 }
 
-func (a *application) setMemberLogsOverride(member string, l LogReader) {
+func (a *application) setMemberLogs(member string, l LogReader) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.memberLogsFake == nil {
-		a.memberLogsFake = map[string]LogReader{}
+	if a.memberLogs == nil {
+		a.memberLogs = map[string]LogReader{}
 	}
-	a.memberLogsFake[member] = l
+	a.memberLogs[member] = l
 }
 
 func (a *application) getServices() []any {
@@ -206,21 +202,19 @@ func (a *application) clone(httpClient *httpclient.Client) *application {
 	defer a.wakeMu.Unlock()
 
 	return &application{
-		clock:          a.clock,
-		kinds:          a.kinds,
-		metrics:        a.metrics,
-		wakes:          slices.Clone(a.wakes),
-		http:           httpClient,
-		client:         a.client,
-		services:       slices.Clone(a.services),
-		exec:           a.exec,
-		override:       a.override,
-		logs:           a.logs,
-		logsFake:       a.logsFake,
-		memberLogsFake: maps.Clone(a.memberLogsFake),
-		traces:         a.traces,
-		tracing:        a.tracing,
-		booted:         a.booted,
+		clock:      a.clock,
+		built:      a.built,
+		metrics:    a.metrics,
+		wakes:      slices.Clone(a.wakes),
+		http:       httpClient,
+		client:     a.client,
+		services:   slices.Clone(a.services),
+		exec:       a.exec,
+		logs:       a.logs,
+		memberLogs: maps.Clone(a.memberLogs),
+		traces:     a.traces,
+		tracing:    a.tracing,
+		booted:     a.booted,
 	}
 }
 
@@ -269,7 +263,7 @@ func WithHTTP(ctx context.Context, httpClient *httpclient.Client) context.Contex
 		return scope.With(ctx, prev.clone(httpClient))
 	}
 
-	return scope.With(ctx, &application{clock: &scope.Clock{}, http: httpClient, traces: newTraceStore(traceSubjects)})
+	return scope.With(ctx, newApplication(httpClient))
 }
 
 func attachClient(ctx context.Context, c client.Client) {
@@ -280,13 +274,13 @@ func attachClient(ctx context.Context, c client.Client) {
 
 func attachExec(ctx context.Context, e Executor) {
 	if app, ok := scope.Find[*application](ctx); ok {
-		app.setExec(e)
+		app.setExecIfNone(e)
 	}
 }
 
 func attachLogs(ctx context.Context, l LogReader) {
 	if app, ok := scope.Find[*application](ctx); ok {
-		app.setLogs(l)
+		app.setLogsIfNone(l)
 	}
 }
 
@@ -295,10 +289,14 @@ func withApplication(ctx context.Context) context.Context {
 		return ctx
 	}
 
-	return scope.With(ctx, &application{
-		clock:          &scope.Clock{},
-		http:           httpclient.New(httpclient.Options{}),
-		memberLogsFake: map[string]LogReader{},
-		traces:         newTraceStore(traceSubjects),
-	})
+	return scope.With(ctx, newApplication(httpclient.New(httpclient.Options{})))
+}
+
+func newApplication(httpClient *httpclient.Client) *application {
+	return &application{
+		clock:      &scope.Clock{},
+		http:       httpClient,
+		memberLogs: map[string]LogReader{},
+		traces:     newTraceStore(traceSubjects),
+	}
 }

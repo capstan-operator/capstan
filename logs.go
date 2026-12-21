@@ -57,7 +57,7 @@ func LogLimitBytes(n int64) LogOption {
 // WithLogs returns ctx whose application reads every Request.Logs through l instead of the cluster.
 func WithLogs(ctx context.Context, l LogReader) context.Context {
 	ctx = NewContext(ctx)
-	scope.Get[*application](ctx, "operator.WithLogs").setLogsOverride(l)
+	scope.Get[*application](ctx, "operator.WithLogs").setLogs(l)
 
 	return ctx
 }
@@ -65,7 +65,7 @@ func WithLogs(ctx context.Context, l LogReader) context.Context {
 // WithMemberLogs returns ctx whose application reads every Logs of Request.Member(member) through l instead of the member cluster.
 func WithMemberLogs(ctx context.Context, member string, l LogReader) context.Context {
 	ctx = NewContext(ctx)
-	scope.Get[*application](ctx, "operator.WithMemberLogs").setMemberLogsOverride(member, l)
+	scope.Get[*application](ctx, "operator.WithMemberLogs").setMemberLogs(member, l)
 
 	return ctx
 }

@@ -1,7 +1,6 @@
 package operator
 
 import (
-	"fmt"
 	"log/slog"
 )
 
@@ -26,11 +25,12 @@ type LogConfig struct {
 
 func newConfig(opts Options, env *Env) *Config {
 	cfg := &Config{}
-	if value, ok := env.Lookup("LOG_LEVEL"); ok {
-		if err := cfg.Log.Level.UnmarshalText([]byte(value)); err != nil {
-			env.problems = append(env.problems, fmt.Errorf("LOG_LEVEL is %q, want debug, info, warn or error", value))
-		}
-	}
+	cfg.Log.Level = parseEnv(env, "LOG_LEVEL", slog.LevelInfo, "debug, info, warn or error", func(value string) (slog.Level, error) {
+		var level slog.Level
+		err := level.UnmarshalText([]byte(value))
+
+		return level, err
+	})
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}

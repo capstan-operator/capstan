@@ -3,7 +3,6 @@ package operator
 import (
 	"slices"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -44,5 +43,5 @@ func (r *Result) AppliedTo(member string) []client.Object {
 }
 
 func (r *Result) prunesMembers() bool {
-	return (r.applies || len(r.toMembers) > 0) && !r.keep && (r.readiness == nil || r.readiness.Status == metav1.ConditionTrue)
+	return (r.applies || len(r.toMembers) > 0) && !r.keep && !r.overridesNotReady()
 }

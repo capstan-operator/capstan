@@ -285,13 +285,15 @@ func TestAMemberThatComesBackIsReadAgain(t *testing.T) {
 	}
 	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding { return b.ReadsInMembers[corev1.ConfigMap]() }, operatortest.WithMember("eu-1"))
 	inMember(t, cluster, "eu-1", settingsOf("paris"))
-	cluster.Member("eu-1").Disconnect()
 	cluster.Create(namedCache("web"))
+	probeOut(t, cluster, "paris")
+	cluster.Member("eu-1").Disconnect()
+	cluster.Update[fixture.Cache]("web", func(c *fixture.Cache) { c.Spec.Replicas = 2 })
 	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionFalse, "MemberUnreachable")
 
 	cluster.Member("eu-1").Reconnect()
 
-	probeOut(t, cluster, "paris")
+	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionTrue)
 }
 
 func TestMemberLogsAreTheFakeOfThatMember(t *testing.T) {

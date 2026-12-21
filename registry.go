@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"sync"
 
 	eventsv1 "k8s.io/api/events/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -216,6 +217,36 @@ func (s *kindSet) isRegistered(obj client.Object) bool {
 	return s.seen[reflect.TypeOf(obj)]
 }
 
+type built struct {
+	env         *Env
+	cfg         *Config
+	kinds       *kindSet
+	controllers func(c *Router, cfg *Config)
+
+	routerOnce sync.Once
+	router     *Router
+}
+
+func newBuilt(opts Options, env *Env) (*built, error) {
+	kinds, err := newKindSet(opts.Resources, opts.Requires, opts.Conversions)
+	if err != nil {
+		return nil, fmt.Errorf("Options: %w", err)
+	}
+
+	return &built{env: env, cfg: newConfig(opts, env), kinds: kinds, controllers: opts.Controllers}, nil
+}
+
+func (b *built) routerOf() *Router {
+	b.routerOnce.Do(func() {
+		b.router = newRouter(b.cfg)
+		if b.controllers != nil {
+			b.controllers(b.router, b.cfg)
+		}
+	})
+
+	return b.router
+}
+
 // Scheme returns the scheme of the built-in kinds and of the kinds in o.Resources and o.Requires. It panics when a resource has no list type.
 func (o Options) Scheme() *runtime.Scheme {
 	return o.mustKinds().scheme
@@ -232,6 +263,9 @@ func (o Options) RequiredTypes() []CustomType {
 }
 
 func (o Options) mustKinds() *kindSet {
+	if o.built != nil {
+		return o.built.kinds
+	}
 	set, err := newKindSet(o.Resources, o.Requires, o.Conversions)
 	if err != nil {
 		panic(fmt.Sprintf("operator.Options: %v", err))

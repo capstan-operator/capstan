@@ -27,6 +27,19 @@ func isLocal(ctx context.Context) bool {
 	return local
 }
 
+func bootOptions(ctx context.Context, opts Options) (context.Context, Options, error) {
+	ctx, err := Boot(ctx, opts)
+	if err != nil {
+		return ctx, opts, err
+	}
+	app := scope.Get[*application](ctx, "operator.Boot")
+	app.mu.RLock()
+	opts.built = app.built
+	app.mu.RUnlock()
+
+	return ctx, opts, nil
+}
+
 // Boot reads the environment, builds the services of opts and starts the logs.
 // It does nothing when ctx already carries a booted application. A bad variable stops it with every problem found.
 func Boot(ctx context.Context, opts Options) (context.Context, error) {
@@ -39,16 +52,16 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, nil
 	}
 
+	b, err := newBuilt(opts, ReadEnv())
+	if err != nil {
+		return ctx, err
+	}
+	opts.built = b
 	if err := checkResources(opts); err != nil {
 		return ctx, err
 	}
-	kinds, err := newKindSet(opts.Resources, opts.Requires, opts.Conversions)
-	if err != nil {
-		return ctx, fmt.Errorf("Options: %w", err)
-	}
 
-	env := ReadEnv()
-	cfg := newConfig(opts, env)
+	env := opts.built.env
 	var built []any
 	if opts.Services != nil {
 		built = append(built, opts.Services(env, &App{opts: opts, app: app}))
@@ -57,14 +70,14 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, fmt.Errorf("bad environment: %w", err)
 	}
 
-	installLogging(cfg.Log.Level)
+	installLogging(opts.built.cfg.Log.Level)
 	tracing, err := otel.Install(ctx, otel.Config{Name: opts.Name})
 	if err != nil {
 		return ctx, fmt.Errorf("tracing: %w", err)
 	}
 	app.tracing = tracing
 	app.mu.Lock()
-	app.kinds = kinds
+	app.built = opts.built
 	app.mu.Unlock()
 	ctx = otel.Ensure(ctx)
 	app.addServices(built...)

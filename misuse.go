@@ -13,13 +13,15 @@ func WithMisuseReporter(ctx context.Context, report func(string)) context.Contex
 }
 
 func (r *reconciler) reportMisuse(ctx context.Context, result *Result) {
-	if result.misuse == "" {
-		return
-	}
-	if report, ok := ctx.Value(misuseKey{}).(func(string)); ok {
-		report(result.misuse)
+	report, reported := ctx.Value(misuseKey{}).(func(string))
+	for _, misuse := range result.misuses {
+		if reported {
+			report(misuse)
 
-		return
+			continue
+		}
+		if _, seen := r.misuseLogged.LoadOrStore(misuse, true); !seen {
+			slog.WarnContext(ctx, misuse, "controller", r.gvkOf().Kind)
+		}
 	}
-	r.misuseOnce.Do(func() { slog.WarnContext(ctx, result.misuse, "controller", r.gvkOf().Kind) })
 }

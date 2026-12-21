@@ -345,9 +345,10 @@ func (t *traceRun) phase(phase string) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Phase = phase
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Phase = phase
 }
 
 func (t *traceRun) observe(obj client.Object) {
@@ -385,9 +386,10 @@ func (t *traceRun) cause(after time.Duration, cause string) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.next = &TraceNext{AfterMillis: after.Milliseconds(), Cause: cause}
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.next = &TraceNext{AfterMillis: after.Milliseconds(), Cause: cause}
 }
 
 func (t *traceRun) read(r TraceRead) {
@@ -485,9 +487,10 @@ func (t *traceRun) apply(obj client.Object, member, mode string) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Applied = append(t.trace.Applied, TraceObject{
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Applied = append(root.trace.Applied, TraceObject{
 		Member: member, Kind: kindName(obj), Namespace: obj.GetNamespace(), Name: obj.GetName(), Mode: mode,
 	})
 }
@@ -496,9 +499,10 @@ func (t *traceRun) applyFailed(obj client.Object, member string, err error) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Applied = append(t.trace.Applied, TraceObject{
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Applied = append(root.trace.Applied, TraceObject{
 		Member: member, Kind: kindName(obj), Namespace: obj.GetNamespace(), Name: obj.GetName(), Error: err.Error(),
 	})
 }
@@ -507,12 +511,13 @@ func (t *traceRun) statuses(member string, details []objectStatus) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
 	for _, d := range details {
-		for i, o := range t.trace.Applied {
+		for i, o := range root.trace.Applied {
 			if o.Member == member && o.Status == "" && o.Kind == d.kind && o.Namespace == d.namespace && o.Name == d.name {
-				t.trace.Applied[i].Status, t.trace.Applied[i].Message = d.status, d.message
+				root.trace.Applied[i].Status, root.trace.Applied[i].Message = d.status, d.message
 
 				break
 			}
@@ -524,9 +529,10 @@ func (t *traceRun) pruned(obj client.Object, member, reason string) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Pruned = append(t.trace.Pruned, TraceObject{
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Pruned = append(root.trace.Pruned, TraceObject{
 		Member: member, Kind: kindName(obj), Namespace: obj.GetNamespace(), Name: obj.GetName(), Mode: "deleted", Reason: reason,
 	})
 }
@@ -535,21 +541,23 @@ func (t *traceRun) member(name string, count int, v verdict) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Members = append(t.trace.Members, TraceMember{Name: name, Status: string(v.status), Reason: v.reason, Message: v.message, Applied: count})
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Members = append(root.trace.Members, TraceMember{Name: name, Status: string(v.status), Reason: v.reason, Message: v.message, Applied: count})
 }
 
 func (t *traceRun) ready(computed, final verdict, overridden bool) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.trace.Ready = &TraceReady{Status: string(final.status), Reason: final.reason, Message: final.message, Source: ReadySourceComputed}
+	root := t.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.trace.Ready = &TraceReady{Status: string(final.status), Reason: final.reason, Message: final.message, Source: ReadySourceComputed}
 	if overridden {
-		t.trace.Ready.Source = ReadySourceOverride
-		t.trace.Ready.Computed = &TraceReady{Status: string(computed.status), Reason: computed.reason, Message: computed.message, Source: ReadySourceComputed}
+		root.trace.Ready.Source = ReadySourceOverride
+		root.trace.Ready.Computed = &TraceReady{Status: string(computed.status), Reason: computed.reason, Message: computed.message, Source: ReadySourceComputed}
 	}
 }
 

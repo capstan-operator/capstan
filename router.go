@@ -24,6 +24,9 @@ func newRouter(cfg *Config) *Router {
 }
 
 func routerOf(opts Options) *Router {
+	if opts.built != nil {
+		return opts.built.routerOf()
+	}
 	cfg := newConfig(opts, ReadEnv())
 	router := newRouter(cfg)
 	if opts.Controllers != nil {
