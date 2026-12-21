@@ -3,6 +3,7 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -52,7 +53,7 @@ type Result struct {
 	released     bool
 	retry        bool
 	memberDown   bool
-	misuse       string
+	misuses      []string
 	err          error
 }
 
@@ -261,7 +262,7 @@ func (r *Result) Patch(objs ...client.Object) *Result {
 // Ready overrides the computed Ready condition with a true one. NotReady wins over it, in any call order.
 func (r *Result) Ready(reason, format string, args ...any) *Result {
 	if r.readiness != nil && r.readiness.Status == metav1.ConditionFalse {
-		r.misuse = fmt.Sprintf("Ready(%q) after NotReady(%q) is ignored, NotReady wins: return early instead", reason, r.readiness.Reason)
+		r.misuses = append(r.misuses, fmt.Sprintf("Ready(%q) after NotReady(%q) is ignored, NotReady wins: return early instead", reason, r.readiness.Reason))
 
 		return r
 	}
@@ -283,7 +284,7 @@ func (r *Result) Ready(reason, format string, args ...any) *Result {
 func (r *Result) NotReady(reason string, err error) *Result {
 	r.retry = true
 	if err == nil {
-		r.misuse = fmt.Sprintf("NotReady(%q, nil) has no error: pass the error, or use NotReadyf", reason)
+		r.misuses = append(r.misuses, fmt.Sprintf("NotReady(%q, nil) has no error: pass the error, or use NotReadyf", reason))
 
 		return r.notReady(reason, "")
 	}
@@ -371,7 +372,11 @@ func (r *Result) Keep() *Result {
 // Pruning tells whether the result deletes the owned objects it does not apply.
 // Only Apply prunes, and a result that is not ready never does.
 func (r *Result) Pruning() bool {
-	return r.applies && !r.keep && (r.readiness == nil || r.readiness.Status == metav1.ConditionTrue)
+	return r.applies && !r.keep && !r.overridesNotReady()
+}
+
+func (r *Result) overridesNotReady() bool {
+	return r.readiness != nil && r.readiness.Status != metav1.ConditionTrue
 }
 
 // Requeue returns the delay set by RequeueAfter, or zero when there is none.
@@ -408,7 +413,7 @@ func (r *Result) Patched() []client.Object { return r.patched }
 func (r *Result) Deleted() []client.Object { return r.deleted }
 
 // Misuse describes a call chain that the Result ignored, or an empty string when there is none.
-func (r *Result) Misuse() string { return r.misuse }
+func (r *Result) Misuse() string { return strings.Join(r.misuses, "; ") }
 
 // Readiness returns the explicit Ready condition, or nil when none was set.
 func (r *Result) Readiness() *Readiness { return r.readiness }

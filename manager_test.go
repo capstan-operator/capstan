@@ -1,9 +1,11 @@
 package operator
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/rest"
 )
 
@@ -30,5 +32,21 @@ func TestServeNeedsANameForTheLeaderLockOutsideALocalRun(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "Options.Name") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestServeBuildsTheControllersOnce(t *testing.T) {
+	calls := 0
+	opts := Options{Name: "caches", Controllers: func(c *Router, _ *Config) {
+		calls++
+		c.Reconcile(func(*Request, *corev1.ConfigMap) *Result { return nil })
+	}}
+	ctx, cancel := context.WithCancel(Local(t.Context()))
+	cancel()
+
+	_ = Serve(ctx, opts, &rest.Config{Host: "http://127.0.0.1:1"})
+
+	if calls != 1 {
+		t.Fatalf("Controllers ran %d times, want 1", calls)
 	}
 }

@@ -49,7 +49,7 @@ func Serve(ctx context.Context, opts Options, cfg *rest.Config) error {
 	if !isLocal(ctx) && opts.Name == "" {
 		return errors.New("leader election needs Options.Name as its lock ID")
 	}
-	ctx, err := Boot(ctx, opts)
+	ctx, opts, err := bootOptions(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("cannot start: %w", err)
 	}
@@ -220,7 +220,7 @@ func managerOptions(ctx context.Context, opts Options) manager.Options {
 	served := servedPorts(ctx)
 	metricsAddr := portAddr(served.metrics)
 	m := manager.Options{
-		Scheme:                        opts.Scheme(),
+		Scheme:                        opts.mustKinds().scheme,
 		Metrics:                       metricsserver.Options{BindAddress: metricsAddr},
 		HealthProbeBindAddress:        "0",
 		LeaderElection:                !isLocal(ctx),
@@ -271,8 +271,7 @@ func serves(ctx context.Context) bool {
 
 func hasClusterScopedSubject(opts Options) bool {
 	for _, b := range bindingsOf(opts) {
-		subject, _, _, _ := b.kinds()
-		if clusterScoped(subject) {
+		if clusterScoped(b.newSubject()) {
 			return true
 		}
 	}

@@ -28,7 +28,7 @@ type Executor interface {
 // WithExec returns ctx whose application runs every Request.Exec through e instead of the cluster.
 func WithExec(ctx context.Context, e Executor) context.Context {
 	ctx = NewContext(ctx)
-	scope.Get[*application](ctx, "operator.WithExec").setExecOverride(e)
+	scope.Get[*application](ctx, "operator.WithExec").setExec(e)
 
 	return ctx
 }

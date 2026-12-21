@@ -65,10 +65,7 @@ func memberUsedKinds(router *Router) []client.Object {
 }
 
 func checkResources(opts Options) error {
-	set, err := newKindSet(opts.Resources, opts.Requires, opts.Conversions)
-	if err != nil {
-		return fmt.Errorf("Options: %w", err)
-	}
+	set := opts.mustKinds()
 
 	var errs []error
 	reported := map[reflect.Type]bool{}

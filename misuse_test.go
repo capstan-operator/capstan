@@ -43,3 +43,31 @@ func TestTheWarningOfAMisuseIsLoggedOnceWithItsControllerEvenWhenItHappensTwice(
 		t.Fatalf("log = %q, want one warning with controller=Cache", out)
 	}
 }
+
+func TestAResultKeepsEveryMisuseNotOnlyTheLast(t *testing.T) {
+	result := (&Result{}).NotReady("Broken", nil).Ready("Fine", "ok")
+
+	got := result.Misuse()
+
+	if !strings.Contains(got, "NotReady(\"Broken\", nil)") || !strings.Contains(got, "Ready(\"Fine\") after NotReady") {
+		t.Fatalf("Misuse() = %q, want both misuses", got)
+	}
+}
+
+func TestEachDistinctMisuseOfAControllerIsLoggedOnce(t *testing.T) {
+	var out bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	r := &reconciler{gvk: schema.GroupVersionKind{Kind: "Cache"}}
+	first := (&Result{}).NotReady("Broken", nil)
+	second := (&Result{}).NotReady("Other", nil)
+
+	r.reportMisuse(t.Context(), first)
+	r.reportMisuse(t.Context(), first)
+	r.reportMisuse(t.Context(), second)
+
+	if got := strings.Count(out.String(), "has no error"); got != 2 {
+		t.Fatalf("logged %d misuses, want 2: %s", got, out.String())
+	}
+}

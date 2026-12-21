@@ -37,6 +37,7 @@ type Options struct {
 	AllowInsecureMembers bool
 
 	environ map[string]string
+	built   *built
 }
 
 // WithEnv returns opts that read WATCH_NAMESPACE, POD_NAMESPACE and WEBHOOK_SERVICE from vars before the process environment.
@@ -72,7 +73,7 @@ func Run(opts Options) {
 // Execute runs one command with the given streams and returns its exit status.
 func Execute(ctx context.Context, opts Options, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	c := console.New(stdin, stdout, stderr)
-	ctx, err := Boot(ctx, opts)
+	ctx, opts, err := bootOptions(ctx, opts)
 	if err != nil {
 		diag.Render(stderr, fmt.Errorf("cannot start: %w", err), diag.Color(stderr))
 		return 1

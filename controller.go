@@ -55,7 +55,7 @@ type reconciler struct {
 	recorder     recorder.EventRecorder
 	backoff      workqueue.TypedRateLimiter[reconcile.Request]
 	backoffOnce  sync.Once
-	misuseOnce   sync.Once
+	misuseLogged sync.Map
 
 	members         *memberRegistry
 	memberFinalizer string
@@ -276,28 +276,17 @@ func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRu
 		return reconcile.Result{}, r.addFinalizer(ctx, obj)
 	}
 
-	before := obj.DeepCopyObject().(client.Object)
-
-	owned, err := r.listOwned(ctx, obj)
+	attempt, err := r.prepare(ctx, obj, tr)
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-
-	if err := r.awaitMembers(ctx); err != nil {
+	defer attempt.reads.finish()
+	result := orEmpty(r.binding.reconcile(attempt.request, obj))
+	defer r.recordEvents(ctx, attempt.request, obj, result)
+	if err := r.judge(ctx, attempt.request, obj, result); err != nil {
 		return reconcile.Result{}, err
 	}
-	request, reads := r.request(ctx, obj, owned, tr)
-	defer reads.finish()
-	result := r.binding.reconcile(request, obj)
-	if result == nil {
-		result = &Result{}
-	}
-	r.reportMisuse(ctx, result)
-	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
-	defer func() { r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events)) }()
-	if err := r.validateResult(request, obj, result); err != nil {
-		return reconcile.Result{}, err
-	}
+	request, before, owned := attempt.request, attempt.before, attempt.owned
 
 	applied, err := r.applyResult(ctx, obj, owned, result, tr)
 	if err != nil {
@@ -405,6 +394,7 @@ func (r *reconciler) applyResult(ctx context.Context, obj client.Object, owned [
 }
 
 func (r *reconciler) writeOutcome(ctx context.Context, request *Request, before, obj client.Object, result *Result, objects appliedObjects, memberState *memberState, tr *traceRun) error {
+	var final *verdict
 	if result.changesReady() {
 		state, details, err := computeReadyDetail(objects.all())
 		if err != nil {
@@ -412,12 +402,11 @@ func (r *reconciler) writeOutcome(ctx context.Context, request *Request, before,
 		}
 		tr.statuses("", details)
 		state = memberState.combine(state, len(objects.all()))
-		final := state.withOverride(result.readiness)
-		tr.ready(state, final, result.readiness != nil)
-		if err := r.writeStatus(ctx, request.redactor, before, obj, final); err != nil {
-			return err
-		}
-	} else if err := r.patchStatus(ctx, request.redactor, before, obj); err != nil {
+		computed := state.withOverride(result.readiness)
+		tr.ready(state, computed, result.readiness != nil)
+		final = &computed
+	}
+	if err := r.storeStatus(ctx, request, before, obj, final); err != nil {
 		return err
 	}
 
@@ -426,6 +415,50 @@ func (r *reconciler) writeOutcome(ctx context.Context, request *Request, before,
 	}
 
 	return nil
+}
+
+func (r *reconciler) storeStatus(ctx context.Context, request *Request, before, obj client.Object, final *verdict) error {
+	if final == nil {
+		return r.patchStatus(ctx, request.redactor, before, obj)
+	}
+
+	return r.writeStatus(ctx, request.redactor, before, obj, *final)
+}
+
+type attempt struct {
+	request *Request
+	reads   *readRun
+	before  client.Object
+	owned   []client.Object
+}
+
+func (r *reconciler) prepare(ctx context.Context, obj client.Object, tr *traceRun) (*attempt, error) {
+	before := obj.DeepCopyObject().(client.Object)
+	owned, err := r.listOwned(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.awaitMembers(ctx); err != nil {
+		return nil, err
+	}
+	request, reads := r.request(ctx, obj, owned, tr)
+
+	return &attempt{request: request, reads: reads, before: before, owned: owned}, nil
+}
+
+func orEmpty(result *Result) *Result {
+	if result == nil {
+		return &Result{}
+	}
+
+	return result
+}
+
+func (r *reconciler) judge(ctx context.Context, request *Request, obj client.Object, result *Result) error {
+	r.reportMisuse(ctx, result)
+	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())...)
+
+	return r.validateResult(request, obj, result)
 }
 
 func (r *reconciler) request(ctx context.Context, subject client.Object, owned []client.Object, tr *traceRun) (*Request, *readRun) {
@@ -449,7 +482,7 @@ func (r *reconciler) request(ctx context.Context, subject client.Object, owned [
 }
 
 func (r *reconciler) next(req reconcile.Request, result *Result, tr *traceRun) reconcile.Result {
-	notReady := result.memberDown || (result.readiness != nil && result.readiness.Status != metav1.ConditionTrue)
+	notReady := result.memberDown || result.overridesNotReady()
 	switch {
 	case result.requeueAfter > 0:
 		tr.cause(result.requeueAfter, NextRequeueAfter)
@@ -486,34 +519,17 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		return reconcile.Result{}, nil
 	}
 
-	before := obj.DeepCopyObject().(client.Object)
-	owned, err := r.listOwned(ctx, obj)
+	attempt, err := r.prepare(ctx, obj, tr)
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-
-	if err := r.awaitMembers(ctx); err != nil {
-		return reconcile.Result{}, err
+	defer attempt.reads.finish()
+	result := orEmpty(r.binding.finalize(attempt.request, obj))
+	if len(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())) > 0 {
+		result.misuses = append(result.misuses, "Finalize ignores Apply, Patch and To: return Delete and Release")
 	}
-	request, reads := r.request(ctx, obj, owned, tr)
-	defer reads.finish()
-	result := r.binding.finalize(request, obj)
-	if result == nil {
-		result = &Result{}
-	}
-	if result.misuse == "" && len(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())) > 0 {
-		result.misuse = "Finalize ignores Apply, Patch and To: return Delete and Release"
-	}
-	r.reportMisuse(ctx, result)
-	request.redactor.noteObjects(slices.Concat(result.applied, result.detached, result.patched)...)
-	r.recordEvents(ctx, request.redactor, obj, slices.Concat(request.Events(), result.events))
-	if result.err == nil {
-		result.err = request.firstErr()
-	}
-	if result.err != nil {
-		return reconcile.Result{}, request.redactor.error(result.err)
-	}
-	if err := result.Complete(obj, r.client.IsObjectNamespaced); err != nil {
+	defer r.recordEvents(ctx, attempt.request, obj, result)
+	if err := r.judge(ctx, attempt.request, obj, result); err != nil {
 		return reconcile.Result{}, err
 	}
 	if err := r.remove(ctx, result.deleted, tr); err != nil {
@@ -534,24 +550,25 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		return reconcile.Result{}, nil
 	}
 
+	var final *verdict
 	if result.readiness != nil {
-		final := verdict{}.withOverride(result.readiness)
-		tr.ready(verdict{}, final, false)
-		if err := r.writeStatus(ctx, request.redactor, before, obj, final); err != nil {
-			return reconcile.Result{}, err
-		}
-	} else if err := r.patchStatus(ctx, request.redactor, before, obj); err != nil {
+		computed := verdict{}.withOverride(result.readiness)
+		tr.ready(verdict{}, computed, false)
+		final = &computed
+	}
+	if err := r.storeStatus(ctx, attempt.request, attempt.before, obj, final); err != nil {
 		return reconcile.Result{}, err
 	}
 
 	return r.next(req, result, tr), nil
 }
 
-func (r *reconciler) recordEvents(ctx context.Context, red *redactor, obj client.Object, evs []Event) {
+func (r *reconciler) recordEvents(ctx context.Context, request *Request, obj client.Object, result *Result) {
 	if r.recorder == nil {
 		return
 	}
-	for _, ev := range evs {
+	red := request.redactor
+	for _, ev := range slices.Concat(request.Events(), result.events) {
 		_, end := otel.Start(ctx, "event "+ev.Reason, attribute.String("reason", ev.Reason), attribute.String("type", string(ev.Type)))
 		r.recorder.Eventf(obj, nil, string(ev.Type), ev.Reason, ev.Reason, "%s", red.apply(ev.Message))
 		end(nil)
@@ -585,12 +602,8 @@ func (r *reconciler) listOwned(ctx context.Context, subject client.Object) ([]cl
 
 func (r *reconciler) reader(reads *readRun) readFunc {
 	return func(ctx context.Context, sample client.Object, selector map[string]string, namespace string) ([]client.Object, error) {
-		if !r.binding.declares(sample) {
-			if r.webhook {
-				return nil, fmt.Errorf("%T is not declared on the webhook, add Reads", sample)
-			}
-
-			return nil, fmt.Errorf("%T is not declared on the controller, add Reads or Watches", sample)
+		if err := r.checkDeclared(sample); err != nil {
+			return nil, err
 		}
 
 		return r.listFromCache(ctx, reads, sample, namespace, client.MatchingLabels(selector))
@@ -714,42 +727,27 @@ func (r *reconciler) keyOf(sample client.Object, name, namespace string) (client
 	return key, nil
 }
 
-func (b *Binding) patches(obj client.Object) bool {
+func (b *Binding) matchingRead(obj client.Object, match func(readKind) bool) bool {
 	typ := reflect.TypeOf(obj).Elem()
-	for _, k := range b.reads {
-		if k.typ == typ && k.patch {
-			return true
-		}
-	}
 
-	return false
+	return slices.ContainsFunc(b.reads, func(k readKind) bool { return k.typ == typ && match(k) })
+}
+
+func (b *Binding) patches(obj client.Object) bool {
+	return b.matchingRead(obj, func(k readKind) bool { return k.patch })
 }
 
 func (b *Binding) watches(obj client.Object) bool {
-	typ := reflect.TypeOf(obj).Elem()
-	for _, k := range b.reads {
-		if k.typ == typ && k.watch {
-			return true
-		}
-	}
-
-	return false
+	return b.matchingRead(obj, func(k readKind) bool { return k.watch })
 }
 
 func (b *Binding) declares(obj client.Object) bool {
 	typ := reflect.TypeOf(obj).Elem()
-	for _, k := range b.owned {
-		if k.typ == typ {
-			return true
-		}
-	}
-	for _, k := range b.reads {
-		if k.typ == typ {
-			return true
-		}
+	if slices.ContainsFunc(b.owned, func(k ownedKind) bool { return k.typ == typ }) {
+		return true
 	}
 
-	return false
+	return b.matchingRead(obj, func(readKind) bool { return true })
 }
 
 func (r *reconciler) prune(ctx context.Context, owned, applied []client.Object, tr *traceRun) error {
@@ -1051,50 +1049,50 @@ func resourceVersionAtLeast(got, want string) bool {
 	return g >= w
 }
 
-func setObservedGeneration(obj client.Object) {
+func statusValue(obj any) (reflect.Value, bool) {
 	v := reflect.ValueOf(obj)
 	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return
+		return reflect.Value{}, false
 	}
 	status := v.Elem().FieldByName("Status")
-	if status.Kind() != reflect.Struct {
-		return
+
+	return status, status.IsValid()
+}
+
+func statusField(obj any, name string) (reflect.Value, bool) {
+	status, ok := statusValue(obj)
+	if !ok || status.Kind() != reflect.Struct {
+		return reflect.Value{}, false
 	}
-	field := status.FieldByName("ObservedGeneration")
-	if !field.IsValid() || !field.CanSet() || field.Kind() != reflect.Int64 {
+	field := status.FieldByName(name)
+
+	return field, field.IsValid()
+}
+
+func setObservedGeneration(obj client.Object) {
+	field, ok := statusField(obj, "ObservedGeneration")
+	if !ok || !field.CanSet() || field.Kind() != reflect.Int64 {
 		return
 	}
 	field.SetInt(obj.GetGeneration())
 }
 
 func setSelector(obj client.Object) {
-	v := reflect.ValueOf(obj)
-	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
+	selector, hasSelector := statusField(obj, "Selector")
+	_, hasStatusReplicas := statusField(obj, "Replicas")
+	if !hasSelector || !hasStatusReplicas || !selector.CanSet() || selector.Kind() != reflect.String {
 		return
 	}
-	spec, status := v.Elem().FieldByName("Spec"), v.Elem().FieldByName("Status")
-	if spec.Kind() != reflect.Struct || status.Kind() != reflect.Struct {
-		return
-	}
-	selector := status.FieldByName("Selector")
-	if !spec.FieldByName("Replicas").IsValid() || !status.FieldByName("Replicas").IsValid() ||
-		!selector.IsValid() || !selector.CanSet() || selector.Kind() != reflect.String {
+	spec := reflect.ValueOf(obj).Elem().FieldByName("Spec")
+	if spec.Kind() != reflect.Struct || !spec.FieldByName("Replicas").IsValid() {
 		return
 	}
 	selector.SetString(labels.SelectorFromSet(Labels(obj)).String())
 }
 
 func observedGenerationOf(obj client.Object) int64 {
-	v := reflect.ValueOf(obj)
-	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return 0
-	}
-	status := v.Elem().FieldByName("Status")
-	if status.Kind() != reflect.Struct {
-		return 0
-	}
-	field := status.FieldByName("ObservedGeneration")
-	if !field.IsValid() || field.Kind() != reflect.Int64 {
+	field, ok := statusField(obj, "ObservedGeneration")
+	if !ok || field.Kind() != reflect.Int64 {
 		return 0
 	}
 
@@ -1102,12 +1100,8 @@ func observedGenerationOf(obj client.Object) int64 {
 }
 
 func statusOf(obj client.Object) any {
-	v := reflect.ValueOf(obj)
-	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return nil
-	}
-	status := v.Elem().FieldByName("Status")
-	if !status.IsValid() {
+	status, ok := statusValue(obj)
+	if !ok {
 		return nil
 	}
 
@@ -1120,16 +1114,8 @@ func ConditionsOf(obj client.Object) *[]metav1.Condition {
 }
 
 func conditionsOf(obj any) *[]metav1.Condition {
-	v := reflect.ValueOf(obj)
-	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return nil
-	}
-	status := v.Elem().FieldByName("Status")
-	if status.Kind() != reflect.Struct {
-		return nil
-	}
-	field := status.FieldByName("Conditions")
-	if !field.IsValid() || !field.CanAddr() {
+	field, ok := statusField(obj, "Conditions")
+	if !ok || !field.CanAddr() {
 		return nil
 	}
 	conditions, _ := field.Addr().Interface().(*[]metav1.Condition)
