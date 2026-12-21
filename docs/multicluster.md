@@ -248,6 +248,8 @@ if _, err := eu.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platfo
 
 `Exists` returns false and fails the reconcile when the handler returns, as on the request.
 
+The framework asks each connected member for its version every 30 seconds. When a member stops answering, or answers again, it runs the reconcile again for the subjects of the controllers that use members, so they show `MemberUnreachable` or recover with no edit.
+
 <a name="how-the-framework-tracks-the-objects"></a>
 ## How the framework tracks the objects
 
