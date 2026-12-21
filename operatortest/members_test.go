@@ -518,6 +518,7 @@ func TestDeletingTheSubjectWaitsForAnUnreachableMemberAndFinishesWhenItIsBack(t 
 	cluster.Create(regionalCache("eu-1,us-1", "hello"))
 	cluster.Member("us-1").AssertExists[corev1.ConfigMap]("page")
 	cluster.Member("us-1").Disconnect()
+	cluster.Update[fixture.Cache]("web", func(s *fixture.Cache) { s.Annotations["title"] = "changed" })
 	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionFalse, "MemberUnreachable")
 
 	cluster.Delete[fixture.Cache]("web")

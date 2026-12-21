@@ -33,8 +33,8 @@ const (
 	memberKubeconfigKey = "kubeconfig"
 	memberTimeout       = 10 * time.Second
 	memberWakeBuffer    = 1024
-	memberRetryMin      = 500 * time.Millisecond
-	memberRetryMax      = 30 * time.Second
+	memberRetryFloor    = 500 * time.Millisecond
+	memberRetryCeiling  = 30 * time.Second
 )
 
 var errMemberConnecting = errors.New("the connection to the member is being set up")
@@ -341,14 +341,14 @@ func (r *memberRegistry) establish(secret *corev1.Secret, att *memberAttempt, ke
 	})
 	defer settle()
 
-	delay := memberRetryMin
+	delay := memberRetryFloor
 	for r.attemptOnce(secret, att, &keep, settle) {
 		select {
 		case <-time.After(delay):
 		case <-r.ctx.Done():
 			return
 		}
-		delay = min(delay*2, memberRetryMax)
+		delay = min(delay*2, memberRetryCeiling)
 	}
 }
 

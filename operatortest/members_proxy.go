@@ -43,14 +43,19 @@ func (p *memberProxy) serve(listener net.Listener) {
 			if err != nil {
 				return
 			}
-			p.accept(conn)
+			p.accept(listener, conn)
 		}
 	}()
 }
 
-func (p *memberProxy) accept(conn net.Conn) {
+func (p *memberProxy) accept(from net.Listener, conn net.Conn) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.listener != from {
+		_ = conn.Close()
+
+		return
+	}
 	if p.holding {
 		p.conns = append(p.conns, conn)
 
