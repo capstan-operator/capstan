@@ -141,9 +141,9 @@ func (d fieldDecl) String() string {
 }
 
 // Field attaches rules to the spec field that ptr points to.
-func Field(ptr any, rules ...Rule) Rule {
-	if v := reflect.ValueOf(ptr); v.Kind() != reflect.Pointer || v.IsNil() {
-		panic(fmt.Sprintf("schema.Field: want a non-nil pointer to a field, got %T", ptr))
+func Field[T any](ptr *T, rules ...Rule) Rule {
+	if ptr == nil {
+		panic("schema.Field: want a non-nil pointer to a field")
 	}
 
 	return fieldDecl{ptr: ptr, rules: rules}
