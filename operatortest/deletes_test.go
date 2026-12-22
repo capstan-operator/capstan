@@ -68,30 +68,56 @@ func TestADeleteHandlerThatAllowsLetsTheDeleteThroughAndSeesTheGroupsOfTheReques
 }
 
 func TestADryRunDeleteGoesThroughTheHandlerAndKeepsTheObject(t *testing.T) {
+	var mu sync.Mutex
+	var calls []bool
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(r *operator.Request, _, old *fixture.Cache) error {
-			r.Event(operator.Normal, "DeleteRequested", "asked to delete %s", old.Name)
+		c.Validate(func(r *operator.Request, _, _ *fixture.Cache) error {
+			mu.Lock()
+			defer mu.Unlock()
+			calls = append(calls, r.DryRun())
 
 			return nil
 		}).OnDelete()
 	})
 	cluster.Create(cache(1))
+	mu.Lock()
+	calls = nil
+	mu.Unlock()
 
 	cluster.Delete[fixture.Cache]("sessions", operatortest.DryRun())
 
 	cluster.AssertExists[fixture.Cache]("sessions")
-
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != 1 || !calls[0] {
+		t.Fatalf("handler calls with DryRun() = %v, want [true]", calls)
+	}
 }
 
 func TestAValidateHandlerWithoutOnDeleteNeverSeesADelete(t *testing.T) {
+	var mu sync.Mutex
+	var deletes int
 	cluster := cachesWith(t, func(c *operator.Router) {
-		c.Validate(func(_ *operator.Request, obj, _ *fixture.Cache) error {
-			return operator.Invalid("", "called with %v", obj == nil)
+		c.Validate(func(r *operator.Request, _, _ *fixture.Cache) error {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Operation() == "DELETE" {
+				deletes++
+			}
+
+			return nil
 		})
 	})
-	cluster.Client()
+	cluster.Create(cache(1))
 
-	cluster.AssertCreateRejected(cache(1), "called with false")
+	cluster.Delete[fixture.Cache]("sessions")
+
+	cluster.AssertMissing[fixture.Cache]("sessions")
+	mu.Lock()
+	defer mu.Unlock()
+	if deletes != 0 {
+		t.Fatalf("the handler saw %d deletes, want 0", deletes)
+	}
 }
 
 func TestBuildWritesTheDeleteRuleAndNoneOnDryRunSideEffectsForAnOnDeleteHandler(t *testing.T) {

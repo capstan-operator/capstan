@@ -3,6 +3,7 @@ package operator
 import (
 	"slices"
 
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -33,6 +34,10 @@ func (r *Result) To(member string, objs ...client.Object) *Result {
 
 // AppliedTo returns the objects recorded by To for the member.
 func (r *Result) AppliedTo(member string) []client.Object {
+	if r == nil {
+		return nil
+	}
+
 	for _, m := range r.toMembers {
 		if m.member == member {
 			return m.objs
@@ -44,4 +49,36 @@ func (r *Result) AppliedTo(member string) []client.Object {
 
 func (r *Result) prunesMembers() bool {
 	return (r.applies || len(r.toMembers) > 0) && !r.keep && !r.overridesNotReady()
+}
+
+// Members returns the members that To sends objects to, in call order.
+func (r *Result) Members() []string {
+	if r == nil {
+		return nil
+	}
+	names := make([]string, len(r.toMembers))
+	for i, m := range r.toMembers {
+		names[i] = m.member
+	}
+
+	return names
+}
+
+// CompleteTo gives the objects sent to the member the name, the namespace and the labels of the subject, with the scope function of that member.
+func (r *Result) CompleteTo(member string, subject client.Object, namespaced func(runtime.Object) (bool, error)) error {
+	for _, obj := range r.AppliedTo(member) {
+		if err := completeMemberObject(obj, subject, namespaced); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func completeMemberObject(obj, subject client.Object, namespaced func(runtime.Object) (bool, error)) error {
+	if len(obj.GetLabels()) == 0 {
+		obj.SetLabels(Labels(subject))
+	}
+
+	return completeObject(obj, subject, subject.GetNamespace() != "", namespaced)
 }

@@ -3,6 +3,7 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -360,6 +361,10 @@ func (r *Result) Keep() *Result {
 // Pruning tells whether the result deletes the owned objects it does not apply.
 // Only Apply prunes, and a result that is not ready never does.
 func (r *Result) Pruning() bool {
+	if r == nil {
+		return false
+	}
+
 	return r.applies && !r.keep && !r.overridesNotReady()
 }
 
@@ -389,22 +394,58 @@ func (r *Result) Events() []Event {
 }
 
 // Applied returns the objects recorded by Apply.
-func (r *Result) Applied() []client.Object { return r.applied }
+func (r *Result) Applied() []client.Object {
+	if r == nil {
+		return nil
+	}
+
+	return r.applied
+}
 
 // Detached returns the objects recorded by ApplyDetached.
-func (r *Result) Detached() []client.Object { return r.detached }
+func (r *Result) Detached() []client.Object {
+	if r == nil {
+		return nil
+	}
+
+	return r.detached
+}
 
 // Patched returns the objects recorded by Patch.
-func (r *Result) Patched() []client.Object { return r.patched }
+func (r *Result) Patched() []client.Object {
+	if r == nil {
+		return nil
+	}
+
+	return r.patched
+}
 
 // Deleted returns the objects recorded by Delete.
-func (r *Result) Deleted() []client.Object { return r.deleted }
+func (r *Result) Deleted() []client.Object {
+	if r == nil {
+		return nil
+	}
+
+	return r.deleted
+}
 
 // Misuse describes a call chain that the Result ignored, or an empty string when there is none.
-func (r *Result) Misuse() string { return strings.Join(r.misuses, "; ") }
+func (r *Result) Misuse() string {
+	if r == nil {
+		return ""
+	}
+
+	return strings.Join(r.misuses, "; ")
+}
 
 // Readiness returns the explicit Ready condition, or nil when none was set.
-func (r *Result) Readiness() *metav1.Condition { return r.readiness }
+func (r *Result) Readiness() *metav1.Condition {
+	if r == nil {
+		return nil
+	}
+
+	return r.readiness
+}
 
 // Err returns the error recorded by Fail for requeue with backoff, or nil.
 func (r *Result) Err() error {
@@ -426,18 +467,15 @@ func (r *Result) Complete(subject client.Object, namespaced func(runtime.Object)
 	if err != nil {
 		return err
 	}
-	for _, group := range [][]client.Object{r.applied, r.detached} {
-		for _, obj := range group {
-			if len(obj.GetLabels()) == 0 {
-				obj.SetLabels(Labels(subject))
-			}
+	labelled := slices.Concat(r.applied, r.detached)
+	for _, obj := range labelled {
+		if len(obj.GetLabels()) == 0 {
+			obj.SetLabels(Labels(subject))
 		}
 	}
-	for _, group := range [][]client.Object{r.applied, r.detached, r.patched, r.deleted} {
-		for _, obj := range group {
-			if err := completeObject(obj, subject, subjectNamespaced, namespaced); err != nil {
-				return err
-			}
+	for _, obj := range slices.Concat(labelled, r.patched, r.deleted) {
+		if err := completeObject(obj, subject, subjectNamespaced, namespaced); err != nil {
+			return err
 		}
 	}
 

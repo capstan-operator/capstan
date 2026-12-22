@@ -454,6 +454,7 @@ func TestAnOperatorWithoutMembersKeepsItsBuildOutputAndItsAbout(t *testing.T) {
 
 func TestAReconcileTestSeesTheObjectsAppliedToEachMember(t *testing.T) {
 	cache := regionalCache("eu-1,us-1", "hello")
+	cache.Namespace = "tenant"
 
 	outcome := operatortest.Reconcile(t, rollout(false), cache)
 

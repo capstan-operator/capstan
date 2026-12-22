@@ -394,24 +394,19 @@ func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m
 }
 
 func (r *reconciler) prepareMemberObject(ctx context.Context, subject client.Object, m *member, obj client.Object) error {
-	if obj.GetName() == "" {
-		obj.SetName(subject.GetName())
-	}
-	if obj.GetNamespace() == "" {
+	var scopeErr error
+	scope := func(runtime.Object) (bool, error) {
 		namespaced, err := memberNamespaced(ctx, m, m.name, obj)
-		if err != nil {
-			return err
-		}
-		switch {
-		case !namespaced:
-		case subject.GetNamespace() == "":
-			return fmt.Errorf("member %s: %T %s needs a namespace: the subject %s is cluster-scoped", m.name, obj, obj.GetName(), subject.GetName())
-		default:
-			obj.SetNamespace(subject.GetNamespace())
-		}
+		scopeErr = err
+
+		return namespaced, err
 	}
-	if len(obj.GetLabels()) == 0 {
-		obj.SetLabels(Labels(subject))
+	if err := completeMemberObject(obj, subject, scope); err != nil {
+		if scopeErr != nil {
+			return scopeErr
+		}
+
+		return fmt.Errorf("member %s: %w", m.name, err)
 	}
 	r.members.keys.identify(r.gvk, subject, m.name, obj)
 
