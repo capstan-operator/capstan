@@ -70,3 +70,24 @@ func waitForEvent(t *testing.T, events chan event.TypedGenericEvent[client.Objec
 		t.Fatalf("no resync after %s", what)
 	}
 }
+
+func TestAMemberThatFlapsBackUpWhileACatchUpRunsGetsOneCatchUpNotTwo(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	done := make(chan struct{})
+	catching := &catchUps{}
+	run := func() {
+		calls.Add(1)
+		<-release
+		close(done)
+	}
+
+	catching.start("eu-1", run)
+	catching.start("eu-1", run)
+	close(release)
+	<-done
+
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("catch-ups = %d, want 1", got)
+	}
+}

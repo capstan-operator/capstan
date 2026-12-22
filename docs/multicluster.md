@@ -248,7 +248,7 @@ if _, err := eu.Require[corev1.Secret](team.Spec.PullSecret, operator.In("platfo
 
 `Exists` returns false and fails the reconcile when the handler returns, as on the request.
 
-The framework asks each connected member for its version every 30 seconds. When a member stops answering, or answers again, it runs the reconcile again for the subjects of the controllers that use members, so they show `MemberUnreachable` or recover with no edit.
+The framework asks each connected member for its version every 30 seconds. When a member stops answering, or answers again, it runs the reconcile again for the subjects of the controllers that use members, so they show `MemberUnreachable` or recover with no edit. After a member answers again, the framework waits until the caches of that member match its API server, for up to ten seconds, and runs the reconcile once more, so a read never sees an object that the cache missed during the outage.
 
 <a name="how-the-framework-tracks-the-objects"></a>
 ## How the framework tracks the objects
