@@ -403,7 +403,11 @@ func (r *reconciler) prepareMemberObject(ctx context.Context, subject client.Obj
 
 		return namespaced, err
 	}
-	if err := completeMemberObject(obj, subject, scope); err != nil {
+	subjectNamespaced, err := r.client.IsObjectNamespaced(subject)
+	if err != nil {
+		return err
+	}
+	if err := completeMemberObject(obj, subject, subjectNamespaced, scope); err != nil {
 		if scopeErr != nil {
 			return scopeErr
 		}

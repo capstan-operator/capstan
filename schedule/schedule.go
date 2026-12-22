@@ -203,12 +203,10 @@ func (r *Runner) Start(ctx context.Context) error {
 	}
 
 	logger := scope.Logger(runCtx)
-	var gate minuteGate
+	gate := minuteGate{last: scope.Now(runCtx).UTC().Truncate(time.Minute)}
 
 	for {
-		now := scope.Now(runCtx).UTC()
-		next := now.Truncate(time.Minute).Add(time.Minute)
-		timer := time.NewTimer(next.Sub(now))
+		timer := time.NewTimer(waitUntilNextMinute(scope.Now(runCtx).UTC()))
 
 		select {
 		case <-ctx.Done():
@@ -228,6 +226,12 @@ func (r *Runner) Start(ctx context.Context) error {
 			}
 		})
 	}
+}
+
+const minimumWait = 100 * time.Millisecond
+
+func waitUntilNextMinute(now time.Time) time.Duration {
+	return max(now.Truncate(time.Minute).Add(time.Minute).Sub(now), minimumWait)
 }
 
 type minuteGate struct{ last time.Time }

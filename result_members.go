@@ -65,9 +65,10 @@ func (r *Result) Members() []string {
 }
 
 // CompleteTo gives the objects sent to the member the name, the namespace and the labels of the subject, with the scope function of that member.
-func (r *Result) CompleteTo(member string, subject client.Object, namespaced func(runtime.Object) (bool, error)) error {
+// subjectNamespaced is the scope of the subject kind in the hub.
+func (r *Result) CompleteTo(member string, subject client.Object, subjectNamespaced bool, namespaced func(runtime.Object) (bool, error)) error {
 	for _, obj := range r.AppliedTo(member) {
-		if err := completeMemberObject(obj, subject, namespaced); err != nil {
+		if err := completeMemberObject(obj, subject, subjectNamespaced, namespaced); err != nil {
 			return err
 		}
 	}
@@ -75,10 +76,10 @@ func (r *Result) CompleteTo(member string, subject client.Object, namespaced fun
 	return nil
 }
 
-func completeMemberObject(obj, subject client.Object, namespaced func(runtime.Object) (bool, error)) error {
+func completeMemberObject(obj, subject client.Object, subjectNamespaced bool, namespaced func(runtime.Object) (bool, error)) error {
 	if len(obj.GetLabels()) == 0 {
 		obj.SetLabels(Labels(subject))
 	}
 
-	return completeObject(obj, subject, subject.GetNamespace() != "", namespaced)
+	return completeObject(obj, subject, subjectNamespaced, namespaced)
 }

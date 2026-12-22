@@ -660,3 +660,17 @@ func TestABuiltInClusterScopedSubjectIsNotNamespaced(t *testing.T) {
 		t.Fatalf("kinds=%+v err=%v", kinds, err)
 	}
 }
+
+func TestExplainWithAClusterFlagSkipsTheRunningDevOperator(t *testing.T) {
+	for _, flag := range []string{"--context=staging", "--kubeconfig=/nowhere", "--pod=lights-a", "--operator-namespace=ops"} {
+		setup, _ := devSetup(t, lanternStore(), true)
+		asked := false
+		setup.restCfg = func(clusterFlags) (*rest.Config, error) { asked = true; return nil, errors.New("no kubeconfig") }
+
+		out, err := explainOutput(t, setup, "", "lantern/porch", flag)
+
+		if !asked || err == nil || strings.Contains(out, "the local operator") {
+			t.Errorf("%s: asked=%v err=%v out=%q", flag, asked, err, out)
+		}
+	}
+}

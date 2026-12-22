@@ -283,17 +283,10 @@ func subjectLabel(namespace, name string) string {
 }
 
 func (e explain) openSource(ctx context.Context, c *console.Console, a explainArgs, setup clusterSetup) (explainSource, error) {
-	if a.debugPortGiven {
-		if local, err := probeLocalSource(ctx, a.debugPort, "the local operator of `run --local`"); err == nil {
-			return local, nil
+	if !a.asksTheCluster() {
+		if local, err := e.openLocalSource(ctx, c, a, setup); local != nil || err != nil {
+			return local, err
 		}
-	}
-	dev, err := openDevSource(ctx, setup.dir)
-	if err == nil {
-		return dev, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		c.Warnf("ignoring %s: %v", devHealthFile, err)
 	}
 	cfg, err := setup.restCfg(a.clusterFlags)
 	if err != nil {
@@ -309,6 +302,27 @@ func (e explain) openSource(ctx context.Context, c *console.Console, a explainAr
 	target := clusterTarget{namespace: cmp.Or(a.operatorNamespace, identity.namespace), lease: e.opts.Name, app: e.opts.Name, pod: a.pod, debugPort: a.debugPort}
 
 	return openClusterSource(ctx, cfg, target)
+}
+
+func (a explainArgs) asksTheCluster() bool {
+	return a.context != "" || a.kubeconfig != "" || a.pod != "" || a.operatorNamespace != ""
+}
+
+func (e explain) openLocalSource(ctx context.Context, c *console.Console, a explainArgs, setup clusterSetup) (explainSource, error) {
+	if a.debugPortGiven {
+		if local, err := probeLocalSource(ctx, a.debugPort, "the local operator of `run --local`"); err == nil {
+			return local, nil
+		}
+	}
+	dev, err := openDevSource(ctx, setup.dir)
+	if err == nil {
+		return dev, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		c.Warnf("ignoring %s: %v", devHealthFile, err)
+	}
+
+	return nil, nil
 }
 
 func restConfigFor(a clusterFlags) (*rest.Config, error) {

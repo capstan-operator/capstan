@@ -32,12 +32,28 @@ func dropAddedParentDefaults(old, current *apiextensionsv1.CustomResourceDefinit
 			if cv.Name != ov.Name || cv.Schema == nil || ov.Schema == nil || cv.Schema.OpenAPIV3Schema == nil || ov.Schema.OpenAPIV3Schema == nil {
 				continue
 			}
-			_ = crdprops.Walk(cv.Schema.OpenAPIV3Schema, ov.Schema.OpenAPIV3Schema, func(_ *schemaProps, _ string, child, before *schemaProps) error {
-				dropAddedDefault(child, before)
-
-				return nil
-			})
+			pruneAddedDefaults(cv.Schema.OpenAPIV3Schema, ov.Schema.OpenAPIV3Schema)
 		}
+	}
+}
+
+func pruneAddedDefaults(child, before *schemaProps) {
+	dropAddedDefault(child, before)
+	for name, c := range child.Properties {
+		var released *schemaProps
+		if b, ok := before.Properties[name]; ok {
+			released = &b
+		}
+		if released != nil {
+			pruneAddedDefaults(&c, released)
+			child.Properties[name] = c
+		}
+	}
+	if item, old := crdprops.ItemSchema(child), crdprops.ItemSchema(before); item != nil && old != nil {
+		pruneAddedDefaults(item, old)
+	}
+	if value, old := crdprops.ValueSchema(child), crdprops.ValueSchema(before); value != nil && old != nil {
+		pruneAddedDefaults(value, old)
 	}
 }
 
@@ -51,32 +67,79 @@ func refreshParentDefault(child *schemaProps) {
 }
 
 func dropAddedDefault(child, before *schemaProps) {
-	if before == nil || child.Type != "object" || before.Type != "object" || before.AdditionalProperties != nil || isTrue(before.XPreserveUnknownFields) || child.Default == nil {
+	if !releasedFields(before) || child.Type != "object" || child.Default == nil {
 		return
 	}
 	generated, err := crdprops.ChildDefaults(*child)
 	if err != nil || generated == nil || string(generated.Raw) != string(child.Default.Raw) {
 		return
 	}
-	var values map[string]json.RawMessage
-	if json.Unmarshal(generated.Raw, &values) != nil {
-		return
-	}
-	for name := range values {
-		if _, released := before.Properties[name]; !released {
-			delete(values, name)
-		}
-	}
-	if len(values) == 0 {
-		if before.Default == nil {
-			child.Default = nil
-		}
+	pruned := pruneDefault(generated.Raw, child, before)
+	if string(pruned) == "{}" && before.Default == nil {
+		child.Default = nil
 
 		return
 	}
-	if raw, err := json.Marshal(values); err == nil {
-		child.Default = &apiextensionsv1.JSON{Raw: raw}
+	child.Default = &apiextensionsv1.JSON{Raw: pruned}
+}
+
+func releasedFields(p *schemaProps) bool {
+	return p != nil && p.Type == "object" && p.AdditionalProperties == nil && !isTrue(p.XPreserveUnknownFields)
+}
+
+func pruneDefault(raw json.RawMessage, current, before *schemaProps) json.RawMessage {
+	var values map[string]json.RawMessage
+	if json.Unmarshal(raw, &values) == nil && values != nil {
+		return pruneObjectDefault(raw, values, current, before)
 	}
+	var items []json.RawMessage
+	if item := crdprops.ItemSchema(current); item != nil && json.Unmarshal(raw, &items) == nil {
+		for i := range items {
+			items[i] = pruneDefault(items[i], item, crdprops.ItemSchema(before))
+		}
+		if out, err := json.Marshal(items); err == nil {
+			return out
+		}
+	}
+
+	return raw
+}
+
+func pruneObjectDefault(raw json.RawMessage, values map[string]json.RawMessage, current, before *schemaProps) json.RawMessage {
+	for name, value := range values {
+		if releasedFields(before) && !hasProperty(before, name) {
+			delete(values, name)
+
+			continue
+		}
+		if c, ok := current.Properties[name]; ok {
+			values[name] = pruneDefault(value, &c, releasedChild(before, name))
+		} else if v := crdprops.ValueSchema(current); v != nil {
+			values[name] = pruneDefault(value, v, crdprops.ValueSchema(before))
+		}
+	}
+	if out, err := json.Marshal(values); err == nil {
+		return out
+	}
+
+	return raw
+}
+
+func hasProperty(p *schemaProps, name string) bool {
+	_, ok := p.Properties[name]
+
+	return ok
+}
+
+func releasedChild(before *schemaProps, name string) *schemaProps {
+	if before == nil {
+		return nil
+	}
+	if b, ok := before.Properties[name]; ok {
+		return &b
+	}
+
+	return nil
 }
 
 func moveOptionalImmutable(parent *schemaProps, name string, child *schemaProps) {

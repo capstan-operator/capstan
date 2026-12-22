@@ -82,12 +82,38 @@ func TestAMemberThatFlapsBackUpWhileACatchUpRunsGetsOneCatchUpNotTwo(t *testing.
 		close(done)
 	}
 
-	catching.start("eu-1", run)
-	catching.start("eu-1", run)
+	m1 := &member{name: "eu-1"}
+	catching.start(m1, run)
+	catching.start(m1, run)
 	close(release)
 	<-done
 
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("catch-ups = %d, want 1", got)
+	}
+}
+
+func TestACatchUpOfAReplacedMemberConnectionStartsWhileTheOldOneStillRuns(t *testing.T) {
+	release := make(chan struct{})
+	ran := make(chan struct{})
+	catching := &catchUps{}
+	old := &member{name: "eu-1"}
+	fresh := &member{name: "eu-1"}
+	fresh.catching.Store(true)
+
+	catching.start(old, func() { <-release })
+	catching.start(fresh, func() {
+		fresh.catching.Store(false)
+		close(ran)
+	})
+
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the catch-up of the new connection did not run")
+	}
+	close(release)
+	if fresh.catching.Load() {
+		t.Fatal("the new connection is still catching up")
 	}
 }
