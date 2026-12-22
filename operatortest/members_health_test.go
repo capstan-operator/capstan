@@ -42,3 +42,26 @@ func TestASubjectGoesNotReadyWhenItsMemberGoesSilentAndReadyAgainWhenItComesBack
 
 	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionTrue)
 }
+
+func TestAnObjectCreatedInAMemberWhileItWasUnreachableIsReadOnceItComesBackWithoutAnEdit(t *testing.T) {
+	probe := func(r *operator.Request) (string, error) {
+		got, err := r.Member("eu-1").Require[corev1.ConfigMap]("settings")
+		if err != nil {
+			return "", err
+		}
+
+		return got.Data["region"], nil
+	}
+	ctx := operator.WithMemberHealthInterval(t.Context(), 50*time.Millisecond)
+	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding { return b.ReadsInMembers[corev1.ConfigMap]() }, operatortest.WithContext(ctx), operatortest.WithMember("eu-1"))
+	cluster.Create(namedCache("web"))
+	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionFalse, "ConfigMapMissing")
+	cluster.Member("eu-1").Disconnect()
+	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionFalse, "MemberUnreachable")
+	inMember(t, cluster, "eu-1", settingsOf("paris"))
+
+	cluster.Member("eu-1").Reconnect()
+
+	cluster.AssertCondition[fixture.Cache]("web", "Ready", metav1.ConditionTrue)
+	probeOut(t, cluster, "paris")
+}
