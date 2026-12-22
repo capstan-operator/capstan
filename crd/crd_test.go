@@ -546,3 +546,32 @@ func TestAnOuterRuleOnANestedFieldKeepsTheMinMaxAndEnumOfTheInnerRules(t *testin
 		t.Fatalf("tier enum = %v", tier.Enum)
 	}
 }
+
+type outerTierSpec struct {
+	Disk disk `json:"disk"`
+}
+
+func (s *outerTierSpec) Rules() ruleschema.Rules {
+	return ruleschema.For(s, ruleschema.Field(&s.Disk.Tier, ruleschema.In("fast")))
+}
+
+type outerTier struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              outerTierSpec `json:"spec"`
+}
+
+func (g *outerTier) DeepCopyObject() runtime.Object { return g }
+
+func TestAnOuterInReplacesTheEnumOfTheInnerRules(t *testing.T) {
+	def, err := crd.For(group, &outerTier{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tier := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties["disk"].Properties["tier"]
+
+	if len(tier.Enum) != 1 || string(tier.Enum[0].Raw) != `"fast"` {
+		t.Fatalf("tier enum = %v", tier.Enum)
+	}
+}

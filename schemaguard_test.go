@@ -319,3 +319,53 @@ func TestAnUnchangedValidationRuleWithAReasonAndOptionalOldSelfIsNotAddedOrChang
 		t.Fatal(err)
 	}
 }
+
+func releasedStruct(properties map[string]apiextensionsv1.JSONSchemaProps, def string) apiextensionsv1.JSONSchemaProps {
+	spec := apiextensionsv1.JSONSchemaProps{Type: "object", Properties: properties}
+	if def != "" {
+		spec.Default = &apiextensionsv1.JSON{Raw: []byte(def)}
+	}
+
+	return spec
+}
+
+func TestDefaultedFieldAddedToAReleasedStructWithFieldsIsNotABreakingChange(t *testing.T) {
+	note := apiextensionsv1.JSONSchemaProps{Type: "string"}
+	root := releasedRoot(t, settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"note": note}, "")))
+	current := settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{
+		"note":     note,
+		"maxCount": {Type: "integer", Default: &apiextensionsv1.JSON{Raw: []byte("5")}},
+	}, `{"maxCount":5}`))
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
+
+func TestDefaultedFieldAddedBesideAReleasedDefaultedFieldIsNotABreakingChange(t *testing.T) {
+	root := releasedRoot(t, settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"retentionDays": defaultedRetention()}, `{"retentionDays":30}`)))
+	current := settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{
+		"retentionDays": defaultedRetention(),
+		"maxCount":      {Type: "integer", Default: &apiextensionsv1.JSON{Raw: []byte("5")}},
+	}, `{"maxCount":5,"retentionDays":30}`))
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
+
+func TestAChangedDefaultOfAnExistingFieldInAReleasedStructIsStillABreakingChange(t *testing.T) {
+	root := releasedRoot(t, settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"retentionDays": defaultedRetention()}, `{"retentionDays":30}`)))
+	changed := apiextensionsv1.JSONSchemaProps{Type: "integer", Default: &apiextensionsv1.JSON{Raw: []byte("60")}}
+	current := settingsDefinition(releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"retentionDays": changed}, `{"retentionDays":60}`))
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) == 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}

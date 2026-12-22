@@ -257,3 +257,34 @@ func TestRecordingMembersHandsTheNewResourceVersionToLaterWrites(t *testing.T) {
 		t.Fatalf("read %s, subject %s, before %s, stored %s", read, subject.ResourceVersion, before.ResourceVersion, got.ResourceVersion)
 	}
 }
+
+func TestReleasingTheFinalizerKeepsOneAnotherControllerRemovedAfterTheReadAndRequeuesQuietly(t *testing.T) {
+	subject := deletingSubject()
+	subject.Finalizers = append(subject.Finalizers, "other/finalizer")
+	rec, req := finalizingReconciler(t, func(*Request, *corev1.ConfigMap) *Result { return Release() }, subject)
+	inner := rec.client
+	rec.client = interceptor.NewClient(inner.(client.WithWatch), interceptor.Funcs{
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			other := &corev1.ConfigMap{}
+			if err := c.Get(ctx, req.NamespacedName, other); err != nil {
+				return err
+			}
+			other.Finalizers = []string{testFinalizer}
+			if err := c.Update(ctx, other); err != nil {
+				return err
+			}
+
+			return c.Patch(ctx, obj, patch, opts...)
+		},
+	})
+
+	res, err := rec.run(t.Context(), req, nil)
+
+	stored := &corev1.ConfigMap{}
+	if getErr := inner.Get(t.Context(), req.NamespacedName, stored); getErr != nil {
+		t.Fatal(getErr)
+	}
+	if err != nil || res.RequeueAfter <= 0 || !slices.Equal(stored.Finalizers, []string{testFinalizer}) {
+		t.Fatalf("result = %+v, err = %v, finalizers = %v", res, err, stored.Finalizers)
+	}
+}

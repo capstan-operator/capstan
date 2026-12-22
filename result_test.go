@@ -283,3 +283,28 @@ func TestCompleteToUsesTheScopeFunctionOfTheMemberAndCompleteNeverCallsItForToOb
 		t.Fatalf("name = %q, namespace = %q, labels = %v", svc.Name, svc.Namespace, svc.Labels)
 	}
 }
+
+func TestACleanRequeueAfterResetsTheBackoffOfTheSubject(t *testing.T) {
+	r := &reconciler{binding: &Binding{}}
+	req := reconcile.Request{}
+	r.limiter().When(req)
+	r.limiter().When(req)
+
+	r.next(req, RequeueAfter(time.Minute), nil)
+
+	if n := r.limiter().NumRequeues(req); n != 0 {
+		t.Fatalf("requeues = %d, want 0 after a clean RequeueAfter", n)
+	}
+}
+
+func TestARequeueAfterWithANotReadyOverrideKeepsTheBackoffOfTheSubject(t *testing.T) {
+	r := &reconciler{binding: &Binding{}}
+	req := reconcile.Request{}
+	r.limiter().When(req)
+
+	r.next(req, NotReady("Down", "x").RequeueAfter(time.Minute), nil)
+
+	if n := r.limiter().NumRequeues(req); n != 1 {
+		t.Fatalf("requeues = %d, want 1 kept", n)
+	}
+}
