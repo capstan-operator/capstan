@@ -307,3 +307,15 @@ func TestABreakingChangePointsAtTheRemovedPropertyInTheSchemaFile(t *testing.T) 
 		t.Fatalf("location = %q, snippet = %+v", d.Location, d.Snippet)
 	}
 }
+
+func TestAnUnchangedValidationRuleWithAReasonAndOptionalOldSelfIsNotAddedOrChanged(t *testing.T) {
+	rules := func() apiextensionsv1.ValidationRules {
+		reason, optional := apiextensionsv1.FieldValueForbidden, true
+
+		return apiextensionsv1.ValidationRules{{Rule: "self.size > 0", Reason: &reason, OptionalOldSelf: &optional}}
+	}
+
+	if err := validationsAdded(rules(), rules()); err != nil {
+		t.Fatal(err)
+	}
+}
