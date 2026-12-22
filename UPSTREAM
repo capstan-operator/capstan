@@ -1,7 +1,7 @@
 repository: https://github.com/laravel/go-framework
-version: v0.4.0
-commit: 1ba7bf639dea2990463fa07234d5fb8378c37027
-date: 2026-12-16T15:47:00Z
+version: v0.5.0
+commit: 3d3bdf82ab65f12043e4e67ca4ea929e4edaf9aa
+date: 2026-12-22T15:41:27Z
 paths:
   console
   date
@@ -41,6 +41,7 @@ rewrite:
   scripted test input from laraveltest, prompts => scripted test input, prompts
   in place of a person, as laraveltest's => in place of a person, as scripted test input's
   // laraveltest.AnswerSearch. Search returns => // an input with an AnswerSearch method. Search returns
+  chosen with lang.WithLocale => chosen with WithLocale
 drop:
   console/prompt.go ConfirmToProceed
 checksums:
@@ -56,5 +57,5 @@ checksums:
   internal/fake sha256:f5b4902eafb9d53da0fbdaa173cbeec3500c9838ad7b30e6372de0cc7aba417c
   internal/cause sha256:5d9eb155c97f304a4804a1328450fa94c321c7f9e9250e717cc38e37c9f5078d
   internal/telemetry sha256:f763c3e165b462c63b2e275f9e9140ce848e3f9ced8e76ce3f032f06e6f61d19
-  internal/values sha256:4969ed297dbd5445a14d1ace8e9a7f2e3e151bd9e48ecc20ef85075d007fb1ec
+  internal/values sha256:be5de7756bb0fb1e1e69e45f63ecce1e08f483d5517d946c3e477a26eb04a7e6
   internal/symbol sha256:eab83c0f1c328dadef460e147e661168a9c28e1f071d1428209be25d38603837
