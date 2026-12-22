@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/crdify/pkg/config"
 	"sigs.k8s.io/crdify/pkg/validations"
 	"sigs.k8s.io/crdify/pkg/validations/crd/existingfieldremoval"
@@ -66,7 +67,7 @@ func (s *structure) Compare(a, b *apiextensionsv1.JSONSchemaProps) validations.C
 
 func validationsAdded(old, current apiextensionsv1.ValidationRules) error {
 	same := func(x, y apiextensionsv1.ValidationRule) bool {
-		return x.Rule == y.Rule && x.Reason == y.Reason && x.FieldPath == y.FieldPath && x.OptionalOldSelf == y.OptionalOldSelf
+		return x.Rule == y.Rule && ptr.Equal(x.Reason, y.Reason) && x.FieldPath == y.FieldPath && ptr.Equal(x.OptionalOldSelf, y.OptionalOldSelf)
 	}
 	var added []string
 	for _, rule := range current {

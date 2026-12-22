@@ -406,3 +406,59 @@ func TestAMutateHandlerDefaultingAFieldInAnOmittedNestedStructGivesAPatchThatApp
 		t.Fatalf("patched object = %s", got)
 	}
 }
+
+func TestABuiltInWebhookOnTheWatchedNamespaceThatIsTheOperatorNamespaceMatchesNothingAndFailsTheBuild(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *corev1.ConfigMap) error { return nil }).WhereLabel("guard", "on")
+	})
+
+	_, _, err := webhookConfigurations(opts, deployment{service: "caches", namespace: "team", watchNamespace: "team"}.withDefaults(opts))
+
+	if err == nil || !strings.Contains(err.Error(), "would match nothing") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAWebhookOnAClusterScopedKindWithOnlyANamespaceLabelFailsTheBuild(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *corev1.Node) error { return nil }).WhereNamespaceLabel("team", "a")
+	})
+
+	_, _, err := WebhookConfigurations(opts, "caches", "ops")
+
+	if err == nil || !strings.Contains(err.Error(), "cannot use WhereNamespaceLabel alone") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAWebhookOnANamespaceWithANamespaceLabelStillBuilds(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *corev1.Namespace) error { return nil }).WhereNamespaceLabel("team", "a")
+	})
+
+	if _, _, err := WebhookConfigurations(opts, "caches", "ops"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAWebhookOnAClusterScopedKindFailsTheBuildUnderAWatchNamespace(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *corev1.Node) error { return nil }).WhereLabel("guard", "on")
+	})
+
+	_, _, err := webhookConfigurations(opts, deployment{service: "caches", namespace: "ops", watchNamespace: "team"}.withDefaults(opts))
+
+	if err == nil || !strings.Contains(err.Error(), "cluster-scoped kind") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAWebhookOnAClusterScopedKindBuildsWithoutAWatchNamespace(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *corev1.Node) error { return nil }).WhereLabel("guard", "on")
+	})
+
+	if _, _, err := WebhookConfigurations(opts, "caches", "ops"); err != nil {
+		t.Fatal(err)
+	}
+}

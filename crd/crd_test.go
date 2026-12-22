@@ -499,3 +499,50 @@ func TestAStdlibDurationFieldIsRejectedAndPointsToMetav1Duration(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+type disk struct {
+	Size int    `json:"size"`
+	Tier string `json:"tier"`
+}
+
+func (d *disk) Rules() ruleschema.Rules {
+	return ruleschema.For(d,
+		ruleschema.Field(&d.Size, ruleschema.Min(1), ruleschema.Max(100)),
+		ruleschema.Field(&d.Tier, ruleschema.In("fast", "slow")),
+	)
+}
+
+type volumeSpec struct {
+	Disk disk `json:"disk"`
+}
+
+func (s *volumeSpec) Rules() ruleschema.Rules {
+	return ruleschema.For(s,
+		ruleschema.Field(&s.Disk.Size, ruleschema.Immutable()),
+		ruleschema.Field(&s.Disk.Tier, ruleschema.In("fast", "slow")),
+	)
+}
+
+type volume struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              volumeSpec `json:"spec"`
+}
+
+func (g *volume) DeepCopyObject() runtime.Object { return g }
+
+func TestAnOuterRuleOnANestedFieldKeepsTheMinMaxAndEnumOfTheInnerRules(t *testing.T) {
+	def, err := crd.For(group, &volume{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties["disk"]
+	size, tier := d.Properties["size"], d.Properties["tier"]
+	if size.Minimum == nil || *size.Minimum != 1 || size.Maximum == nil || *size.Maximum != 100 {
+		t.Fatalf("size min/max = %v %v", size.Minimum, size.Maximum)
+	}
+	if len(tier.Enum) != 2 {
+		t.Fatalf("tier enum = %v", tier.Enum)
+	}
+}

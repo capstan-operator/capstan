@@ -209,6 +209,7 @@ type webhookGroup struct {
 	phase           webhookPhase
 	gvk             schema.GroupVersionKind
 	custom          bool
+	clusterScoped   bool
 	operations      []admissionregistrationv1.OperationType
 	objectLabels    map[string]string
 	namespaceLabels map[string]string
@@ -277,11 +278,17 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 			continue
 		}
 
+		scoped := clusterScoped(subject)
+		if scoped && gvk.Kind != "Namespace" && len(w.namespaceLabels) > 0 && len(w.objectLabels) == 0 {
+			errs = append(errs, fmt.Errorf("%s %s handler on the cluster-scoped %s cannot use WhereNamespaceLabel alone, a cluster-scoped object has no namespace, so the webhook would run on every object: add WhereLabel", w.phase, gvk.Kind, gvk.Kind))
+			continue
+		}
+
 		key := strings.Join([]string{string(w.phase), fmt.Sprint(w.effectiveOperations()), gvk.String(), selectorKey(w.objectLabels), selectorKey(w.namespaceLabels)}, "|")
 		g, ok := byKey[key]
 		if !ok {
 			kindKey := string(w.phase) + "|" + gvk.String()
-			g = &webhookGroup{phase: w.phase, gvk: gvk, custom: custom, operations: w.effectiveOperations(), objectLabels: w.objectLabels, namespaceLabels: w.namespaceLabels, index: perKind[kindKey]}
+			g = &webhookGroup{phase: w.phase, gvk: gvk, custom: custom, clusterScoped: scoped, operations: w.effectiveOperations(), objectLabels: w.objectLabels, namespaceLabels: w.namespaceLabels, index: perKind[kindKey]}
 			perKind[kindKey]++
 			byKey[key] = g
 			groups = append(groups, g)
@@ -355,9 +362,31 @@ func watchNamespaceSelector(selector *metav1.LabelSelector, watchNamespace strin
 	return selector
 }
 
+func checkWebhookScope(groups []*webhookGroup, target deployment) error {
+	if target.watchNamespace == "" {
+		return nil
+	}
+	var errs []error
+	for _, g := range groups {
+		if g.clusterScoped {
+			errs = append(errs, fmt.Errorf("--watch-namespace cannot be used: the %s %s webhook is on a cluster-scoped kind, which no namespace holds", g.phase, g.gvk.Kind))
+
+			continue
+		}
+		if !g.custom && target.watchNamespace == target.namespace {
+			errs = append(errs, fmt.Errorf("--watch-namespace=%s is the operator namespace: the %s %s webhook skips that namespace, so it would match nothing", target.watchNamespace, g.phase, g.gvk.Kind))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 func webhookConfigurations(opts Options, target deployment) (*admissionregistrationv1.ValidatingWebhookConfiguration, *admissionregistrationv1.MutatingWebhookConfiguration, error) {
 	groups, err := webhookGroups(opts)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := checkWebhookScope(groups, target); err != nil {
 		return nil, nil, err
 	}
 	labels := map[string]string{"app.kubernetes.io/name": opts.Name}

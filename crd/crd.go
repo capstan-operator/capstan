@@ -323,11 +323,14 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 	c := f.Constraints()
 	switch field.Type {
 	case "array":
-		field.MinItems, field.MaxItems = toInt(c.Min), toInt(c.Max)
+		keepSet(&field.MinItems, toInt(c.Min))
+		keepSet(&field.MaxItems, toInt(c.Max))
 	case "string":
-		field.MinLength, field.MaxLength = toInt(c.Min), toInt(c.Max)
+		keepSet(&field.MinLength, toInt(c.Min))
+		keepSet(&field.MaxLength, toInt(c.Max))
 	default:
-		field.Minimum, field.Maximum = c.Min, c.Max
+		keepSet(&field.Minimum, c.Min)
+		keepSet(&field.Maximum, c.Max)
 	}
 	if c.Pattern != "" {
 		field.Pattern = c.Pattern
@@ -337,7 +340,10 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 		if err != nil {
 			return err
 		}
-		field.Enum = append(field.Enum, apiextensionsv1.JSON{Raw: raw})
+		value := apiextensionsv1.JSON{Raw: raw}
+		if !slices.ContainsFunc(field.Enum, func(e apiextensionsv1.JSON) bool { return string(e.Raw) == string(value.Raw) }) {
+			field.Enum = append(field.Enum, value)
+		}
 	}
 	if c.HasDefault {
 		raw, err := json.Marshal(c.Default)
@@ -388,6 +394,12 @@ func hasChildDefault(p props) bool {
 	}
 
 	return false
+}
+
+func keepSet[T any](dst **T, v *T) {
+	if v != nil {
+		*dst = v
+	}
 }
 
 func toInt(n *float64) *int64 {
