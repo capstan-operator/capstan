@@ -335,6 +335,9 @@ func constrain(parent *props, name string, field *props, f ruleschema.FieldRules
 	if c.Pattern != "" {
 		field.Pattern = c.Pattern
 	}
+	if len(c.In) > 0 {
+		field.Enum = nil
+	}
 	for _, v := range c.In {
 		raw, err := json.Marshal(v)
 		if err != nil {

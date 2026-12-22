@@ -494,6 +494,9 @@ func (r *reconciler) next(req reconcile.Request, result *Result, tr *traceRun) r
 	notReady := result.memberDown || result.overridesNotReady()
 	switch {
 	case result.requeueAfter > 0:
+		if !notReady {
+			r.limiter().Forget(req)
+		}
 		tr.cause(result.requeueAfter, NextRequeueAfter)
 
 		return reconcile.Result{RequeueAfter: result.requeueAfter}
@@ -549,7 +552,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		patchBase := obj.DeepCopyObject().(client.Object)
 		controllerutil.RemoveFinalizer(obj, r.finalizer)
 		spanCtx, end := startFinalizerSpan(ctx, obj, "remove")
-		err := r.client.Patch(spanCtx, obj, client.MergeFrom(patchBase))
+		err := r.client.Patch(spanCtx, obj, client.MergeFromWithOptions(patchBase, client.MergeFromWithOptimisticLock{}))
 		end(err)
 		if err != nil {
 			return reconcile.Result{}, attempt.request.redactor.error(fmt.Errorf("remove finalizer %s: %w", r.finalizer, err))

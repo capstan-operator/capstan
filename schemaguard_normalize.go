@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"encoding/json"
 	"slices"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -50,11 +51,31 @@ func refreshParentDefault(child *schemaProps) {
 }
 
 func dropAddedDefault(child, before *schemaProps) {
-	if before == nil || child.Type != "object" || before.Type != "object" || len(before.Properties) != 0 || before.AdditionalProperties != nil || isTrue(before.XPreserveUnknownFields) || before.Default != nil || child.Default == nil {
+	if before == nil || child.Type != "object" || before.Type != "object" || before.AdditionalProperties != nil || isTrue(before.XPreserveUnknownFields) || child.Default == nil {
 		return
 	}
-	if value, err := crdprops.ChildDefaults(*child); err == nil && value != nil && string(value.Raw) == string(child.Default.Raw) {
-		child.Default = nil
+	generated, err := crdprops.ChildDefaults(*child)
+	if err != nil || generated == nil || string(generated.Raw) != string(child.Default.Raw) {
+		return
+	}
+	var values map[string]json.RawMessage
+	if json.Unmarshal(generated.Raw, &values) != nil {
+		return
+	}
+	for name := range values {
+		if _, released := before.Properties[name]; !released {
+			delete(values, name)
+		}
+	}
+	if len(values) == 0 {
+		if before.Default == nil {
+			child.Default = nil
+		}
+
+		return
+	}
+	if raw, err := json.Marshal(values); err == nil {
+		child.Default = &apiextensionsv1.JSON{Raw: raw}
 	}
 }
 
