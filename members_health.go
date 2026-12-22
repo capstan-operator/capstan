@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
@@ -47,12 +49,12 @@ func (r *memberRegistry) watchHealth(ctx context.Context) {
 	for {
 		select {
 		case <-ticker.C:
-			flipped, recovered := r.probeAll(ctx, up)
-			if flipped {
+			wentDown, recovered := r.probeAll(ctx, up)
+			if wentDown {
 				r.resyncAll()
 			}
 			for _, m := range recovered {
-				catching.start(m.name, func() { r.catchUp(ctx, m) })
+				catching.start(m.name, func() { r.catchUp(m) })
 			}
 		case <-ctx.Done():
 			return
@@ -81,7 +83,7 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 	reachable := map[string]bool{}
 	for name, m := range connected {
 		wg.Go(func() {
-			ok := m.reachable(ctx) == nil
+			ok := m.answers(ctx) == nil
 			mu.Lock()
 			reachable[name] = ok
 			mu.Unlock()
@@ -89,7 +91,7 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 	}
 	wg.Wait()
 
-	flipped := false
+	wentDown := false
 	var recovered []*member
 	for name, ok := range reachable {
 		was, known := up[name]
@@ -98,9 +100,11 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 		}
 		up[name] = ok
 		if was != ok {
-			flipped = true
+			connected[name].catching.Store(true)
 			if ok {
 				recovered = append(recovered, connected[name])
+			} else {
+				wentDown = true
 			}
 			slog.InfoContext(ctx, "member reachability changed", "member", name, "reachable", ok)
 		}
@@ -110,7 +114,7 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 		return false, nil
 	}
 
-	return flipped, recovered
+	return wentDown, recovered
 }
 
 type catchUps struct {
@@ -138,20 +142,24 @@ func (c *catchUps) start(name string, run func()) {
 	}()
 }
 
-func (r *memberRegistry) catchUp(ctx context.Context, m *member) {
+func (r *memberRegistry) catchUp(m *member) {
+	ctx := cmp.Or(m.ctx, r.ctx)
 	waitCtx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
+	var wg sync.WaitGroup
 	for _, p := range r.plans() {
-		err := wait.PollUntilContextCancel(waitCtx, memberCatchUpPoll, true, func(ctx context.Context) (bool, error) {
-			return r.cachesAgree(ctx, m, p), nil
+		wg.Go(func() {
+			err := wait.PollUntilContextCancel(waitCtx, memberCatchUpPoll, true, func(ctx context.Context) (bool, error) {
+				return r.cachesAgree(ctx, m, p), nil
+			})
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "a member cache did not catch up with its API server, resyncing anyway", "member", m.name, "kind", p.typ)
+			}
 		})
-		if err != nil {
-			slog.WarnContext(ctx, "a member cache did not catch up with its API server, resyncing anyway", "member", m.name, "kind", p.typ)
-
-			break
-		}
 	}
+	wg.Wait()
 	if ctx.Err() == nil {
+		m.catching.Store(false)
 		r.resyncAll()
 	}
 }
@@ -179,6 +187,9 @@ func (r *memberRegistry) cachesAgree(ctx context.Context, m *member, p *memberPl
 			scoped = append(slices.Clone(opts), client.InNamespace(ns))
 		}
 		live, err := r.versionsIn(ctx, m.cluster.GetAPIReader(), gvk, p, scoped)
+		if apierrors.IsForbidden(err) || meta.IsNoMatchError(err) {
+			return true
+		}
 		if err != nil {
 			return false
 		}
