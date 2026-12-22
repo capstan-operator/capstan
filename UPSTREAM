@@ -1,7 +1,7 @@
 repository: https://github.com/laravel/go-framework
-version: v0.3.0-70-g30fc230
-commit: 30fc230a60f7c3db7cef75092b979404a664e66a
-date: 2026-12-13T14:53:09-06:00
+version: v0.4.0
+commit: 1ba7bf639dea2990463fa07234d5fb8378c37027
+date: 2026-12-16T15:47:00Z
 paths:
   console
   date
@@ -37,10 +37,14 @@ rewrite:
   using laraveltest.Travel or laraveltest.Freeze. => using operatortest.Cluster.Travel or operatortest.Cluster.FreezeTime.
   client created by laravel.New for an application. => client that operator.NewContext creates for an operator.
   *laraveltest.Client, whose Context => *operatortest.Operator, whose Context
+  unit of work owned by Laravel (a request, command, job, scheduled task, tick, background task, or client.Context() in a test) => unit of work owned by Capstan (a reconcile, webhook, command, scheduled task, or the test operator's Context())
+  scripted test input from laraveltest, prompts => scripted test input, prompts
+  in place of a person, as laraveltest's => in place of a person, as scripted test input's
+  // laraveltest.AnswerSearch. Search returns => // an input with an AnswerSearch method. Search returns
 drop:
   console/prompt.go ConfirmToProceed
 checksums:
-  console sha256:d4fdf3dee736fcfef90aea2ade2b9672d48916d62012960763c40db631f613af
+  console sha256:596066d87d37646630edd2292f8329c22891885aa3a5f0a2ee925f7988119334
   date sha256:449e017754d52c10c1567d0fc714eb66bc4f31be66e257581e39569d01ca4502
   process sha256:8f7c34ca5e7447773e413122c175460d09b2c91bb345585ee79095115c927f90
   httpclient sha256:0a3c7f185bc1120f1e8acaa9e70521f8ef95de4610a59e631cce176e02c739aa
@@ -48,7 +52,7 @@ checksums:
   tracing sha256:ebe1831fec78be4e58401df4e8a26e906995c37286e3ebc1e84fb6a3cda7239e
   log sha256:2a4386a69d078c5d7a44519dbfd1367a8f8ad04c1310c9d142f8d5cc981673ca
   internal/terminal sha256:cd6923a963ca3031b75062b1944de0a1e41740e3786a74d23143911a2d354105
-  internal/scope sha256:42d97c1e80f248d80c915e12d0daec3e85a935f5df76eac80896ac921ff4927b
+  internal/scope sha256:f991f3643a1abfb6fde928dc1359cbb4cf34550024bf9fe5b5e204d7a47e8bea
   internal/fake sha256:f5b4902eafb9d53da0fbdaa173cbeec3500c9838ad7b30e6372de0cc7aba417c
   internal/cause sha256:5d9eb155c97f304a4804a1328450fa94c321c7f9e9250e717cc38e37c9f5078d
   internal/telemetry sha256:f763c3e165b462c63b2e275f9e9140ce848e3f9ced8e76ce3f032f06e6f61d19
