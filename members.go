@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -97,6 +98,8 @@ type member struct {
 	discovery discovery.ServerVersionInterface
 	logs      LogReader
 	cancel    context.CancelFunc
+	ctx       context.Context
+	catching  atomic.Bool
 	err       error
 }
 
@@ -306,6 +309,13 @@ func (r *memberRegistry) upsert(obj any) {
 	r.dropAttempts(secret.Name, name)
 	old := r.members[name]
 	pending := r.attempts[name]
+	if holder := heldBy(old, pending, secret.Name); holder != "" {
+		r.mu.Unlock()
+		r.relinquish(displaced, secret.Name)
+		slog.ErrorContext(r.ctx, "a second Secret carries the label of a member that another Secret serves, it is ignored", "member", name, "secret", secret.Name, "serving", holder)
+
+		return
+	}
 	if (old != nil && old.secret == secret.Name && old.version == secret.ResourceVersion) || (pending != nil && pending.secret == secret.Name && pending.version == secret.ResourceVersion) {
 		r.mu.Unlock()
 		r.relinquish(displaced, secret.Name)
@@ -329,6 +339,17 @@ func (r *memberRegistry) upsert(obj any) {
 
 	r.relinquish(displaced, secret.Name)
 	go r.establish(secret, att, keep, tracked)
+}
+
+func heldBy(old *member, pending *memberAttempt, secret string) string {
+	if old != nil && old.secret != secret {
+		return old.secret
+	}
+	if pending != nil && pending.secret != secret {
+		return pending.secret
+	}
+
+	return ""
 }
 
 func (r *memberRegistry) dropAttempts(secret, except string) {
@@ -531,7 +552,7 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) (*member, b
 		return m, true
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
-	m.cluster, m.discovery, m.logs, m.cancel = cl, probe, logs, cancel
+	m.cluster, m.discovery, m.logs, m.cancel, m.ctx = cl, probe, logs, cancel, ctx
 	go func() { _ = cl.Start(ctx) }()
 	go r.engage(ctx, m)
 
@@ -717,6 +738,17 @@ func (m *member) stop() {
 }
 
 func (m *member) reachable(ctx context.Context) error {
+	if err := m.answers(ctx); err != nil {
+		return err
+	}
+	if m.catching.Load() {
+		return errMemberCatchingUp
+	}
+
+	return nil
+}
+
+func (m *member) answers(ctx context.Context) error {
 	if m.err != nil {
 		return m.err
 	}
@@ -727,6 +759,8 @@ func (m *member) reachable(ctx context.Context) error {
 		return err
 	})
 }
+
+var errMemberCatchingUp = errors.New("the member cache is catching up with its API server")
 
 var errMemberUnknown = errors.New("no Secret holds the kubeconfig of this member")
 

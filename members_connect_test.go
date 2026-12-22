@@ -1,8 +1,10 @@
 package operator
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -421,4 +423,64 @@ func TestAMemberWhoseDiscoveryStallsFailsToConnectWithinTheMemberTimeout(t *test
 	case <-time.After(3 * time.Second):
 		t.Fatal("the connection waits on a stalled discovery with no limit")
 	}
+}
+
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.String()
+}
+
+func TestASecondSecretForAMemberIsLoggedAndIgnoredWhileTheFirstRetriesAnEditAndTakesOverWhenTheFirstIsDeleted(t *testing.T) {
+	logs := &lockedBuffer{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	old, next, spare := newFakeMemberAPI(t), newFakeMemberAPI(t), newFakeMemberAPI(t)
+	registry := connectedRegistry(t, 300*time.Millisecond)
+	first := memberSecretNamed(registry, "member-eu-1", "1", old.kubeconfig())
+	second := memberSecretNamed(registry, "member-eu-2", "1", spare.kubeconfig())
+	registry.secrets = listOnly{list: func(_ context.Context, list client.ObjectList, _ ...client.ListOption) error {
+		list.(*corev1.SecretList).Items = []corev1.Secret{*second}
+
+		return nil
+	}}
+	registry.upsert(first)
+	serving := awaitMember(t, registry, "connected", func(m *member) bool { return m.err == nil })
+	slow := memberSecretNamed(registry, "member-eu-1", "2", []byte(strings.ReplaceAll(string(old.kubeconfig()), old.server.URL, hangingServer(t))))
+	registry.upsert(slow)
+
+	registry.upsert(second)
+
+	registry.mu.RLock()
+	pending := registry.attempts["eu"]
+	registry.mu.RUnlock()
+	if pending == nil || pending.secret != "member-eu-1" {
+		t.Fatalf("the retry of the first Secret was replaced: %+v", pending)
+	}
+	if got := logs.String(); !strings.Contains(got, "member-eu-1") || !strings.Contains(got, "member-eu-2") || !strings.Contains(got, "level=ERROR") {
+		t.Fatalf("log = %q", got)
+	}
+	registry.upsert(memberSecretNamed(registry, "member-eu-1", "3", next.kubeconfig()))
+	edited := awaitMember(t, registry, "served the edited Secret", func(m *member) bool { return m != serving && m.err == nil && m.version == "3" })
+	if edited.secret != "member-eu-1" {
+		t.Fatalf("served by %s", edited.secret)
+	}
+
+	registry.remove(memberSecretNamed(registry, "member-eu-1", "3", nil))
+
+	awaitMember(t, registry, "taken over by the second Secret", func(m *member) bool { return m.secret == "member-eu-2" && m.err == nil })
 }
