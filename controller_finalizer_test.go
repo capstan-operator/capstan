@@ -3,14 +3,17 @@ package operator
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -42,6 +45,48 @@ func TestAFinalizerThatReturnsNotReadyWithAnErrorIsRetriedWithBackoff(t *testing
 
 	if err != nil || res.RequeueAfter <= 0 {
 		t.Fatalf("result = %+v, err = %v, want a backoff requeue", res, err)
+	}
+}
+
+func TestAFinalizerThatFailsWithMemberUnreachableIsRequeued(t *testing.T) {
+	rec, req := finalizingReconciler(t, func(*Request, *corev1.ConfigMap) *Result {
+		return NotReady(memberUnreachable, "member gone")
+	}, deletingSubject())
+
+	res, err := rec.run(t.Context(), req, nil)
+
+	if err != nil || res.RequeueAfter <= 0 {
+		t.Fatalf("result = %+v, err = %v, want a backoff requeue", res, err)
+	}
+}
+
+func TestAddingTheFinalizerKeepsOneAnotherControllerAddedAfterTheReadAndRequeues(t *testing.T) {
+	rec, req := finalizingReconciler(t, func(*Request, *corev1.ConfigMap) *Result { return nil },
+		&corev1.ConfigMap{Name: "x", Namespace: "default"})
+	inner := rec.client
+	rec.client = interceptor.NewClient(inner.(client.WithWatch), interceptor.Funcs{
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			other := &corev1.ConfigMap{}
+			if err := c.Get(ctx, req.NamespacedName, other); err != nil {
+				return err
+			}
+			other.Finalizers = append(other.Finalizers, "other/finalizer")
+			if err := c.Update(ctx, other); err != nil {
+				return err
+			}
+
+			return c.Patch(ctx, obj, patch, opts...)
+		},
+	})
+
+	res, err := rec.run(t.Context(), req, nil)
+
+	stored := &corev1.ConfigMap{}
+	if getErr := inner.Get(t.Context(), req.NamespacedName, stored); getErr != nil {
+		t.Fatal(getErr)
+	}
+	if err != nil || res.RequeueAfter <= 0 || !slices.Equal(stored.Finalizers, []string{"other/finalizer"}) {
+		t.Fatalf("result = %+v, err = %v, finalizers = %v", res, err, stored.Finalizers)
 	}
 }
 
@@ -149,5 +194,66 @@ func TestACoreKindWithoutAnyNameRefusesToRegisterAFinalizer(t *testing.T) {
 	}
 	if _, err := finalizerPrefix(core, "", "", false); err != nil {
 		t.Fatalf("err = %v, want none when no finalizer is needed", err)
+	}
+}
+
+func TestRecordingMembersKeepsAFinalizerAnotherControllerAddedAfterTheReadAndFailsWithAConflict(t *testing.T) {
+	stored := &corev1.ConfigMap{Name: "x", Namespace: "default"}
+	rec, req := finalizingReconciler(t, func(*Request, *corev1.ConfigMap) *Result { return nil }, stored)
+	inner := rec.client
+	rec.members = &memberRegistry{keys: memberKeysOf("caches")}
+	rec.memberFinalizer = "caches/members"
+	rec.client = interceptor.NewClient(inner.(client.WithWatch), interceptor.Funcs{
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			other := &corev1.ConfigMap{}
+			if err := c.Get(ctx, req.NamespacedName, other); err != nil {
+				return err
+			}
+			other.Finalizers = append(other.Finalizers, "other/finalizer")
+			if err := c.Update(ctx, other); err != nil {
+				return err
+			}
+
+			return c.Patch(ctx, obj, patch, opts...)
+		},
+	})
+	subject := &corev1.ConfigMap{}
+	if err := inner.Get(t.Context(), req.NamespacedName, subject); err != nil {
+		t.Fatal(err)
+	}
+
+	err := rec.setMemberState(t.Context(), subject, subject.DeepCopy(), []string{"eu-1"}, 0)
+
+	got := &corev1.ConfigMap{}
+	if getErr := inner.Get(t.Context(), req.NamespacedName, got); getErr != nil {
+		t.Fatal(getErr)
+	}
+	if !apierrors.IsConflict(err) || !slices.Equal(got.Finalizers, []string{"other/finalizer"}) {
+		t.Fatalf("err = %v, finalizers = %v", err, got.Finalizers)
+	}
+}
+
+func TestRecordingMembersHandsTheNewResourceVersionToLaterWrites(t *testing.T) {
+	rec, req := finalizingReconciler(t, func(*Request, *corev1.ConfigMap) *Result { return nil },
+		&corev1.ConfigMap{Name: "x", Namespace: "default"})
+	rec.members = &memberRegistry{keys: memberKeysOf("caches")}
+	rec.memberFinalizer = "caches/members"
+	subject := &corev1.ConfigMap{}
+	if err := rec.client.Get(t.Context(), req.NamespacedName, subject); err != nil {
+		t.Fatal(err)
+	}
+	before := subject.DeepCopy()
+	read := subject.ResourceVersion
+
+	if err := rec.setMemberState(t.Context(), subject, before, []string{"eu-1"}, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	got := &corev1.ConfigMap{}
+	if err := rec.client.Get(t.Context(), req.NamespacedName, got); err != nil {
+		t.Fatal(err)
+	}
+	if subject.ResourceVersion == read || subject.ResourceVersion != got.ResourceVersion || before.ResourceVersion != got.ResourceVersion {
+		t.Fatalf("read %s, subject %s, before %s, stored %s", read, subject.ResourceVersion, before.ResourceVersion, got.ResourceVersion)
 	}
 }

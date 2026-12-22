@@ -250,6 +250,15 @@ func (r *reconciler) gvkOf() schema.GroupVersionKind {
 }
 
 func (r *reconciler) run(ctx context.Context, req reconcile.Request, tr *traceRun) (reconcile.Result, error) {
+	res, err := r.runOnce(ctx, req, tr)
+	if apierrors.IsConflict(err) {
+		return reconcile.Result{RequeueAfter: r.limiter().When(req)}, nil
+	}
+
+	return res, err
+}
+
+func (r *reconciler) runOnce(ctx context.Context, req reconcile.Request, tr *traceRun) (reconcile.Result, error) {
 	obj := r.binding.newSubject()
 	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -350,7 +359,7 @@ func (r *reconciler) addFinalizer(ctx context.Context, obj client.Object) error 
 	before := obj.DeepCopyObject().(client.Object)
 	controllerutil.AddFinalizer(obj, r.finalizer)
 	spanCtx, end := startFinalizerSpan(ctx, obj, "add")
-	err := r.client.Patch(spanCtx, obj, client.MergeFrom(before))
+	err := r.client.Patch(spanCtx, obj, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 	end(err)
 	if err != nil {
 		return fmt.Errorf("add finalizer %s: %w", r.finalizer, err)
@@ -533,7 +542,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		return reconcile.Result{}, err
 	}
 	if err := r.remove(ctx, result.deleted, tr); err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, attempt.request.redactor.error(err)
 	}
 
 	if result.released {
@@ -543,7 +552,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		err := r.client.Patch(spanCtx, obj, client.MergeFrom(patchBase))
 		end(err)
 		if err != nil {
-			return reconcile.Result{}, fmt.Errorf("remove finalizer %s: %w", r.finalizer, err)
+			return reconcile.Result{}, attempt.request.redactor.error(fmt.Errorf("remove finalizer %s: %w", r.finalizer, err))
 		}
 		r.limiter().Forget(req)
 
@@ -557,8 +566,9 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 		final = &computed
 	}
 	if err := r.storeStatus(ctx, attempt.request, attempt.before, obj, final); err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, attempt.request.redactor.error(err)
 	}
+	result.noteMemberDown(nil)
 
 	return r.next(req, result, tr), nil
 }
@@ -884,6 +894,7 @@ func (r *reconciler) patchOne(ctx context.Context, subject, obj client.Object, g
 	obj.GetObjectKind().SetGroupVersionKind(gvk)
 	obj.SetManagedFields(nil)
 	obj.SetResourceVersion(existing.GetResourceVersion())
+	obj.SetUID(existing.GetUID())
 	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(subjectFieldManager(r.fieldManager, subject)), client.ForceOwnership); err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil

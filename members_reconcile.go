@@ -331,13 +331,15 @@ func (r *reconciler) setMemberState(ctx context.Context, subject, before client.
 		action = "add"
 	}
 	spanCtx, end := startFinalizerSpan(ctx, patched, action)
-	err := r.client.Patch(spanCtx, patched, client.MergeFrom(base))
+	err := r.client.Patch(spanCtx, patched, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
 	end(err)
 	if err != nil {
 		return fmt.Errorf("set finalizer %s: %w", r.memberFinalizer, err)
 	}
 	apply(subject)
 	apply(before)
+	subject.SetResourceVersion(patched.GetResourceVersion())
+	before.SetResourceVersion(patched.GetResourceVersion())
 
 	return nil
 }
