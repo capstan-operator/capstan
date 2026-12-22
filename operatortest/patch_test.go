@@ -121,7 +121,7 @@ func TestAPrunedResultWithANotReadyOverrideDeletesNothing(t *testing.T) {
 	handler := func(_ *operator.Request, cache *fixture.Cache) *operator.Result {
 		cache.Status.Seen = fmt.Sprint(cache.Spec.Replicas)
 
-		return operator.Apply().NotReadyf("OnHold", "waiting")
+		return operator.Apply().NotReady("OnHold", "waiting")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Owns[corev1.ConfigMap]() })
 	cluster.Create(cache(1))

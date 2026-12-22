@@ -285,7 +285,7 @@ The tests still expect the old message. The factory gives `spec.greet` the value
 
 ```go
 // controllers/greeting/reconcile_test.go
-if subject.Status.Message != "Hello world" || ready == nil || !ready.Ready {
+if subject.Status.Message != "Hello world" || ready == nil || ready.Status != "True" {
 	t.Errorf("Status.Message = %q, Readiness() = %+v, want Hello world and ready", subject.Status.Message, ready)
 }
 ```

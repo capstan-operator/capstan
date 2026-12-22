@@ -54,7 +54,7 @@ func (s *CacheSpec) Rules() opschema.Rules {
 
 func Reconcile(_ *operator.Request, cache *Cache) *operator.Result {
 	if cache.Spec.Freeze {
-		return operator.Apply().NotReadyf("Frozen", "nothing is applied")
+		return operator.Apply().NotReady("Frozen", "nothing is applied")
 	}
 	cache.Status.Seen = cache.Name
 	cache.Status.Replicas = cache.Spec.Replicas
@@ -71,7 +71,7 @@ func Reconcile(_ *operator.Request, cache *Cache) *operator.Result {
 		},
 	})
 	if cache.Spec.Hold {
-		return result.NotReadyf("OnHold", "held by %s", cache.Name)
+		return result.NotReady("OnHold", "held by %s", cache.Name)
 	}
 
 	return result

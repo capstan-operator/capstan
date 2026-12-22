@@ -22,7 +22,7 @@ func statefulSet(replicas, ready int32) *appsv1.StatefulSet {
 }
 
 func TestReadyWhenEveryObjectIsCurrent(t *testing.T) {
-	got, err := computeReady([]client.Object{statefulSet(2, 2), &corev1.Service{}})
+	got, _, err := computeReadyDetail([]client.Object{statefulSet(2, 2), &corev1.Service{}})
 
 	if err != nil || got.status != metav1.ConditionTrue || got.reason != "Ready" {
 		t.Fatalf("verdict = %+v, err = %v", got, err)
@@ -30,7 +30,7 @@ func TestReadyWhenEveryObjectIsCurrent(t *testing.T) {
 }
 
 func TestProgressingCarriesTheKstatusMessageOfTheObjectInProgress(t *testing.T) {
-	got, err := computeReady([]client.Object{statefulSet(3, 1)})
+	got, _, err := computeReadyDetail([]client.Object{statefulSet(3, 1)})
 
 	if err != nil || got.status != metav1.ConditionFalse || got.reason != "Progressing" || got.message != "StatefulSet sessions: Ready: 1/3" {
 		t.Fatalf("verdict = %+v, err = %v", got, err)
@@ -47,7 +47,7 @@ func TestFailedOutranksProgressing(t *testing.T) {
 		}},
 	}
 
-	got, err := computeReady([]client.Object{statefulSet(3, 0), deadline})
+	got, _, err := computeReadyDetail([]client.Object{statefulSet(3, 0), deadline})
 
 	if err != nil || got.reason != "Failed" {
 		t.Fatalf("verdict = %+v, err = %v", got, err)
@@ -57,7 +57,7 @@ func TestFailedOutranksProgressing(t *testing.T) {
 func TestAnExplicitReadinessReplacesTheComputedVerdict(t *testing.T) {
 	computed := verdict{status: metav1.ConditionTrue, reason: "Ready"}
 
-	got := computed.withOverride(&Readiness{Reason: "OnHold", Message: "paused"})
+	got := computed.withOverride(&metav1.Condition{Status: metav1.ConditionFalse, Reason: "OnHold", Message: "paused"})
 
 	if got.status != metav1.ConditionFalse || got.reason != "OnHold" || got.message != "paused" {
 		t.Fatalf("verdict = %+v", got)
@@ -70,16 +70,6 @@ func TestAnExplicitUnknownReadinessProducesConditionUnknown(t *testing.T) {
 	got := computed.withOverride(Apply().Unknown("BackendDown", "timeout after %ds", 5).Readiness())
 
 	if got.status != metav1.ConditionUnknown || got.reason != "BackendDown" || got.message != "timeout after 5s" {
-		t.Fatalf("verdict = %+v", got)
-	}
-}
-
-func TestWithOverrideFallsBackToReadyBoolWhenStatusIsEmpty(t *testing.T) {
-	computed := verdict{status: metav1.ConditionFalse, reason: "Progressing"}
-
-	got := computed.withOverride(&Readiness{Ready: true, Reason: "Done", Message: "ok"})
-
-	if got.status != metav1.ConditionTrue || got.reason != "Done" || got.message != "ok" {
 		t.Fatalf("verdict = %+v", got)
 	}
 }

@@ -177,7 +177,7 @@ if err != nil {
 	return operator.Fail(err)
 }
 if team.Spec.Quota.CPU.Cmp(settings.Spec.MaxCPU) > 0 {
-	return operator.NotReadyf("QuotaTooLarge", "quota.cpu %s is above the limit of %s", team.Spec.Quota.CPU.String(), settings.Spec.MaxCPU.String())
+	return operator.NotReady("QuotaTooLarge", "quota.cpu %s is above the limit of %s", team.Spec.Quota.CPU.String(), settings.Spec.MaxCPU.String())
 }
 ```
 

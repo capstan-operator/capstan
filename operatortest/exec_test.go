@@ -17,7 +17,7 @@ import (
 func probe(r *operator.Request, cache *fixture.Cache) *operator.Result {
 	out, err := r.Exec(cache.Name+"-0", "cache", "pg_isready", "-U", "postgres")
 	if err != nil {
-		return operator.NotReadyf("ExecFailed", "%v", err)
+		return operator.NotReady("ExecFailed", "%v", err)
 	}
 	cache.Status.Seen = strings.TrimSpace(out)
 

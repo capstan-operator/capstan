@@ -16,7 +16,7 @@ func TestItSetsTheStatusMessageAndIsReady(t *testing.T) {
 	outcome := operatortest.Reconcile(t, [[.Lower]].Reconcile, [[.TestVar]])
 
 	ready := outcome.Result.Readiness()
-	if [[.TestVar]].Status.Message != "world" || ready == nil || !ready.Ready {
+	if [[.TestVar]].Status.Message != "world" || ready == nil || ready.Status != "True" {
 		t.Errorf("Status.Message = %q, Readiness() = %+v, want world and ready", [[.TestVar]].Status.Message, ready)
 	}
 }

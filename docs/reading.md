@@ -103,7 +103,7 @@ if err != nil {
 	return operator.NotReady("SecretUnreadable", err)
 }
 if secret == nil {
-	return operator.NotReadyf("SecretMissing", "secret %s does not exist", team.Spec.PullSecret)
+	return operator.NotReady("SecretMissing", "secret %s does not exist", team.Spec.PullSecret)
 }
 ```
 
@@ -136,7 +136,7 @@ Use `r.Exists` when you need a yes or a no.
 ```go
 // controllers/team/reconcile.go
 if !r.Exists[rbacv1.ClusterRole]("edit") {
-	return operator.NotReadyf("ClusterRoleMissing", "cluster role edit does not exist")
+	return operator.NotReady("ClusterRoleMissing", "cluster role edit does not exist")
 }
 ```
 

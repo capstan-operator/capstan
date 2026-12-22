@@ -39,12 +39,12 @@ func Reconcile(r *operator.Request, box *v1.Sandbox) *operator.Result {
 
 	if date.IsPast(r, expires) {
 		return operator.Apply(deployment(box, 0)).
-			NotReadyf("Expired", "expired %s, scaled to zero", date.ForHumans(r, expires))
+			NotReady("Expired", "expired %s, scaled to zero", date.ForHumans(r, expires))
 	}
 
 	result := operator.Apply(deployment(box, 1)).RequeueAfter(expires.Sub(date.Now(r)))
 	if waited := r.ReadyDuration("Progressing"); waited > 10*time.Minute {
-		result.NotReadyf("Progressing", "still starting after %s", date.DurationForHumans(waited))
+		result.NotReady("Progressing", "still starting after %s", date.DurationForHumans(waited))
 	}
 
 	return result
