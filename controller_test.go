@@ -240,3 +240,35 @@ func namespacedCoreMapper() meta.RESTMapper {
 
 	return mapper
 }
+
+func TestASubjectRelabeledOutOfItsFilterStillReachesTheController(t *testing.T) {
+	binding := (&Binding{}).Matching("env=prod")
+	inside := &corev1.ConfigMap{Name: "web", Labels: map[string]string{"env": "prod"}}
+	outside := &corev1.ConfigMap{Name: "web", Labels: map[string]string{"env": "dev"}}
+	update := binding.admitted().Update
+
+	if !update(event.UpdateEvent{ObjectOld: inside, ObjectNew: outside}) {
+		t.Fatal("the relabel out of the filter was dropped")
+	}
+	if update(event.UpdateEvent{ObjectOld: outside, ObjectNew: outside}) {
+		t.Fatal("an update of a subject that never matched was admitted")
+	}
+}
+
+func TestAMemberReadErrorBecomesAReadyConditionAndKeepsTheEventsOfTheResult(t *testing.T) {
+	subject := &corev1.ConfigMap{Name: "web", Namespace: "caches"}
+	request := NewRequest(subject)
+	request.noteErr(NotReadyError(memberUnknown, "member eu-1: no Secret holds the kubeconfig of this member"))
+	result := Apply().Event(Normal, "Planned", "going on")
+	rec := &reconciler{binding: (&Binding{}).Members(), client: fake.NewClientBuilder().WithRESTMapper(namespacedCoreMapper()).Build()}
+
+	err := rec.validateResult(request, subject, result)
+
+	got := result.Readiness()
+	if err != nil || got == nil || got.Status != metav1.ConditionFalse || got.Reason != memberUnknown {
+		t.Fatalf("err = %v, readiness = %v", err, got)
+	}
+	if events := result.Events(); len(events) != 1 || events[0].Reason != "Planned" {
+		t.Fatalf("events = %v", events)
+	}
+}
