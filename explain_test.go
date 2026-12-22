@@ -648,3 +648,15 @@ func TestExplainOfAKindTwoGroupsShareAsksForTheGroupInsteadOfPickingOne(t *testi
 		t.Fatalf("with the group: code=%d body=%s", rec.Code, rec.Body)
 	}
 }
+
+func TestABuiltInClusterScopedSubjectIsNotNamespaced(t *testing.T) {
+	opts := Options{Name: "nodes", Controllers: func(c *Router, _ *Config) {
+		c.Reconcile(func(*Request, *corev1.Node) *Result { return nil })
+	}}
+
+	kinds, err := explainKindsOf(opts)
+
+	if err != nil || len(kinds) != 1 || kinds[0].Namespaced {
+		t.Fatalf("kinds=%+v err=%v", kinds, err)
+	}
+}

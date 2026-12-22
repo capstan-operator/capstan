@@ -18,7 +18,12 @@ type T struct {
 	cleanups []func()
 }
 
-func New(tb testing.TB) *T { return &T{TB: tb} }
+func New(tb testing.TB) *T {
+	t := &T{TB: tb}
+	tb.Cleanup(t.Finish)
+
+	return t
+}
 
 func (t *T) Helper() {}
 
@@ -54,7 +59,8 @@ func (t *T) Run(fn func()) {
 
 func (t *T) Finish() {
 	t.mu.Lock()
-	cleanups := slices.Clone(t.cleanups)
+	cleanups := t.cleanups
+	t.cleanups = nil
 	t.mu.Unlock()
 	for _, f := range slices.Backward(cleanups) {
 		f()
