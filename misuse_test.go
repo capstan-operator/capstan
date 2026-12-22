@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -14,13 +15,13 @@ func TestNotReadyWithANilErrorStillReportsNotReadyWithAnEmptyMessage(t *testing.
 	result := NotReady("Broken", nil)
 
 	got := result.Readiness()
-	if got.Ready || got.Reason != "Broken" || got.Message != "" {
+	if got.Status != metav1.ConditionFalse || got.Reason != "Broken" || got.Message != "" {
 		t.Fatalf("readiness = %+v, want NotReady Broken with no message", got)
 	}
 }
 
 func TestNotReadyWithANilErrorRecordsAMisuse(t *testing.T) {
-	want := `NotReady("Broken", nil) has no error: pass the error, or use NotReadyf`
+	want := `NotReady("Broken", nil) has no error or format: pass the error or a format string`
 
 	if got := NotReady("Broken", nil).Misuse(); got != want {
 		t.Fatalf("Misuse() = %q, want %q", got, want)

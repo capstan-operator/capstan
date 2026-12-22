@@ -15,7 +15,7 @@ import (
 const readyAfterNotReady = `Ready("Counted") after NotReady("OnHold") is ignored, NotReady wins: return early instead`
 
 func readyAfterHold(_ *operator.Request, cache *fixture.Cache) *operator.Result {
-	return operator.Apply().NotReadyf("OnHold", "held by %s", cache.Name).Ready("Counted", "ok")
+	return operator.Apply().NotReady("OnHold", "held by %s", cache.Name).Ready("Counted", "ok")
 }
 
 func TestOutcomeFailsWhenAResultCallsReadyAfterNotReady(t *testing.T) {
@@ -23,7 +23,7 @@ func TestOutcomeFailsWhenAResultCallsReadyAfterNotReady(t *testing.T) {
 
 	ft.Run(func() {
 		operatortest.Reconcile(ft, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
-			return operator.Apply().NotReadyf("OnHold", "held").Ready("Counted", "ok")
+			return operator.Apply().NotReady("OnHold", "held").Ready("Counted", "ok")
 		}, subject())
 	})
 
@@ -45,7 +45,7 @@ func TestAClusterRunFailsWhenAReconcileCallsReadyAfterNotReady(t *testing.T) {
 	}
 }
 
-const nilError = `NotReady("OnHold", nil) has no error: pass the error, or use NotReadyf`
+const nilError = `NotReady("OnHold", nil) has no error or format: pass the error or a format string`
 
 func TestOutcomeFailsWhenAResultCallsNotReadyWithANilError(t *testing.T) {
 	ft := tbtest.New(t)

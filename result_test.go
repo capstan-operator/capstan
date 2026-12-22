@@ -11,12 +11,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 func TestNotReadyWinsOverReadyInAnyCallOrder(t *testing.T) {
 	results := map[string]*Result{
-		"ready then not ready": Apply().Ready("Done", "ok").NotReadyf("Waiting", "not yet"),
-		"not ready then ready": Apply().NotReadyf("Waiting", "not yet").Ready("Done", "ok"),
+		"ready then not ready": Apply().Ready("Done", "ok").NotReady("Waiting", "not yet"),
+		"not ready then ready": Apply().NotReady("Waiting", "not yet").Ready("Done", "ok"),
 	}
 
 	for name, result := range results {
@@ -39,9 +40,9 @@ func TestOnlyAnApplyThatIsReadyAndNotKeptPrunes(t *testing.T) {
 		"apply with nothing":       {Apply(), true},
 		"apply with a ready":       {Apply().Ready("Done", "ok"), true},
 		"apply kept":               {Apply().Keep(), false},
-		"apply not ready":          {Apply().NotReadyf("Waiting", "not yet"), false},
+		"apply not ready":          {Apply().NotReady("Waiting", "not yet"), false},
 		"apply unknown":            {Apply().Unknown("Down", "no answer"), false},
-		"not ready":                {NotReadyf("Waiting", "not yet"), false},
+		"not ready":                {NotReady("Waiting", "not yet"), false},
 		"patch":                    {Patch(&corev1.Service{}), false},
 		"apply then patch":         {Apply().Patch(&corev1.Service{}), true},
 		"apply detached":           {ApplyDetached(&corev1.Secret{}), false},
@@ -65,7 +66,7 @@ func TestOnlyAnApplyThatIsReadyAndNotKeptPrunes(t *testing.T) {
 
 func TestNotReadyTakesAnErrorOrAFormat(t *testing.T) {
 	fromError := NotReady("Unavailable", errors.New("backend down")).Readiness()
-	fromFormat := NotReadyf("Unavailable", "%d of %d pods", 1, 3).Readiness()
+	fromFormat := NotReady("Unavailable", "%d of %d pods", 1, 3).Readiness()
 
 	if fromError.Message != "backend down" || fromFormat.Message != "1 of 3 pods" {
 		t.Fatalf("messages = %q and %q", fromError.Message, fromFormat.Message)
@@ -183,8 +184,9 @@ func TestNotReadyRetriesWithBackoffOnlyWhenGivenAnError(t *testing.T) {
 		retry  bool
 	}{
 		"error":                  {NotReady("Down", errors.New("backend down")), true},
-		"format":                 {NotReadyf("Down", "backend %s", "down"), false},
-		"error then format":      {NotReady("Down", errors.New("x")).NotReadyf("Down", "y"), false},
+		"format":                 {NotReady("Down", "backend %s", "down"), false},
+		"error then format":      {NotReady("Down", errors.New("x")).NotReady("Down", "y"), false},
+		"wrong argument type":    {NotReady("Down", 42), true},
 		"error then unknown":     {NotReady("Down", errors.New("x")).Unknown("Down", "y"), false},
 		"method form with error": {Apply().NotReady("Down", errors.New("x")), true},
 	}
@@ -192,5 +194,49 @@ func TestNotReadyRetriesWithBackoffOnlyWhenGivenAnError(t *testing.T) {
 		if c.result.retry != c.retry {
 			t.Errorf("%s: retry = %v, want %v", name, c.result.retry, c.retry)
 		}
+	}
+}
+
+func TestNotReadyWithAnErrorRetriesWithBackoffAndAFormatWaitsForAWatch(t *testing.T) {
+	r := &reconciler{binding: &Binding{}}
+	req := reconcile.Request{}
+
+	fromError := r.next(req, NotReady("Down", errors.New("backend down")), nil)
+	fromFormat := r.next(req, NotReady("Down", "%d pods", 1), nil)
+
+	if fromError.RequeueAfter <= 0 || fromFormat.RequeueAfter != 0 {
+		t.Fatalf("error requeues after %v, format after %v", fromError.RequeueAfter, fromFormat.RequeueAfter)
+	}
+}
+
+func TestRequeueAfterOverridesTheRetryOfNotReady(t *testing.T) {
+	r := &reconciler{binding: &Binding{}}
+	req := reconcile.Request{}
+
+	withError := r.next(req, NotReady("Down", errors.New("x")).RequeueAfter(time.Minute), nil)
+	withFormat := r.next(req, NotReady("Down", "x").RequeueAfter(time.Minute), nil)
+
+	if withError.RequeueAfter != time.Minute || withFormat.RequeueAfter != time.Minute {
+		t.Fatalf("requeue after %v and %v, want a minute", withError.RequeueAfter, withFormat.RequeueAfter)
+	}
+}
+
+func TestNotReadyWithAnArgumentThatIsNeitherAnErrorNorAFormatIsReported(t *testing.T) {
+	result := NotReady("Down", 42)
+
+	want := `NotReady("Down", int) takes an error or a format string`
+	if got := result.Misuse(); got != want {
+		t.Fatalf("Misuse() = %q, want %q", got, want)
+	}
+	if got := result.Readiness(); got.Status != metav1.ConditionFalse || got.Reason != "Down" {
+		t.Fatalf("readiness = %+v", got)
+	}
+}
+
+func TestNotReadyWithAnErrorAndArgsReportsTheIgnoredArgs(t *testing.T) {
+	result := NotReady("Down", errors.New("x"), 1)
+
+	if result.Misuse() == "" || result.Readiness().Message != "x" {
+		t.Fatalf("misuse = %q, readiness = %+v", result.Misuse(), result.Readiness())
 	}
 }

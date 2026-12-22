@@ -16,7 +16,7 @@ var held = operator.Gauge("operatortest_held", "Caches on hold.", "cache")
 
 func readyUnlessHeld(r *operator.Request, cache *fixture.Cache) *operator.Result {
 	if cache.Spec.Hold {
-		return operator.Apply().NotReadyf("OnHold", "held by %s", cache.Name)
+		return operator.Apply().NotReady("OnHold", "held by %s", cache.Name)
 	}
 	held.With(r, cache.Name).Set(1)
 
@@ -146,7 +146,7 @@ func TestAnOutcomeAssertsReadyWithTheReasonOfTheResult(t *testing.T) {
 
 func TestAnOutcomeAssertsNotReadyWithTheReasonOfTheResult(t *testing.T) {
 	outcome := operatortest.Reconcile(t, func(*operator.Request, *fixture.Cache) *operator.Result {
-		return operator.Apply().NotReadyf("OnHold", "held")
+		return operator.Apply().NotReady("OnHold", "held")
 	}, cache(1))
 
 	outcome.AssertNotReady("OnHold")
@@ -155,7 +155,7 @@ func TestAnOutcomeAssertsNotReadyWithTheReasonOfTheResult(t *testing.T) {
 func TestAnOutcomeAssertReadyFailsWhenTheResultIsNotReadyAndShowsItsMessage(t *testing.T) {
 	ft := tbtest.New(t)
 	outcome := operatortest.Reconcile(ft, func(*operator.Request, *fixture.Cache) *operator.Result {
-		return operator.Apply().NotReadyf("OnHold", "held")
+		return operator.Apply().NotReady("OnHold", "held")
 	}, cache(1))
 
 	ft.Run(func() { outcome.AssertReady("OnHold") })

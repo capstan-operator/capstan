@@ -30,14 +30,6 @@ type Event struct {
 	Message string
 }
 
-// Readiness is an explicit Ready condition set by a handler.
-type Readiness struct {
-	Status  metav1.ConditionStatus
-	Ready   bool
-	Reason  string
-	Message string
-}
-
 // Result is what a reconcile function wants done.
 type Result struct {
 	applied      []client.Object
@@ -45,7 +37,7 @@ type Result struct {
 	patched      []client.Object
 	deleted      []client.Object
 	toMembers    []memberObjects
-	readiness    *Readiness
+	readiness    *metav1.Condition
 	events       []Event
 	requeueAfter time.Duration
 	applies      bool
@@ -91,16 +83,10 @@ func Delete(objs ...client.Object) *Result {
 	return &Result{deleted: objs}
 }
 
-// NotReady returns a Result that changes nothing but writes Ready=False with the reason and the message of err.
-// The subject also retries with backoff.
-func NotReady(reason string, err error) *Result {
-	return (&Result{}).NotReady(reason, err)
-}
-
-// NotReadyf returns a Result that changes nothing but writes Ready=False with the reason and a formatted message.
-// The subject waits for a watch event.
-func NotReadyf(reason, format string, args ...any) *Result {
-	return (&Result{}).NotReadyf(reason, format, args...)
+// NotReady returns a Result that changes nothing but writes Ready=False with the reason and a message.
+// An error argument gives its message and retries with backoff. A format string with args waits for a watch event.
+func NotReady(reason string, errOrFormat any, args ...any) *Result {
+	return (&Result{}).NotReady(reason, errOrFormat, args...)
 }
 
 // Unknown returns a Result that changes nothing but writes Ready=Unknown with reason and formatted message.
@@ -228,9 +214,8 @@ func Fail(err error) *Result {
 	}
 
 	c := cond.Condition()
-	res := &Result{readiness: &Readiness{
+	res := &Result{readiness: &metav1.Condition{
 		Status:  c.Status,
-		Ready:   c.Status == metav1.ConditionTrue,
 		Reason:  c.Reason,
 		Message: c.Message,
 	}}
@@ -269,9 +254,8 @@ func (r *Result) Ready(reason, format string, args ...any) *Result {
 	if r.readiness != nil && r.readiness.Status != metav1.ConditionTrue {
 		return r
 	}
-	r.readiness = &Readiness{
+	r.readiness = &metav1.Condition{
 		Status:  metav1.ConditionTrue,
-		Ready:   true,
 		Reason:  reason,
 		Message: sprintf(format, args...),
 	}
@@ -279,31 +263,36 @@ func (r *Result) Ready(reason, format string, args ...any) *Result {
 	return r
 }
 
-// NotReady overrides the computed Ready condition with a false one that carries the message of err.
-// The subject also retries with backoff, unless RequeueAfter is set.
-func (r *Result) NotReady(reason string, err error) *Result {
-	r.retry = true
-	if err == nil {
-		r.misuses = append(r.misuses, fmt.Sprintf("NotReady(%q, nil) has no error: pass the error, or use NotReadyf", reason))
+// NotReady overrides the computed Ready condition with a false one.
+// An error argument gives the message and retries with backoff. A format string with args waits for a watch event.
+// RequeueAfter overrides both.
+func (r *Result) NotReady(reason string, errOrFormat any, args ...any) *Result {
+	switch v := errOrFormat.(type) {
+	case error:
+		r.retry = true
+		if len(args) > 0 {
+			r.misuses = append(r.misuses, fmt.Sprintf("NotReady(%q, err, args...) ignores the args: pass a format string to format a message", reason))
+		}
 
-		return r.notReady(reason, "")
+		return r.notReady(reason, plain(v))
+	case string:
+		r.retry = false
+
+		return r.notReady(reason, sprintf(v, args...))
+	case nil:
+		r.retry = true
+		r.misuses = append(r.misuses, fmt.Sprintf("NotReady(%q, nil) has no error or format: pass the error or a format string", reason))
+	default:
+		r.retry = true
+		r.misuses = append(r.misuses, fmt.Sprintf("NotReady(%q, %T) takes an error or a format string", reason, errOrFormat))
 	}
 
-	return r.notReady(reason, plain(err))
-}
-
-// NotReadyf overrides the computed Ready condition with a false one that carries a formatted message.
-// The subject waits for a watch event.
-func (r *Result) NotReadyf(reason, format string, args ...any) *Result {
-	r.retry = false
-
-	return r.notReady(reason, sprintf(format, args...))
+	return r.notReady(reason, "")
 }
 
 func (r *Result) notReady(reason, message string) *Result {
-	r.readiness = &Readiness{
+	r.readiness = &metav1.Condition{
 		Status:  metav1.ConditionFalse,
-		Ready:   false,
 		Reason:  reason,
 		Message: message,
 	}
@@ -314,9 +303,8 @@ func (r *Result) notReady(reason, message string) *Result {
 // Unknown overrides the computed Ready condition with an unknown one.
 func (r *Result) Unknown(reason, format string, args ...any) *Result {
 	r.retry = false
-	r.readiness = &Readiness{
+	r.readiness = &metav1.Condition{
 		Status:  metav1.ConditionUnknown,
-		Ready:   false,
 		Reason:  reason,
 		Message: sprintf(format, args...),
 	}
@@ -416,7 +404,7 @@ func (r *Result) Deleted() []client.Object { return r.deleted }
 func (r *Result) Misuse() string { return strings.Join(r.misuses, "; ") }
 
 // Readiness returns the explicit Ready condition, or nil when none was set.
-func (r *Result) Readiness() *Readiness { return r.readiness }
+func (r *Result) Readiness() *metav1.Condition { return r.readiness }
 
 // Err returns the error recorded by Fail for requeue with backoff, or nil.
 func (r *Result) Err() error {

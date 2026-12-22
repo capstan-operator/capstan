@@ -26,10 +26,10 @@ func settingsMap(name, value string) *corev1.ConfigMap {
 func readColor(r *operator.Request, s *fixture.Cache) *operator.Result {
 	cm, err := r.GetKind(configMapKind, "theme")
 	if err != nil {
-		return operator.NotReadyf("ReadFailed", "%v", err)
+		return operator.NotReady("ReadFailed", "%v", err)
 	}
 	if cm == nil {
-		return operator.NotReadyf("ThemeMissing", "no theme")
+		return operator.NotReady("ThemeMissing", "no theme")
 	}
 	color, _, _ := unstructured.NestedString(cm.Object, "data", "color")
 	s.Status.Seen = color
@@ -40,7 +40,7 @@ func readColor(r *operator.Request, s *fixture.Cache) *operator.Result {
 func countTagged(r *operator.Request, s *fixture.Cache) *operator.Result {
 	items, err := r.ListKind(configMapKind, map[string]string{"tier": "web"})
 	if err != nil {
-		return operator.NotReadyf("ReadFailed", "%v", err)
+		return operator.NotReady("ReadFailed", "%v", err)
 	}
 	s.Status.Seen = fmt.Sprint(len(items))
 
@@ -122,7 +122,7 @@ func TestAKindThatNoResourceServesFailsNamingTheKind(t *testing.T) {
 	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		_, err := r.GetKind(unknownKind, "x")
 		if err != nil {
-			return operator.NotReadyf("ReadFailed", "%v", err)
+			return operator.NotReady("ReadFailed", "%v", err)
 		}
 
 		return operator.Apply()

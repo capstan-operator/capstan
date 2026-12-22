@@ -26,7 +26,7 @@ A reconcile never writes to the cluster. It returns an `operator.Result` that sa
 // controllers/team/reconcile.go
 func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	if ns := r.Owned[corev1.Namespace](); ns != nil && ns.Status.Phase == corev1.NamespaceTerminating {
-		return operator.NotReadyf("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
+		return operator.NotReady("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
 	}
 	team.Status.Namespace = namespaceName(team.Name)
 
@@ -104,7 +104,7 @@ if _, err := services.From(r).Members(r, team.Name); err != nil {
 }
 ```
 
-The message of `NotReady` is an error, and the message of `NotReadyf` is a format with its arguments. `NotReady` wins when a result also has `Ready`, in any call order. `Ready` after `NotReady` fails the test in `operatortest`: return early instead. A result that is not ready deletes nothing.
+The message of `NotReady` is an error, or a format with its arguments. `NotReady` wins when a result also has `Ready`, in any call order. `Ready` after `NotReady` fails the test in `operatortest`: return early instead. A result that is not ready deletes nothing.
 
 With an error, the framework retries with backoff. With a format, it waits for a change to the objects. Use the format for a state that you know a user must fix.
 
@@ -215,13 +215,13 @@ if r.IsReady() && !r.HasSpecChanged() {
 | `operator.To(member, objs...)` | Applies the objects to a member cluster, tracks them and computes `Ready` |
 | `operator.Patch(objs...)` | Applies only the fields you set, on objects that exist |
 | `operator.Delete(objs...)` | Deletes the objects, and skips the ones that are gone |
-| `operator.NotReady(reason, err)` | Writes `Ready=False` with the error, and changes nothing else. `NotReadyf(reason, format, args...)` writes a formatted message |
+| `operator.NotReady(reason, err)` | Writes `Ready=False` with the error, and changes nothing else. `operator.NotReady(reason, format, args...)` writes a formatted message |
 | `operator.Unknown(reason, format, args...)` | Writes `Ready=Unknown`, and changes nothing else |
 | `operator.RequeueAfter(d)` | Runs the reconcile again after `d` |
 | `operator.Release()` | Removes the finalizer in a `Finalize` function |
 | `operator.Fail(err)` | Writes the condition of the error, or retries with backoff |
 
-Chain these calls on a result: `Ready`, `NotReady`, `NotReadyf`, `Unknown`, `Warn`, `Event`, `Patch`, `To`, `Keep`, `RequeueAfter` and `Release`. To learn about `Fail`, read [Error Handling](errors.md). To apply objects to member clusters with `To`, read [Multiple clusters](multicluster.md#applying-objects-to-members).
+Chain these calls on a result: `Ready`, `NotReady`, `Unknown`, `Warn`, `Event`, `Patch`, `To`, `Keep`, `RequeueAfter` and `Release`. To learn about `Fail`, read [Error Handling](errors.md). To apply objects to member clusters with `To`, read [Multiple clusters](multicluster.md#applying-objects-to-members).
 
 <a name="testing-results"></a>
 ## Testing results
@@ -236,7 +236,7 @@ func TestATeamInATerminatingNamespaceAppliesNothingAndIsNotReadyNamespaceTermina
 	outcome := operatortest.Reconcile(t, team.Reconcile, factory.Team(), operatortest.WithOwned(terminating))
 
 	ready := outcome.Result.Readiness()
-	if len(outcome.Result.Applied()) != 0 || ready == nil || ready.Ready || ready.Reason != "NamespaceTerminating" {
+	if len(outcome.Result.Applied()) != 0 || ready == nil || ready.Status == "True" || ready.Reason != "NamespaceTerminating" {
 		t.Errorf("Applied() = %d objects, Readiness() = %+v, want none applied and reason NamespaceTerminating", len(outcome.Result.Applied()), ready)
 	}
 }

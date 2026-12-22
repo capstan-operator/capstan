@@ -56,7 +56,7 @@ The `Controllers` field of `operator.Options` keeps its name. `capstan make:reso
 operator.NotReady("Frozen", "nothing is applied")
 operator.NotReady("Failed", err)
 // after
-operator.NotReadyf("Frozen", "nothing is applied")
+NotReadyf("Frozen", "nothing is applied")
 operator.NotReady("Failed", err)
 ```
 
@@ -177,3 +177,35 @@ What to do: the compiler names each call that is wrong. Create the objects with 
 `r.Exec` and `r.Logs` read the pod in the namespace of the subject. The fake of `cluster.Pod(name)` now answers for the pod of that name in the test namespace only, as the real call would. Before, it answered for a pod of that name in any namespace.
 
 What to do: give the subject the test namespace, or fake the pod with `operatortest.WithExec` and `operatortest.WithLogs`, which answer in any namespace.
+
+### `NotReadyf` is gone, `NotReady` takes an error or a format
+
+**Search for:** `NotReadyf(`.
+
+```go
+// before
+return NotReadyf("Frozen", "nothing is applied")
+return operator.Apply(sts).NotReadyf("Waiting", "%d pods", n)
+// after
+return operator.NotReady("Frozen", "nothing is applied")
+return operator.Apply(sts).NotReady("Waiting", "%d pods", n)
+```
+
+`NotReady(reason, errOrFormat, args...)` is the only form, on `operator` and on a result. An error retries with backoff. A format string waits for a watch event. `RequeueAfter` overrides both. Any other argument type, or a `nil`, is reported as a misuse.
+
+What to do: rename each `NotReadyf` to `NotReady`. A call with an error does not change.
+
+### `Result.Readiness()` returns a `metav1.Condition`
+
+**Search for:** `.Readiness()`, the `Readiness` type.
+
+```go
+// before
+if got := result.Readiness(); got != nil && !got.Ready { ... }
+// after
+if got := result.Readiness(); got != nil && got.Status != metav1.ConditionTrue { ... }
+```
+
+The `Readiness` type and its `Ready` field are removed. `Readiness()` returns `*metav1.Condition`, with `Status`, `Reason` and `Message`, or `nil` when the result sets no `Ready`.
+
+What to do: replace a read of `Ready` with a check of `Status == metav1.ConditionTrue`.

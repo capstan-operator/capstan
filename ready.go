@@ -25,12 +25,6 @@ type verdict struct {
 	message string
 }
 
-func computeReady(objs []client.Object) (verdict, error) {
-	v, _, err := computeReadyDetail(objs)
-
-	return v, err
-}
-
 func computeReadyDetail(objs []client.Object) (verdict, []objectStatus, error) {
 	var provisioning, progressing, failed []string
 	details := make([]objectStatus, 0, len(objs))
@@ -69,18 +63,10 @@ func computeReadyDetail(objs []client.Object) (verdict, []objectStatus, error) {
 	return verdict{metav1.ConditionTrue, reasonReady, fmt.Sprintf("%d applied objects are current", len(objs))}, details, nil
 }
 
-func (v verdict) withOverride(r *Readiness) verdict {
-	if r == nil {
+func (v verdict) withOverride(c *metav1.Condition) verdict {
+	if c == nil {
 		return v
 	}
-	condStatus := r.Status
-	if condStatus == "" {
-		if r.Ready {
-			condStatus = metav1.ConditionTrue
-		} else {
-			condStatus = metav1.ConditionFalse
-		}
-	}
 
-	return verdict{condStatus, r.Reason, r.Message}
+	return verdict{c.Status, c.Reason, c.Message}
 }

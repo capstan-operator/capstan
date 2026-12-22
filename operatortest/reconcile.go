@@ -141,8 +141,8 @@ func (o *Outcome) assertReadiness(ready bool, reason string) {
 
 		return
 	}
-	if got.Ready != ready || got.Reason != reason {
-		o.t.Fatalf("the result sets ready=%t with reason %q and message %q, want ready=%t with reason %q", got.Ready, got.Reason, got.Message, ready, reason)
+	if gotReady := got.Status == metav1.ConditionTrue; gotReady != ready || got.Reason != reason {
+		o.t.Fatalf("the result sets ready=%t with reason %q and message %q, want ready=%t with reason %q", gotReady, got.Reason, got.Message, ready, reason)
 	}
 }
 

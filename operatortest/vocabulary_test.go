@@ -62,7 +62,7 @@ func TestDeleteRemovesAnObjectTheSubjectDoesNotOwn(t *testing.T) {
 
 func TestDeleteOfAnObjectThatIsAlreadyGoneIsNotAnError(t *testing.T) {
 	handler := func(_ *operator.Request, _ *fixture.Cache) *operator.Result {
-		return operator.Delete(&corev1.ConfigMap{Name: "gone"}).NotReadyf("Cleaned", "nothing to delete")
+		return operator.Delete(&corev1.ConfigMap{Name: "gone"}).NotReady("Cleaned", "nothing to delete")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
 
@@ -169,7 +169,7 @@ func TestANotReadyResultUnderEveryRetriesWithBackoffInsteadOfEveryDelay(t *testi
 	handler := func(*operator.Request, *fixture.Cache) *operator.Result {
 		runs.Add(1)
 
-		return operator.NotReadyf("Waiting", "not yet")
+		return operator.NotReady("Waiting", "not yet")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler).Every(time.Hour) })
 
@@ -202,7 +202,7 @@ func TestANotReadyResultWithAFormatWaitsForAWatchEventInsteadOfRetrying(t *testi
 	handler := func(*operator.Request, *fixture.Cache) *operator.Result {
 		runs.Add(1)
 
-		return operator.NotReadyf("Waiting", "backend is %s", "down")
+		return operator.NotReady("Waiting", "backend is %s", "down")
 	}
 	cluster := cachesWith(t, func(c *operator.Router) { c.Reconcile(handler) })
 

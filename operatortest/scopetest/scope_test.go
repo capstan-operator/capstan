@@ -153,7 +153,7 @@ func TestPrunedIsEmptyWhenTheResultDoesNotPrune(t *testing.T) {
 	results := map[string]*operator.Result{
 		"applies nothing":      operator.RequeueAfter(time.Minute),
 		"keeps":                operator.Apply().Keep(),
-		"is not ready":         operator.Apply().NotReadyf("Waiting", "not yet"),
+		"is not ready":         operator.Apply().NotReady("Waiting", "not yet"),
 		"detaches its objects": operator.ApplyDetached(&corev1.ConfigMap{Name: "x", Namespace: "gone"}),
 	}
 

@@ -34,7 +34,7 @@ if err != nil {
 
 | Situation | Return | The user sees | The framework |
 |---|---|---|---|
-| The user must fix something | `operator.NotReadyf(reason, format, args...)` | `Ready=False` with your message | Waits for a change |
+| The user must fix something | `operator.NotReady(reason, format, args...)` | `Ready=False` with your message | Waits for a change |
 | An outside call failed, and a retry may work | `operator.NotReady(reason, err)` | `Ready=False` with the error | Retries with backoff |
 | An error that carries a condition | `operator.Fail(err)` | The condition of the error | Waits, or retries after the delay it sets |
 | Something unexpected | `operator.Fail(err)` | Nothing changes | Retries with backoff, and logs the error |
@@ -48,7 +48,7 @@ Use `operator.NotReady` for a failure that you understand. It writes `Ready=Fals
 ```go
 // controllers/certificate/reconcile.go
 if len(cert.Spec.DNSNames) == 0 {
-	return operator.NotReadyf("NoDNSNames", "spec.dnsNames is empty")
+	return operator.NotReady("NoDNSNames", "spec.dnsNames is empty")
 }
 ```
 
@@ -166,7 +166,7 @@ The framework replaces each value it read from a Secret, or wrote into a Secret,
 
 ```go
 // controllers/certificate/reconcile.go
-return operator.NotReadyf("OrderRejected", "the ACME server rejected the key %s", key)
+return operator.NotReady("OrderRejected", "the ACME server rejected the key %s", key)
 ```
 
 ```text
@@ -197,7 +197,7 @@ func TestACertificateWithoutNamesIsNotReadyNoDNSNames(t *testing.T) {
 	outcome := operatortest.Reconcile(t, certificate.Reconcile, cert, operatortest.WithServices(&services.Services{}))
 
 	ready := outcome.Result.Readiness()
-	if ready == nil || ready.Ready || ready.Reason != "NoDNSNames" || ready.Message != "spec.dnsNames is empty" {
+	if ready == nil || ready.Status == "True" || ready.Reason != "NoDNSNames" || ready.Message != "spec.dnsNames is empty" {
 		t.Errorf("Readiness() = %+v, want reason NoDNSNames and message %q", ready, "spec.dnsNames is empty")
 	}
 }

@@ -30,7 +30,7 @@ func TestFinalizerAddsHoldsWithStatusAndEventThenReleasesOnDelete(t *testing.T) 
 			cache.Status.Seen = "draining"
 
 			return operator.Apply().
-				NotReadyf("Deleting", "waiting for external cleanup").
+				NotReady("Deleting", "waiting for external cleanup").
 				Event(operator.Normal, "CleanupPending", "waiting for %s", cache.Name).
 				RequeueAfter(50 * time.Millisecond)
 		}
@@ -121,12 +121,12 @@ func TestRequestGetReadsScopedObjectAndReturnsNilWhenMissing(t *testing.T) {
 	handler := func(r *operator.Request, cache *fixture.Cache) *operator.Result {
 		sec, err := r.Get[corev1.Secret]("creds")
 		if err != nil {
-			return operator.Apply().NotReadyf("GetFailed", "%v", err)
+			return operator.Apply().NotReady("GetFailed", "%v", err)
 		}
 		if sec == nil {
 			cache.Status.Seen = "missing"
 
-			return operator.Apply().NotReadyf("Waiting", "secret missing").RequeueAfter(50 * time.Millisecond)
+			return operator.Apply().NotReady("Waiting", "secret missing").RequeueAfter(50 * time.Millisecond)
 		}
 		cache.Status.Seen = string(sec.Data["token"])
 
@@ -152,7 +152,7 @@ func TestRequestGetReadsScopedObjectAndReturnsNilWhenMissing(t *testing.T) {
 func TestRequestGetOfUndeclaredKindReturnsError(t *testing.T) {
 	handler := func(r *operator.Request, _ *fixture.Cache) *operator.Result {
 		if _, err := r.Get[corev1.Secret]("creds"); err != nil {
-			return operator.Apply().NotReadyf("GetFailed", "%v", err)
+			return operator.Apply().NotReady("GetFailed", "%v", err)
 		}
 
 		return operator.Apply()
