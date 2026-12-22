@@ -50,7 +50,7 @@ func explainKindsOf(opts Options) ([]explainKind, error) {
 		if err != nil {
 			return nil, notRegistered(subject, err)
 		}
-		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: crd.ScopeOf(subject) != crd.Cluster}
+		kind := explainKind{Kind: gvk.Kind, Group: gvk.Group, Plural: crd.Resource(gvk.Kind), Namespaced: !clusterScoped(subject)}
 		if s, ok := any(subject).(shortNamer); ok {
 			kind.Short = s.ShortNames()
 		}

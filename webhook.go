@@ -287,7 +287,7 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 		key := strings.Join([]string{string(w.phase), fmt.Sprint(w.effectiveOperations()), gvk.String(), selectorKey(w.objectLabels), selectorKey(w.namespaceLabels)}, "|")
 		g, ok := byKey[key]
 		if !ok {
-			kindKey := string(w.phase) + "|" + gvk.String()
+			kindKey := string(w.phase) + "|" + gvk.GroupKind().String()
 			g = &webhookGroup{phase: w.phase, gvk: gvk, custom: custom, clusterScoped: scoped, operations: w.effectiveOperations(), objectLabels: w.objectLabels, namespaceLabels: w.namespaceLabels, index: perKind[kindKey]}
 			perKind[kindKey]++
 			byKey[key] = g

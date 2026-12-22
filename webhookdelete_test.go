@@ -17,6 +17,8 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
+	autoscalingv1 "k8s.io/api/autoscaling/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -396,5 +398,22 @@ func TestAnEventForATerminatingNamespaceIsCreatedInTheOperatorNamespace(t *testi
 
 	if got := sink.recorded(); len(got) != 1 || !slices.Equal(sink.namespaces, []string{"ops"}) {
 		t.Fatalf("events = %+v in %v", got, sink.namespaces)
+	}
+}
+
+func TestTwoVersionsOfOneKindGetDistinctWebhookNames(t *testing.T) {
+	opts := webhookOptionsFor(func(c *Router) {
+		c.Validate(func(_ *Request, _, _ *autoscalingv1.HorizontalPodAutoscaler) error { return nil }).WhereLabel("guard", "on")
+		c.Validate(func(_ *Request, _, _ *autoscalingv2.HorizontalPodAutoscaler) error { return nil }).WhereLabel("guard", "on")
+	})
+
+	cfg := validatingConfigOf(t, opts)
+
+	var names []string
+	for _, wh := range cfg.Webhooks {
+		names = append(names, wh.Name)
+	}
+	if diff := cmp.Diff([]string{"horizontalpodautoscaler.autoscaling.caches", "horizontalpodautoscaler-2.autoscaling.caches"}, names); diff != "" {
+		t.Fatalf("names mismatch (-want +got):\n%s", diff)
 	}
 }
