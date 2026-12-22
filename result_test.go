@@ -240,3 +240,46 @@ func TestNotReadyWithAnErrorAndArgsReportsTheIgnoredArgs(t *testing.T) {
 		t.Fatalf("misuse = %q, readiness = %+v", result.Misuse(), result.Readiness())
 	}
 }
+
+func TestEveryGetterOfANilResultReturnsAZeroValue(t *testing.T) {
+	var r *Result
+
+	if r.Applied() != nil || r.Detached() != nil || r.Patched() != nil || r.Deleted() != nil || r.AppliedTo("eu-1") != nil {
+		t.Fatal("an object getter returned objects")
+	}
+	if r.Misuse() != "" || r.Readiness() != nil || r.Pruning() || r.Err() != nil || r.Released() || r.Requeue() != 0 || r.Events() != nil {
+		t.Fatal("a getter returned a non-zero value")
+	}
+}
+
+func TestCompleteToUsesTheScopeFunctionOfTheMemberAndCompleteNeverCallsItForToObjects(t *testing.T) {
+	subject := sessions()
+	svc := &corev1.Service{}
+	r := To("eu-1", svc)
+	primaryCalls := 0
+	primary := func(obj runtime.Object) (bool, error) {
+		if _, ok := obj.(*corev1.Service); ok {
+			primaryCalls++
+
+			return false, errors.New("kind unknown to the primary cluster")
+		}
+
+		return everythingButNamespaces(obj)
+	}
+
+	if err := r.Complete(subject, primary); err != nil {
+		t.Fatal(err)
+	}
+	if primaryCalls != 0 || svc.Name != "" {
+		t.Fatalf("Complete touched the To object: scope calls = %d, name = %q", primaryCalls, svc.Name)
+	}
+	if err := r.CompleteTo("eu-1", subject, primary); err == nil {
+		t.Fatal("CompleteTo ignored the scope error of the member")
+	}
+	if err := r.CompleteTo("eu-1", subject, everythingButNamespaces); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Name != subject.Name || svc.Namespace != subject.Namespace || len(svc.Labels) == 0 {
+		t.Fatalf("name = %q, namespace = %q, labels = %v", svc.Name, svc.Namespace, svc.Labels)
+	}
+}

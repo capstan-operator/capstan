@@ -2,20 +2,16 @@ package operatortest
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
-	storagev1 "k8s.io/api/storage/v1"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/capstan-operator/capstan"
-	"github.com/capstan-operator/capstan/crd"
 	"github.com/capstan-operator/capstan/httpclient"
 )
 
@@ -91,6 +87,9 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 	}
 
 	for _, o := range s.owned {
+		if o.GetNamespace() == "" && !operator.IsClusterScoped(o) {
+			o.SetNamespace(subject.GetNamespace())
+		}
 		adopt(subject, o)
 	}
 
@@ -116,6 +115,12 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 	}
 	if err := result.Complete(subject, namespaced); err != nil {
 		t.Fatalf("complete the result: %v", err)
+	}
+
+	for _, member := range result.Members() {
+		if err := result.CompleteTo(member, subject, namespaced); err != nil {
+			t.Fatalf("complete the objects for member %s: %v", member, err)
+		}
 	}
 
 	return &Outcome{t: t, Result: result, owned: s.owned}
@@ -154,7 +159,7 @@ func (o *Outcome) Pruned[U any]() []string {
 		return names
 	}
 	applied := map[string]bool{}
-	for _, obj := range o.Result.Applied() {
+	for _, obj := range slices.Concat(o.Result.Applied(), o.Result.Detached(), o.Result.Patched()) {
 		if _, ok := any(obj).(*U); ok {
 			applied[obj.GetNamespace()+"/"+obj.GetName()] = true
 		}
@@ -245,15 +250,10 @@ func adopt(owner, owned client.Object) {
 }
 
 func namespaced(obj runtime.Object) (bool, error) {
-	switch obj.(type) {
-	case *corev1.Namespace, *corev1.Node, *corev1.PersistentVolume,
-		*rbacv1.ClusterRole, *rbacv1.ClusterRoleBinding, *storagev1.StorageClass,
-		*apiextensionsv1.CustomResourceDefinition:
-		return false, nil
-	}
-	if o, ok := obj.(client.Object); ok && crd.ScopeOf(o) == crd.Cluster {
-		return false, nil
+	o, ok := obj.(client.Object)
+	if !ok {
+		return true, nil
 	}
 
-	return true, nil
+	return !operator.IsClusterScoped(o), nil
 }

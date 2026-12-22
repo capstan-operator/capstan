@@ -207,6 +207,9 @@ func (s scopedAccess) allowObjects(objs []client.Object, verbs ...string) error 
 	return nil
 }
 
+// IsClusterScoped tells whether obj is cluster-scoped: a built-in kind, a CRD or a resource declared cluster-scoped.
+func IsClusterScoped(obj client.Object) bool { return clusterScoped(obj) }
+
 func clusterScoped(obj client.Object) bool {
 	if _, ok := obj.(*apiextensionsv1.CustomResourceDefinition); ok {
 		return true
