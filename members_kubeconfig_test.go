@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -66,23 +65,46 @@ func TestAMemberKubeconfigWithAFileOrPluginCredentialIsRejectedAndNamesTheField(
 }
 
 func TestInsecureMemberKubeconfigIsAcceptedOnlyWhenTheAuthorOptsIn(t *testing.T) {
-	cfg, err := clientcmd.RESTConfigFromKubeConfig(memberKubeconfig("    insecure-skip-tls-verify: true", "    token: t"))
+	raw, err := clientcmd.Load(memberKubeconfig("    insecure-skip-tls-verify: true", "    token: t"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := rejectUnsafeMemberConfig(cfg, true); err != nil {
+	if err := rejectUnsafeMemberConfig(raw, true); err != nil {
 		t.Fatalf("opted in: %v", err)
 	}
-	if err := rejectUnsafeMemberConfig(cfg, false); err == nil {
+	if err := rejectUnsafeMemberConfig(raw, false); err == nil {
 		t.Fatal("not opted in: accepted")
 	}
 }
 
 func TestAMemberKubeconfigWithInlineTokenAndCertificateDataIsAccepted(t *testing.T) {
-	cfg := &rest.Config{BearerToken: "t", CAData: []byte("ca")}
-
-	if err := rejectUnsafeMemberConfig(cfg, false); err != nil {
+	raw, err := clientcmd.Load(memberKubeconfig("    certificate-authority-data: Y2E=", "    token: t"))
+	if err != nil {
 		t.Fatal(err)
+	}
+
+	if err := rejectUnsafeMemberConfig(raw, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAMemberKubeconfigWithAMissingFilePathIsRejectedByTheSafetyCheckNotTheFileRead(t *testing.T) {
+	cases := map[string]struct{ cluster, user, field string }{
+		"token file":            {"    insecure-skip-tls-verify: false", "    tokenFile: /nonexistent/f", "tokenFile"},
+		"certificate authority": {"    certificate-authority: /nonexistent/f", "    token: t", "certificate-authority"},
+		"client certificate":    {"    insecure-skip-tls-verify: false", "    client-certificate: /nonexistent/f\n    client-key-data: aGk=", "client-certificate"},
+		"client key":            {"    insecure-skip-tls-verify: false", "    client-key: /nonexistent/f\n    client-certificate-data: aGk=", "client-key"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			secret := &corev1.Secret{Name: "member-eu", Data: map[string][]byte{memberKubeconfigKey: memberKubeconfig(tc.cluster, tc.user)}}
+
+			m, _ := newMemberRegistry(nil, nil, "ns", "acme").connect("eu", secret)
+
+			if m.err == nil || !strings.Contains(m.err.Error(), tc.field+" is not allowed") {
+				t.Fatalf("err = %v", m.err)
+			}
+		})
 	}
 }

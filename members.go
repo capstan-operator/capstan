@@ -15,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -23,6 +24,7 @@ import (
 	"k8s.io/client-go/rest"
 	toolscache "k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
@@ -469,14 +471,20 @@ func (r *memberRegistry) resyncAll() {
 
 func (r *memberRegistry) connect(name string, secret *corev1.Secret) (*member, bool) {
 	m := &member{name: name, secret: secret.Name, version: secret.ResourceVersion}
-	cfg, err := clientcmd.RESTConfigFromKubeConfig(secret.Data[memberKubeconfigKey])
+	raw, err := clientcmd.Load(secret.Data[memberKubeconfigKey])
 	if err != nil {
 		m.err = fmt.Errorf("read the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
 
 		return m, false
 	}
-	if err := rejectUnsafeMemberConfig(cfg, r.insecure); err != nil {
+	if err := rejectUnsafeMemberConfig(raw, r.insecure); err != nil {
 		m.err = fmt.Errorf("the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
+
+		return m, false
+	}
+	cfg, err := clientcmd.NewDefaultClientConfig(*raw, nil).ClientConfig()
+	if err != nil {
+		m.err = fmt.Errorf("read the %s key of Secret %s: %w", memberKubeconfigKey, secret.Name, err)
 
 		return m, false
 	}
@@ -542,15 +550,20 @@ func (r *memberRegistry) byObject() map[client.Object]cache.ByObject {
 	return byObject
 }
 
-func rejectUnsafeMemberConfig(cfg *rest.Config, insecure bool) error {
-	rejected := map[string]bool{
-		"exec":                  cfg.ExecProvider != nil,
-		"auth-provider":         cfg.AuthProvider != nil,
-		"tokenFile":             cfg.BearerTokenFile != "",
-		"certificate-authority": cfg.CAFile != "",
-		"client-certificate":    cfg.CertFile != "",
-		"client-key":            cfg.KeyFile != "",
-		"insecure-skip-tls-verify (set AllowInsecureMembers on Options to allow it)": cfg.Insecure && !insecure,
+const insecureField = "insecure-skip-tls-verify (set AllowInsecureMembers on Options to allow it)"
+
+func rejectUnsafeMemberConfig(raw *clientcmdapi.Config, insecure bool) error {
+	rejected := map[string]bool{}
+	for _, user := range raw.AuthInfos {
+		rejected["exec"] = rejected["exec"] || user.Exec != nil
+		rejected["auth-provider"] = rejected["auth-provider"] || user.AuthProvider != nil
+		rejected["tokenFile"] = rejected["tokenFile"] || user.TokenFile != ""
+		rejected["client-certificate"] = rejected["client-certificate"] || user.ClientCertificate != ""
+		rejected["client-key"] = rejected["client-key"] || user.ClientKey != ""
+	}
+	for _, cluster := range raw.Clusters {
+		rejected["certificate-authority"] = rejected["certificate-authority"] || cluster.CertificateAuthority != ""
+		rejected[insecureField] = rejected[insecureField] || (cluster.InsecureSkipTLSVerify && !insecure)
 	}
 	for _, field := range slices.Sorted(maps.Keys(rejected)) {
 		if rejected[field] {
@@ -563,9 +576,10 @@ func rejectUnsafeMemberConfig(cfg *rest.Config, insecure bool) error {
 
 type memberPlan struct {
 	memberKind
-	read    bool
-	owners  []*memberSubscription
-	readers []*memberSubscription
+	unstructured bool
+	read         bool
+	owners       []*memberSubscription
+	readers      []*memberSubscription
 }
 
 func (p *memberPlan) filtered() bool { return len(p.owners) > 0 && !p.read }
@@ -573,10 +587,11 @@ func (p *memberPlan) filtered() bool { return len(p.owners) > 0 && !p.read }
 func (r *memberRegistry) plans() []*memberPlan {
 	var out []*memberPlan
 	planOf := func(kind memberKind) *memberPlan {
-		if i := slices.IndexFunc(out, func(p *memberPlan) bool { return p.gvk == kind.gvk }); i >= 0 {
+		_, bare := kind.new().(*unstructured.Unstructured)
+		if i := slices.IndexFunc(out, func(p *memberPlan) bool { return p.gvk == kind.gvk && p.unstructured == bare }); i >= 0 {
 			return out[i]
 		}
-		out = append(out, &memberPlan{memberKind: kind})
+		out = append(out, &memberPlan{memberKind: kind, unstructured: bare})
 
 		return out[len(out)-1]
 	}
@@ -584,7 +599,7 @@ func (r *memberRegistry) plans() []*memberPlan {
 		for _, read := range sub.reads {
 			p := planOf(read.memberKind)
 			p.read = true
-			owned := slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.gvk == read.gvk })
+			owned := !p.unstructured && slices.ContainsFunc(sub.kinds, func(k memberKind) bool { return k.gvk == read.gvk })
 			if read.watch && !owned {
 				p.readers = append(p.readers, sub)
 			}
@@ -593,6 +608,9 @@ func (r *memberRegistry) plans() []*memberPlan {
 			p := planOf(kind)
 			p.owners = append(p.owners, sub)
 		}
+	}
+	for _, p := range out {
+		p.read = slices.ContainsFunc(out, func(q *memberPlan) bool { return q.gvk == p.gvk && q.read })
 	}
 
 	return out

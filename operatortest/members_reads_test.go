@@ -241,6 +241,28 @@ func TestKindReadsGetAndListUnstructuredObjectsFromAMember(t *testing.T) {
 	probeOut(t, cluster, "paris/1")
 }
 
+func TestAKindWatchedBothTypedAndByKindInAMemberWakesTheSubjectThatReadItByKind(t *testing.T) {
+	probe := func(r *operator.Request) (string, error) {
+		got, err := r.Member("eu-1").GetKind(configMapKind, "settings")
+		if err != nil || got == nil {
+			return "", errors.Join(errors.New("no settings"), err)
+		}
+		region, _, _ := unstructured.NestedString(got.Object, "data", "region")
+
+		return region, nil
+	}
+	cluster := reading(t, probe, func(b *operator.Binding) *operator.Binding {
+		return b.WatchesInMembers[corev1.ConfigMap]().WatchesKindInMembers(configMapKind)
+	}, operatortest.WithMember("eu-1"))
+	inMember(t, cluster, "eu-1", settingsOf("paris"))
+	cluster.Create(namedCache("web"))
+	probeOut(t, cluster, "paris")
+
+	cluster.Member("eu-1").Update[corev1.ConfigMap]("settings", func(c *corev1.ConfigMap) { c.Data["region"] = "lyon" })
+
+	probeOut(t, cluster, "lyon")
+}
+
 func TestAMemberThatNoSecretDescribesFailsTheReadWithMemberUnknown(t *testing.T) {
 	probe := func(r *operator.Request) (string, error) {
 		_, err := r.Member("nowhere").Get[corev1.ConfigMap]("settings")
