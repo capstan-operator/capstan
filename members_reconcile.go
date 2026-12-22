@@ -500,17 +500,17 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 	if err := r.members.waitSynced(ctx); err != nil {
 		return reconcile.Result{}, err
 	}
-	var stuck []string
+	var stuck, left []string
 	reason := memberUnknown
 	for _, name := range r.recordedMembers(obj) {
 		m, ok := r.members.get(name)
 		if !ok {
-			stuck = append(stuck, fmt.Sprintf("member %s: %v", name, errMemberUnknown))
+			stuck, left = append(stuck, fmt.Sprintf("member %s: %v", name, errMemberUnknown)), append(left, name)
 
 			continue
 		}
 		if err := m.reachable(ctx); err != nil {
-			stuck = append(stuck, fmt.Sprintf("member %s: %v", m.name, err))
+			stuck, left = append(stuck, fmt.Sprintf("member %s: %v", m.name, err)), append(left, name)
 			reason = memberUnreachable
 
 			continue
@@ -520,6 +520,9 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 		}
 	}
 	if len(stuck) > 0 {
+		if err := r.setMemberState(ctx, obj, obj.DeepCopyObject().(client.Object), left, len(stuck)); err != nil {
+			return reconcile.Result{}, err
+		}
 		before := obj.DeepCopyObject().(client.Object)
 		red := redactorOf(withRedactor(ctx))
 		state := verdict{metav1.ConditionFalse, reason, strings.Join(stuck, "; ")}

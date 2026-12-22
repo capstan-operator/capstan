@@ -113,3 +113,18 @@ func TestAKindReadInAMemberSeesObjectsTheSubjectDoesNotOwnEvenWhenTheControllerO
 
 	probeOut(t, cluster, "settings")
 }
+
+func TestDeletingASubjectNarrowsItsMembersNoteToTheMembersStillToSweep(t *testing.T) {
+	cluster := regionalCaches(t, false, "eu-1", "us-1")
+	cluster.Create(regionalCache("eu-1,us-1", "hello"))
+	cluster.Member("eu-1").AssertExists[corev1.ConfigMap]("page")
+	cluster.Member("us-1").AssertExists[corev1.ConfigMap]("page")
+	cluster.Member("us-1").Disconnect()
+
+	cluster.Delete[fixture.Cache]("web")
+
+	cluster.Member("eu-1").AssertMissing[corev1.ConfigMap]("page")
+	cluster.AssertThat[fixture.Cache]("web", "a members note holding only us-1", func(s *fixture.Cache) bool {
+		return s.Annotations[fixture.GroupVersion.Group+"/members"] == "us-1"
+	})
+}
