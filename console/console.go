@@ -19,8 +19,8 @@
 //	}
 //
 // For interactive commands, ask questions with [Console.Ask],
-// [Console.Confirm], [Console.Choice], and [Console.Select], and track
-// long-running work with [Console.Progress], [Console.Spinner], and
+// [Console.Confirm], [Console.Choice], [Console.Select], and [Console.Search],
+// and track long-running work with [Console.Progress], [Console.Spinner], and
 // [Console.Spin]. Return [Exit] to terminate a command with a specific status
 // code.
 package console
@@ -121,7 +121,7 @@ type Console struct {
 // If stdin is an [*os.File] that is not an interactive terminal (such as a pipe
 // or redirected file), New leaves Input nil so prompts do not block waiting for
 // input. If stdin implements Answer(question string) (string, error), such as
-// scripted test input from laraveltest, prompts read answers from that method
+// scripted test input, prompts read answers from that method
 // instead of scanning lines.
 func New(stdin io.Reader, stdout, stderr io.Writer) *Console {
 	c := &Console{
