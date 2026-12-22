@@ -134,7 +134,7 @@ if waited := r.ReadyDuration("Propagating"); waited > time.Hour {
 return operator.NotReady("Propagating", "%s does not answer %s yet", rec.Spec.Name, rec.Spec.Value).RequeueAfter(30 * time.Second)
 ```
 
-`r.ReadyDuration(reason)` returns how long `Ready` has been false with that reason, or zero. It reads the clock of the [application](time.md), so tests move it.
+`r.ReadyDuration(reason)` returns how long `Ready` has been false since it last turned false, when its current reason is `reason`, or zero. It reads the clock of the [application](time.md), so tests move it.
 
 <a name="choosing-a-delay"></a>
 ## Choosing a delay

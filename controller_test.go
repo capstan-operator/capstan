@@ -49,6 +49,23 @@ func TestApplyReturnsOwnershipConflictWithoutModifyingUnownedObject(t *testing.T
 	}
 }
 
+func TestApplyRefusesAnUnownedObjectThatTheCacheHasNotSeenYet(t *testing.T) {
+	subject := &corev1.ConfigMap{Name: "owner", Namespace: "default", UID: "uid-owner"}
+	unowned := &corev1.Secret{Name: "creds", Namespace: "default", Data: map[string][]byte{"key": []byte("original")}}
+	scheme := Options{}.Scheme()
+	cache := fake.NewClientBuilder().WithScheme(scheme).WithObjects(subject).Build()
+	api := fake.NewClientBuilder().WithScheme(scheme).WithObjects(subject, unowned).Build()
+	rec := &reconciler{client: cache, api: api, fieldManager: "test"}
+
+	_, err := rec.apply(t.Context(), subject, []client.Object{
+		&corev1.Secret{Name: "creds", Namespace: "default", Data: map[string][]byte{"key": []byte("hijacked")}},
+	}, true, nil)
+
+	if !errors.Is(err, ErrOwnershipConflict) {
+		t.Fatalf("apply err = %v, want ErrOwnershipConflict", err)
+	}
+}
+
 type observedObj struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta
