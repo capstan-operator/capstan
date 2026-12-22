@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -299,6 +301,7 @@ func (r *memberRegistry) upsert(obj any) {
 			displaced[other] = true
 		}
 	}
+	r.dropAttempts(secret.Name, name)
 	old := r.members[name]
 	pending := r.attempts[name]
 	if (old != nil && old.secret == secret.Name && old.version == secret.ResourceVersion) || (pending != nil && pending.secret == secret.Name && pending.version == secret.ResourceVersion) {
@@ -324,6 +327,14 @@ func (r *memberRegistry) upsert(obj any) {
 
 	r.relinquish(displaced, secret.Name)
 	go r.establish(secret, att, keep, tracked)
+}
+
+func (r *memberRegistry) dropAttempts(secret, except string) {
+	for name, att := range r.attempts {
+		if att.secret == secret && name != except {
+			delete(r.attempts, name)
+		}
+	}
 }
 
 func (r *memberRegistry) relinquish(displaced map[string]bool, gone string) {
@@ -356,10 +367,10 @@ func (r *memberRegistry) establish(secret *corev1.Secret, att *memberAttempt, ke
 func (r *memberRegistry) attemptOnce(secret *corev1.Secret, att *memberAttempt, keep *bool, settle func()) bool {
 	defer settle()
 	built, retry := r.connect(att.name, secret)
-	if built.err != nil && retry && *keep {
+	if built.err != nil && *keep && (retry || r.servedBy(att.name) != secret.Name) {
 		slog.ErrorContext(r.ctx, "connect to an edited member, the previous connection keeps serving", "member", att.name, "error", built.err)
 
-		return r.current(att)
+		return r.current(att) && retry
 	}
 	if !r.publish(att, built) {
 		return false
@@ -371,6 +382,16 @@ func (r *memberRegistry) attemptOnce(secret *corev1.Secret, att *memberAttempt, 
 	r.resyncAll()
 
 	return built.err != nil && retry
+}
+
+func (r *memberRegistry) servedBy(name string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if m := r.members[name]; m != nil {
+		return m.secret
+	}
+
+	return ""
 }
 
 func (r *memberRegistry) current(att *memberAttempt) bool {
@@ -412,6 +433,7 @@ func (r *memberRegistry) remove(obj any) {
 			removed[name] = true
 		}
 	}
+	r.dropAttempts(secret.Name, "")
 	r.mu.Unlock()
 
 	r.fallBack(removed, secret.Name)
@@ -479,6 +501,14 @@ func (r *memberRegistry) connect(name string, secret *corev1.Secret) (*member, b
 	}
 	cl, err := cluster.New(cfg, func(o *cluster.Options) {
 		o.Scheme = r.scheme
+		o.MapperProvider = func(_ *rest.Config, _ *http.Client) (meta.RESTMapper, error) {
+			httpClient, err := rest.HTTPClientFor(bounded)
+			if err != nil {
+				return nil, err
+			}
+
+			return apiutil.NewDynamicRESTMapper(bounded, httpClient)
+		}
 		o.Cache = cache.Options{ByObject: r.byObject()}
 		if len(r.watch) > 0 {
 			o.Cache.DefaultNamespaces = map[string]cache.Config{}
@@ -582,29 +612,29 @@ func (r *memberRegistry) engage(ctx context.Context, m *member) {
 				}
 			}
 		}
-		if !r.engageKind(ctx, m, p.typ, p.new(), wake) {
-			return
-		}
+		go r.engageKind(ctx, m, p.typ, p.new(), wake)
 	}
 }
 
-func (r *memberRegistry) engageKind(ctx context.Context, m *member, typ string, obj client.Object, wake func(any)) bool {
+func (r *memberRegistry) engageKind(ctx context.Context, m *member, typ string, obj client.Object, wake func(any)) {
+	delay := memberRetryFloor
 	informer, err := m.cluster.GetCache().GetInformer(ctx, obj, cache.BlockUntilSynced(false))
 	for err != nil {
 		if ctx.Err() != nil {
-			return false
+			return
 		}
 		slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", typ, "error", err)
 		select {
 		case <-ctx.Done():
-			return false
-		case <-time.After(memberRetryFloor):
+			return
+		case <-time.After(delay):
 		}
+		delay = min(delay*2, memberRetryCeiling)
 		informer, err = m.cluster.GetCache().GetInformer(ctx, obj, cache.BlockUntilSynced(false))
 	}
 	go reportUnsynced(ctx, m.name, typ, informer)
 	if wake == nil {
-		return true
+		return
 	}
 	_, err = informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
 		AddFunc:    wake,
@@ -614,8 +644,6 @@ func (r *memberRegistry) engageKind(ctx context.Context, m *member, typ string, 
 	if err != nil {
 		slog.ErrorContext(ctx, "watch a kind in a member", "member", m.name, "kind", typ, "error", err)
 	}
-
-	return true
 }
 
 func reportUnsynced(ctx context.Context, member, kind string, informer cache.Informer) {

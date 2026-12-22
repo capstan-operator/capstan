@@ -322,3 +322,103 @@ func TestARejectedMemberKubeconfigEditStopsTheOldConnection(t *testing.T) {
 		t.Fatal("the old connection still holds its watch")
 	}
 }
+
+func memberSecretNamed(registry *memberRegistry, name, version string, kubeconfig []byte) *corev1.Secret {
+	secret := labelledSecret(registry, version, kubeconfig)
+	secret.Name = name
+
+	return secret
+}
+
+func TestASecondSecretForAMemberWithAnUnparseableKubeconfigDoesNotReplaceTheHealthyMember(t *testing.T) {
+	api := newFakeMemberAPI(t)
+	registry := connectedRegistry(t, time.Second)
+	registry.upsert(memberSecretNamed(registry, "member-eu-1", "1", api.kubeconfig()))
+	serving := awaitMember(t, registry, "connected", func(m *member) bool { return m.err == nil })
+
+	registry.upsert(memberSecretNamed(registry, "member-eu-2", "1", []byte("not a kubeconfig")))
+
+	time.Sleep(500 * time.Millisecond)
+	if m, _ := registry.get("eu"); m != serving || m.err != nil {
+		t.Fatalf("the healthy member was replaced: %v", m.err)
+	}
+}
+
+func TestADeletedSecondSecretStopsRetryingAndCannotReplaceTheHealthyMember(t *testing.T) {
+	api := newFakeMemberAPI(t)
+	registry := connectedRegistry(t, time.Second)
+	registry.upsert(memberSecretNamed(registry, "member-eu-1", "1", api.kubeconfig()))
+	serving := awaitMember(t, registry, "connected", func(m *member) bool { return m.err == nil })
+	down := memberSecretNamed(registry, "member-eu-2", "1", []byte(strings.ReplaceAll(string(api.kubeconfig()), api.server.URL, hangingServer(t))))
+	registry.upsert(down)
+
+	registry.remove(down)
+
+	registry.mu.RLock()
+	pending := registry.attempts["eu"]
+	registry.mu.RUnlock()
+	if pending != nil && pending.secret == down.Name {
+		t.Fatal("an attempt outlives the deleted Secret")
+	}
+	if m, _ := registry.get("eu"); m != serving {
+		t.Fatal("the deleted Secret replaced the healthy member")
+	}
+}
+
+func TestAKindMissingInAMemberDoesNotBlockTheWatchesOfTheKindsAfterIt(t *testing.T) {
+	api := newFakeMemberAPI(t)
+	registry := newMemberRegistry(nil, scheme.Scheme, "operators", "acme")
+	registry.timeout = time.Second
+	registry.ctx = t.Context()
+	registry.insecure = true
+	kinds := []memberKind{{typ: "*v1.ConfigMap", new: func() client.Object { return &corev1.ConfigMap{} }}}
+	missing := memberRead{typ: "*v1.Secret", new: func() client.Object { return &corev1.Secret{} }, watch: true}
+	if _, err := registry.subscribe("acme.test", "Cache", kinds, []memberRead{missing}, newReadTracker()); err != nil {
+		t.Fatal(err)
+	}
+
+	registry.upsert(labelledSecret(registry, "1", api.kubeconfig()))
+
+	deadline := time.Now().Add(5 * time.Second)
+	for api.opened.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if api.opened.Load() == 0 {
+		t.Fatal("the ConfigMap watch never started behind the missing kind")
+	}
+}
+
+func TestAMemberWhoseDiscoveryStallsFailsToConnectWithinTheMemberTimeout(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/version" {
+			_, _ = fmt.Fprint(w, `{"major":"1","minor":"30"}`)
+
+			return
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	registry := connectedRegistry(t, 300*time.Millisecond)
+	api := newFakeMemberAPI(t)
+	kubeconfig := strings.ReplaceAll(string(api.kubeconfig()), api.server.URL, server.URL)
+	done := make(chan *member, 1)
+	go func() {
+		m, _ := registry.connect("eu", &corev1.Secret{Name: "member-eu", Data: map[string][]byte{memberKubeconfigKey: []byte(kubeconfig)}})
+		done <- m
+	}()
+
+	select {
+	case m := <-done:
+		t.Cleanup(m.stop)
+		if m.err == nil {
+			t.Fatal("a member with a stalled discovery connected")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the connection waits on a stalled discovery with no limit")
+	}
+}
