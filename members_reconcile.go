@@ -364,7 +364,7 @@ func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m
 	if err != nil {
 		return nil, err
 	}
-	if err := r.prepareMemberObject(cl, subject, m, obj); err != nil {
+	if err := r.prepareMemberObject(ctx, subject, m, obj); err != nil {
 		return nil, err
 	}
 
@@ -393,14 +393,14 @@ func (r *reconciler) applyToMember(ctx context.Context, subject client.Object, m
 	return obj, nil
 }
 
-func (r *reconciler) prepareMemberObject(cl client.Client, subject client.Object, m *member, obj client.Object) error {
+func (r *reconciler) prepareMemberObject(ctx context.Context, subject client.Object, m *member, obj client.Object) error {
 	if obj.GetName() == "" {
 		obj.SetName(subject.GetName())
 	}
 	if obj.GetNamespace() == "" {
-		namespaced, err := cl.IsObjectNamespaced(obj)
+		namespaced, err := memberNamespaced(ctx, m, m.name, obj)
 		if err != nil {
-			return fmt.Errorf("member %s: scope of %T: %w", m.name, obj, err)
+			return err
 		}
 		switch {
 		case !namespaced:
