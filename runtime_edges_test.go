@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"strings"
 	"sync"
 	"testing"
@@ -56,19 +57,33 @@ func TestAWorkloadIsNilOnlyWhenItIsNilOrANilPointer(t *testing.T) {
 func TestSubjectsPatchingOneObjectUseDifferentFieldManagers(t *testing.T) {
 	a := &corev1.ConfigMap{Namespace: "ns", Name: "alpha"}
 	b := &corev1.ConfigMap{Namespace: "ns", Name: "beta"}
+	kind := corev1.SchemeGroupVersion.WithKind("ConfigMap")
 
-	if subjectFieldManager("team", a) == subjectFieldManager("team", b) {
+	if subjectFieldManager("team", kind, a) == subjectFieldManager("team", kind, b) {
 		t.Fatal("two subjects share one field manager")
 	}
-	if got := subjectFieldManager("team", a); got != "team/ns/alpha" {
+	if got := subjectFieldManager("team", kind, a); got != "team/ConfigMap/ns/alpha" {
 		t.Fatalf("manager = %q", got)
+	}
+}
+
+func TestTheFieldManagerOfAGroupedSubjectNamesTheGroupAndTheKind(t *testing.T) {
+	subject := &corev1.ConfigMap{Namespace: "ns", Name: "alpha"}
+	team := schema.GroupVersionKind{Group: "acme.io", Version: "v1", Kind: "Team"}
+	project := schema.GroupVersionKind{Group: "acme.io", Version: "v1", Kind: "Project"}
+
+	if got := subjectFieldManager("team", team, subject); got != "team/acme.io/Team/ns/alpha" {
+		t.Fatalf("manager = %q", got)
+	}
+	if subjectFieldManager("team", team, subject) == subjectFieldManager("team", project, subject) {
+		t.Fatal("two kinds with one namespace and name share one field manager")
 	}
 }
 
 func TestAFieldManagerOfALongSubjectStaysInTheLimitAndStaysDistinct(t *testing.T) {
 	long := strings.Repeat("x", 200)
-	a := subjectFieldManager("team", &corev1.ConfigMap{Namespace: "ns", Name: long + "a"})
-	b := subjectFieldManager("team", &corev1.ConfigMap{Namespace: "ns", Name: long + "b"})
+	a := subjectFieldManager("team", schema.GroupVersionKind{}, &corev1.ConfigMap{Namespace: "ns", Name: long + "a"})
+	b := subjectFieldManager("team", schema.GroupVersionKind{}, &corev1.ConfigMap{Namespace: "ns", Name: long + "b"})
 
 	if len(a) > maxFieldManagerLength || len(b) > maxFieldManagerLength || a == b {
 		t.Fatalf("managers = %q and %q", a, b)
@@ -109,7 +124,7 @@ func TestPatchSendsTheSubjectFieldManagerAndTheResourceVersionOfTheLiveObject(t 
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
-	if len(rec.patched) != 1 || rec.patched[0] != "team/ns/alpha" || rec.version == "" {
+	if len(rec.patched) != 1 || rec.patched[0] != "team/ConfigMap/ns/alpha" || rec.version == "" {
 		t.Fatalf("managers = %v, resourceVersion = %q", rec.patched, rec.version)
 	}
 }
@@ -233,5 +248,36 @@ func TestExecOutputPastTheLimitIsDropped(t *testing.T) {
 func TestAnExecErrorNamesTheCommandAndNotItsArguments(t *testing.T) {
 	if got := commandName([]string{"pg_dump", "--password=hunter2"}); got != "pg_dump" {
 		t.Fatalf("name = %q", got)
+	}
+}
+
+func TestTwoKindsWithTheSameNamespaceAndNamePatchOneObjectWithoutDroppingEachOthersFields(t *testing.T) {
+	cl, err := client.New(startApplyEnvironment(t), client.Options{Scheme: Options{}.Scheme()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.Create(t.Context(), &corev1.ConfigMap{Namespace: "default", Name: "directory"}); err != nil {
+		t.Fatal(err)
+	}
+	r := &reconciler{client: cl, api: cl, fieldManager: "team"}
+	configMapSubject := &corev1.ConfigMap{Namespace: "default", Name: "alpha"}
+	secretSubject := &corev1.Secret{Namespace: "default", Name: "alpha"}
+	patch := func(subject client.Object, key string) {
+		t.Helper()
+		obj := &corev1.ConfigMap{Namespace: "default", Name: "directory", Data: map[string]string{key: "x"}}
+		if found, err := r.patchOne(t.Context(), subject, obj, corev1.SchemeGroupVersion.WithKind("ConfigMap"), nil); err != nil || !found {
+			t.Fatalf("found = %v, err = %v", found, err)
+		}
+	}
+
+	patch(configMapSubject, "fromConfigMap")
+	patch(secretSubject, "fromSecret")
+
+	got := &corev1.ConfigMap{}
+	if err := cl.Get(t.Context(), client.ObjectKey{Namespace: "default", Name: "directory"}, got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Data["fromConfigMap"] == "" || got.Data["fromSecret"] == "" {
+		t.Fatalf("data = %v, want both keys", got.Data)
 	}
 }

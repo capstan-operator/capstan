@@ -55,7 +55,7 @@ func (r *Request) Exec(pod, container string, command ...string) (string, error)
 
 	ctx, end := otel.Start(r.ctx, "exec", attribute.String("namespace", r.subject.GetNamespace()), attribute.String("pod", pod), attribute.String("container", container))
 	out, err := executor.Exec(ctx, r.subject.GetNamespace(), pod, container, command)
-	end(err)
+	redactedEnd(r.ctx, end)(err)
 
 	return out, err
 }

@@ -119,7 +119,7 @@ func (r *Request) readLogs(pod string, opts []LogOption, source logSource) (stri
 
 	ctx, end := otel.Start(r.ctx, "logs", attribute.String("namespace", namespace), attribute.String("pod", pod))
 	out, err := reader.Logs(ctx, namespace, pod, o)
-	end(err)
+	redactedEnd(r.ctx, end)(err)
 
 	return out, err
 }

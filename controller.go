@@ -291,11 +291,12 @@ func (r *reconciler) runOnce(ctx context.Context, req reconcile.Request, tr *tra
 	}
 	defer attempt.reads.finish()
 	result := orEmpty(r.binding.reconcile(attempt.request, obj))
-	defer r.recordEvents(ctx, attempt.request, obj, result)
-	if err := r.judge(ctx, attempt.request, obj, result); err != nil {
+	request, before, owned := attempt.request, attempt.before, attempt.owned
+	ctx = request.ctx
+	defer r.recordEvents(ctx, request, obj, result)
+	if err := r.judge(ctx, request, obj, result); err != nil {
 		return reconcile.Result{}, err
 	}
-	request, before, owned := attempt.request, attempt.before, attempt.owned
 
 	applied, err := r.applyResult(ctx, obj, owned, result, tr)
 	if err != nil {
@@ -325,7 +326,12 @@ func (r *reconciler) awaitMembers(ctx context.Context) error {
 
 func (r *reconciler) validateResult(request *Request, obj client.Object, result *Result) error {
 	if result.err == nil {
-		result.err = request.firstErr()
+		if err := request.firstErr(); err != nil {
+			failed := Fail(err)
+			failed.events = append(slices.Clone(result.events), failed.events...)
+			failed.misuses = result.misuses
+			*result = *failed
+		}
 	}
 	if result.err != nil {
 		return request.redactor.error(result.err)
@@ -898,7 +904,7 @@ func (r *reconciler) patchOne(ctx context.Context, subject, obj client.Object, g
 	obj.SetManagedFields(nil)
 	obj.SetResourceVersion(existing.GetResourceVersion())
 	obj.SetUID(existing.GetUID())
-	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(subjectFieldManager(r.fieldManager, subject)), client.ForceOwnership); err != nil {
+	if err := r.client.Patch(ctx, obj, serverSideApply, client.FieldOwner(subjectFieldManager(r.fieldManager, r.subjectGVK(subject), subject)), client.ForceOwnership); err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
@@ -921,8 +927,18 @@ func (r *reconciler) liveReader() client.Reader {
 
 const maxFieldManagerLength = 128
 
-func subjectFieldManager(base string, subject client.Object) string {
-	manager := base + "/" + subject.GetNamespace() + "/" + subject.GetName()
+func (r *reconciler) subjectGVK(subject client.Object) schema.GroupVersionKind {
+	gvk, err := apiutil.GVKForObject(subject, r.client.Scheme())
+	if err != nil {
+		return subject.GetObjectKind().GroupVersionKind()
+	}
+
+	return gvk
+}
+
+func subjectFieldManager(base string, gvk schema.GroupVersionKind, subject client.Object) string {
+	parts := slices.DeleteFunc([]string{base, gvk.Group, gvk.Kind}, func(p string) bool { return p == "" })
+	manager := strings.Join(append(parts, subject.GetNamespace(), subject.GetName()), "/")
 	if len(manager) <= maxFieldManagerLength {
 		return manager
 	}
@@ -1014,8 +1030,10 @@ func (b *Binding) admits(obj client.Object, finalizers ...string) bool {
 
 func (b *Binding) admitted(finalizers ...string) predicate.Predicate {
 	return predicate.Funcs{
-		CreateFunc:  func(e event.CreateEvent) bool { return b.admits(e.Object, finalizers...) },
-		UpdateFunc:  func(e event.UpdateEvent) bool { return b.admits(e.ObjectNew, finalizers...) },
+		CreateFunc: func(e event.CreateEvent) bool { return b.admits(e.Object, finalizers...) },
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			return b.admits(e.ObjectNew, finalizers...) || b.admits(e.ObjectOld, finalizers...)
+		},
 		GenericFunc: func(e event.GenericEvent) bool { return b.admits(e.Object, finalizers...) },
 	}
 }

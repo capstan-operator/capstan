@@ -31,7 +31,15 @@ func objectAttrs(kind, namespace, name string) []attribute.KeyValue {
 func startObjectSpan(ctx context.Context, verb string, obj client.Object, extra ...attribute.KeyValue) (context.Context, func(error)) {
 	kind := kindName(obj)
 
-	return otel.Start(ctx, verb+" "+kind, append(objectAttrs(kind, obj.GetNamespace(), obj.GetName()), extra...)...)
+	spanCtx, end := otel.Start(ctx, verb+" "+kind, append(objectAttrs(kind, obj.GetNamespace(), obj.GetName()), extra...)...)
+
+	return spanCtx, redactedEnd(ctx, end)
+}
+
+func redactedEnd(ctx context.Context, end func(error)) func(error) {
+	red := redactorOf(ctx)
+
+	return func(err error) { end(red.error(err)) }
 }
 
 func startKindSpan(ctx context.Context, verb string, kind string, namespace, name string) (context.Context, func(error)) {
@@ -43,7 +51,9 @@ func startKindSpan(ctx context.Context, verb string, kind string, namespace, nam
 		attrs = append(attrs, attribute.String("name", name))
 	}
 
-	return otel.Start(ctx, verb+" "+kind, attrs...)
+	spanCtx, end := otel.Start(ctx, verb+" "+kind, attrs...)
+
+	return spanCtx, redactedEnd(ctx, end)
 }
 
 func startReconcileSpan(ctx context.Context, gvk schema.GroupVersionKind, req reconcile.Request) (context.Context, trace.Span) {

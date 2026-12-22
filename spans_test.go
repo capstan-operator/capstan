@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -313,5 +316,48 @@ func TestAReconcileThatPanicsStillEndsItsSpanAsFailed(t *testing.T) {
 	spans := exporter.GetSpans()
 	if len(spans) != 1 || spans[0].Status.Code != codes.Error {
 		t.Fatalf("spans = %v", spans)
+	}
+}
+
+type failingExecutor struct{ err error }
+
+func (f failingExecutor) Exec(context.Context, string, string, string, []string) (string, error) {
+	return "", f.err
+}
+
+func TestAnExecSpanDoesNotExportAValueTheRequestRedacts(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	ctx = WithExec(ctx, failingExecutor{errors.New("exec failed: s3cret-token")})
+	request := NewRequestWithContext(ctx, &corev1.ConfigMap{Name: "web", Namespace: "caches"})
+	Redact(request.Context(), "s3cret-token")
+
+	if _, err := request.Exec("web-0", "app", "env"); err == nil {
+		t.Fatal("Exec did not fail")
+	}
+
+	description := spanNamed(t, exporter, "exec").Status.Description
+	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
+		t.Fatalf("description = %q", description)
+	}
+}
+
+func TestAnApplySpanOfTheReconcileDoesNotExportAValueTheRequestRedacts(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	subject := &corev1.Secret{Name: "creds", Namespace: "default", UID: "uid-creds", Data: map[string][]byte{"token": []byte("s3cret-token")}}
+	c := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(subject).WithRESTMapper(namespacedCoreMapper()).WithInterceptorFuncs(interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return errors.New("the server rejected s3cret-token")
+		},
+	}).Build()
+	binding := (&Router{bindings: &[]*Binding{}}).Reconcile(func(_ *Request, _ *corev1.Secret) *Result {
+		return Apply(&corev1.ConfigMap{Name: "out", Namespace: "default"})
+	})
+	rec := &reconciler{binding: binding, client: c, cache: c, api: c, tracker: newReadTracker(), fieldManager: "test"}
+
+	_, _ = rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
+
+	description := spanNamed(t, exporter, "apply ConfigMap").Status.Description
+	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
+		t.Fatalf("description = %q", description)
 	}
 }

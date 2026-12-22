@@ -158,7 +158,7 @@ What to do: move the default from the reconcile to `Rules()`, then run `capstan 
 
 **Search for:** `.Patch(` in a controller, on an object that more than one subject patches.
 
-Each subject now server-side applies with its own field manager, `<name>/<namespace>/<subject>`, so two subjects that patch different keys of one shared object keep each other's keys. Keys written by an earlier release stay owned by the old shared manager. A key that no subject sends any more is therefore never removed.
+Each subject now server-side applies with its own field manager, `<name>/<group>/<kind>/<namespace>/<subject>`, so two subjects, also of two kinds with one namespace and name, that patch different keys of one shared object keep each other's keys. A core kind has no group, so its manager is `<name>/<kind>/<namespace>/<subject>`. Keys written by an earlier release stay owned by the old shared manager. A key that no subject sends any more is therefore never removed.
 
 What to do: nothing, unless a subject stopped sending a key before this upgrade. Remove such a key by hand once, with `kubectl edit` or a patch.
 
