@@ -9,7 +9,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -127,20 +126,46 @@ func TestPatchDoesNotRecreateAnObjectThatTheAPIServerNoLongerHasWhileTheCacheSti
 	}
 }
 
-func TestPatchOfAnObjectDeletedAfterTheReadFindsNothing(t *testing.T) {
-	live := &corev1.ConfigMap{Namespace: "ns", Name: "directory"}
-	cluster := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(live).Build()
-	gone := interceptor.NewClient(cluster, interceptor.Funcs{
-		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
-			return apierrors.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "directory")
-		},
-	})
-	r := &reconciler{client: gone, fieldManager: "team"}
+type deletingReader struct {
+	client.Client
+	afterRead func(client.Object)
+}
 
-	found, err := r.patchOne(t.Context(), &corev1.ConfigMap{Namespace: "ns", Name: "alpha"}, &corev1.ConfigMap{Namespace: "ns", Name: "directory"}, corev1.SchemeGroupVersion.WithKind("ConfigMap"), nil)
+func (d deletingReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if err := d.Client.Get(ctx, key, obj, opts...); err != nil {
+		return err
+	}
+	d.afterRead(obj)
 
-	if err != nil || found {
-		t.Fatalf("found = %v, err = %v", found, err)
+	return nil
+}
+
+func TestPatchOfAnObjectDeletedAfterTheReadDoesNotRecreateItAndDoesNotFail(t *testing.T) {
+	cl, err := client.New(startApplyEnvironment(t), client.Options{Scheme: Options{}.Scheme()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.Create(t.Context(), &corev1.ConfigMap{Namespace: "default", Name: "vanishing", Data: map[string]string{"kept": "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	reader := deletingReader{Client: cl, afterRead: func(obj client.Object) {
+		if err := cl.Delete(t.Context(), obj); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	r := &reconciler{client: cl, api: reader, fieldManager: "team"}
+	patch := &corev1.ConfigMap{Namespace: "default", Name: "vanishing", Data: map[string]string{"a": "patched"}}
+
+	found, err := r.patchOne(t.Context(), &corev1.ConfigMap{Namespace: "default", Name: "alpha"}, patch, corev1.SchemeGroupVersion.WithKind("ConfigMap"), nil)
+
+	if found && err == nil {
+		t.Fatal("a patch of a deleted object reported success")
+	}
+	if err != nil && !apierrors.IsConflict(err) {
+		t.Fatalf("err = %v, want nil or a conflict that requeues", err)
+	}
+	if getErr := cl.Get(t.Context(), client.ObjectKeyFromObject(patch), &corev1.ConfigMap{}); !apierrors.IsNotFound(getErr) {
+		t.Fatalf("the deleted object came back: %v", getErr)
 	}
 }
 
