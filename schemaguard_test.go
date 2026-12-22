@@ -369,3 +369,22 @@ func TestAChangedDefaultOfAnExistingFieldInAReleasedStructIsStillABreakingChange
 		t.Fatalf("problems = %v, err = %v", got, err)
 	}
 }
+
+func TestDefaultedFieldAddedTwoLevelsDeepInAReleasedStructIsNotABreakingChange(t *testing.T) {
+	size := apiextensionsv1.JSONSchemaProps{Type: "integer", Default: &apiextensionsv1.JSON{Raw: []byte("10")}}
+	tier := apiextensionsv1.JSONSchemaProps{Type: "string", Default: &apiextensionsv1.JSON{Raw: []byte(`"gold"`)}}
+	released := releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{
+		"disk": releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"size": size}, `{"size":10}`),
+	}, `{"disk":{"size":10}}`)
+	root := releasedRoot(t, settingsDefinition(released))
+	grown := releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{
+		"disk": releasedStruct(map[string]apiextensionsv1.JSONSchemaProps{"size": size, "tier": tier}, `{"size":10,"tier":"gold"}`),
+	}, `{"disk":{"size":10,"tier":"gold"}}`)
+	current := settingsDefinition(grown)
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{current})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}

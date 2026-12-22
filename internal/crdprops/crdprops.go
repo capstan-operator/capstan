@@ -55,13 +55,13 @@ func ChildDefaults(p apiextensionsv1.JSONSchemaProps) (*apiextensionsv1.JSON, er
 // Walk visits every property of p and of its item and map value schemas, children before parents.
 // before is the same property in old, or nil when old has none.
 func Walk(p, old *apiextensionsv1.JSONSchemaProps, visit func(parent *apiextensionsv1.JSONSchemaProps, name string, child, before *apiextensionsv1.JSONSchemaProps) error) error {
-	if item := itemSchema(p); item != nil {
-		if err := Walk(item, itemSchema(old), visit); err != nil {
+	if item := ItemSchema(p); item != nil {
+		if err := Walk(item, ItemSchema(old), visit); err != nil {
 			return err
 		}
 	}
-	if value := valueSchema(p); value != nil {
-		if err := Walk(value, valueSchema(old), visit); err != nil {
+	if value := ValueSchema(p); value != nil {
+		if err := Walk(value, ValueSchema(old), visit); err != nil {
 			return err
 		}
 	}
@@ -84,7 +84,8 @@ func Walk(p, old *apiextensionsv1.JSONSchemaProps, visit func(parent *apiextensi
 	return nil
 }
 
-func itemSchema(p *apiextensionsv1.JSONSchemaProps) *apiextensionsv1.JSONSchemaProps {
+// ItemSchema returns the item schema of a list property, or nil.
+func ItemSchema(p *apiextensionsv1.JSONSchemaProps) *apiextensionsv1.JSONSchemaProps {
 	if p == nil || p.Items == nil {
 		return nil
 	}
@@ -92,7 +93,8 @@ func itemSchema(p *apiextensionsv1.JSONSchemaProps) *apiextensionsv1.JSONSchemaP
 	return p.Items.Schema
 }
 
-func valueSchema(p *apiextensionsv1.JSONSchemaProps) *apiextensionsv1.JSONSchemaProps {
+// ValueSchema returns the value schema of a map property, or nil.
+func ValueSchema(p *apiextensionsv1.JSONSchemaProps) *apiextensionsv1.JSONSchemaProps {
 	if p == nil || p.AdditionalProperties == nil {
 		return nil
 	}

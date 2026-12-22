@@ -54,7 +54,7 @@ func (r *memberRegistry) watchHealth(ctx context.Context) {
 				r.resyncAll()
 			}
 			for _, m := range recovered {
-				catching.start(m.name, func() { r.catchUp(m) })
+				catching.start(m, func() { r.catchUp(m) })
 			}
 		case <-ctx.Done():
 			return
@@ -119,23 +119,23 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 
 type catchUps struct {
 	mu      sync.Mutex
-	running map[string]bool
+	running map[*member]bool
 }
 
-func (c *catchUps) start(name string, run func()) {
+func (c *catchUps) start(m *member, run func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running[name] {
+	if c.running[m] {
 		return
 	}
 	if c.running == nil {
-		c.running = map[string]bool{}
+		c.running = map[*member]bool{}
 	}
-	c.running[name] = true
+	c.running[m] = true
 	go func() {
 		defer func() {
 			c.mu.Lock()
-			delete(c.running, name)
+			delete(c.running, m)
 			c.mu.Unlock()
 		}()
 		run()

@@ -117,8 +117,12 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 		t.Fatalf("complete the result: %v", err)
 	}
 
+	subjectNamespaced, err := namespaced(subject)
+	if err != nil {
+		t.Fatalf("the scope of the subject: %v", err)
+	}
 	for _, member := range result.Members() {
-		if err := result.CompleteTo(member, subject, namespaced); err != nil {
+		if err := result.CompleteTo(member, subject, subjectNamespaced, namespaced); err != nil {
 			t.Fatalf("complete the objects for member %s: %v", member, err)
 		}
 	}

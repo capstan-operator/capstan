@@ -273,10 +273,10 @@ func TestCompleteToUsesTheScopeFunctionOfTheMemberAndCompleteNeverCallsItForToOb
 	if primaryCalls != 0 || svc.Name != "" {
 		t.Fatalf("Complete touched the To object: scope calls = %d, name = %q", primaryCalls, svc.Name)
 	}
-	if err := r.CompleteTo("eu-1", subject, primary); err == nil {
+	if err := r.CompleteTo("eu-1", subject, true, primary); err == nil {
 		t.Fatal("CompleteTo ignored the scope error of the member")
 	}
-	if err := r.CompleteTo("eu-1", subject, everythingButNamespaces); err != nil {
+	if err := r.CompleteTo("eu-1", subject, true, everythingButNamespaces); err != nil {
 		t.Fatal(err)
 	}
 	if svc.Name != subject.Name || svc.Namespace != subject.Namespace || len(svc.Labels) == 0 {

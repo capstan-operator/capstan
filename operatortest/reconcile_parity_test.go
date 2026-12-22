@@ -63,3 +63,13 @@ func TestAClusterScopedOwnedKindOfTheProductionTableKeepsNoNamespace(t *testing.
 		t.Fatalf("PriorityClass namespace = %q, want none", ns)
 	}
 }
+
+func TestAnObjectSentToAMemberOfANamespacedSubjectWithoutANamespaceIsNotRefusedAsClusterScoped(t *testing.T) {
+	outcome := operatortest.Reconcile(t, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
+		return operator.To("eu-1", &corev1.Service{})
+	}, &corev1.ConfigMap{Name: "sessions"})
+
+	if svc := outcome.AppliedTo[corev1.Service]("eu-1", "sessions"); svc == nil {
+		t.Fatal("the Service was not sent to eu-1")
+	}
+}

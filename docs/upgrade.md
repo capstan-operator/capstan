@@ -162,6 +162,14 @@ Each subject now server-side applies with its own field manager, `<name>/<namesp
 
 What to do: nothing, unless a subject stopped sending a key before this upgrade. Remove such a key by hand once, with `kubectl edit` or a patch.
 
+### `Result.CompleteTo` takes the scope of the subject
+
+**Search for:** `.CompleteTo(` in a test helper.
+
+Before, `CompleteTo` read the scope of the subject from its namespace, so a namespaced subject without a namespace was refused as cluster-scoped. Now it takes `subjectNamespaced bool` after the subject, the scope of the subject kind.
+
+What to do: pass `true` for a namespaced subject kind, `false` for a cluster-scoped one. Most code calls `operatortest.Reconcile`, which does it for you.
+
 ### `operatortest.New` and `operatortest.Reconcile` take different options
 
 **Search for:** `operatortest.WithObjects`, `WithOwned`, `WithIndex` or `WithMemberObjects` passed to `operatortest.New` or to a helper such as `tests.New`, and a helper that takes `...operatortest.Option` and passes them to `operatortest.Reconcile`.
