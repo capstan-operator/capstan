@@ -61,6 +61,7 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, err
 	}
 
+	installLogging(opts.built.cfg.Log.Level)
 	env := opts.built.env
 	var built []any
 	if opts.Services != nil {
@@ -70,7 +71,6 @@ func Boot(ctx context.Context, opts Options) (context.Context, error) {
 		return ctx, fmt.Errorf("bad environment: %w", err)
 	}
 
-	installLogging(opts.built.cfg.Log.Level)
 	tracing, err := otel.Install(ctx, otel.Config{Name: opts.Name})
 	if err != nil {
 		return ctx, fmt.Errorf("tracing: %w", err)

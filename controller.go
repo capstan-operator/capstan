@@ -821,6 +821,9 @@ func (r *reconciler) applyOne(ctx context.Context, subject, obj client.Object, g
 		existing := reflect.New(reflect.TypeOf(obj).Elem()).Interface().(client.Object)
 		existing.GetObjectKind().SetGroupVersionKind(gvk)
 		err = r.client.Get(ctx, client.ObjectKeyFromObject(obj), existing)
+		if apierrors.IsNotFound(err) {
+			err = r.liveReader().Get(ctx, client.ObjectKeyFromObject(obj), existing)
+		}
 		if err == nil && !metav1.IsControlledBy(existing, subject) {
 			return fmt.Errorf("%s %s/%s: %w", gvk.Kind, obj.GetNamespace(), obj.GetName(), ErrOwnershipConflict)
 		}

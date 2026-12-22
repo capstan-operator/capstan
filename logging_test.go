@@ -204,3 +204,25 @@ func TestSlicesMapsAndStructsInALogLineAreRedacted(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 }
+
+func TestAServiceBuiltInBootLogsAtTheConfiguredLevelThroughTheContextHandler(t *testing.T) {
+	t.Setenv("LOG_LEVEL", "error")
+	var logger *slog.Logger
+	opts := lanternOptions()
+	opts.Services = func(_ *Env, app *App) any {
+		logger = app.Logger()
+
+		return struct{}{}
+	}
+
+	if _, err := Boot(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+
+	if logger.Enabled(t.Context(), slog.LevelInfo) {
+		t.Fatal("the service logger still writes info lines under LOG_LEVEL=error")
+	}
+	if _, ok := logger.Handler().(contextHandler); !ok {
+		t.Fatalf("handler = %T, want contextHandler", logger.Handler())
+	}
+}

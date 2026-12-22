@@ -203,7 +203,7 @@ if r.IsReady() && !r.HasSpecChanged() {
 }
 ```
 
-`r.IsReady` is true when the stored `Ready` is true. `r.HasSpecChanged` is true when the generation differs from `ObservedGeneration`. `r.Condition("Ready")` returns the whole condition, and `r.ReadyDuration("Provisioning")` tells how long `Ready` has been false for that reason. To learn more, read [The Request](request.md).
+`r.IsReady` is true when the stored `Ready` is true. `r.HasSpecChanged` is true when the generation differs from `ObservedGeneration`. `r.Condition("Ready")` returns the whole condition, and `r.ReadyDuration("Provisioning")` tells how long `Ready` has been false when that is its reason. To learn more, read [The Request](request.md).
 
 <a name="available-results"></a>
 ## Available results

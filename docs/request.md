@@ -135,7 +135,7 @@ The request also reads the status of the subject as stored before this call:
 | `r.HasSpecChanged()` | True when the generation differs from `Status.ObservedGeneration` |
 | `r.IsReady()` | True when the stored `Ready` condition is true |
 | `r.Condition("Ready")` | The stored condition of that type, or nil |
-| `r.ReadyDuration("Provisioning")` | How long `Ready` has been false with that reason, or zero |
+| `r.ReadyDuration("Provisioning")` | How long `Ready` has been false, when its reason is that one, or zero |
 
 Use `ReadyDuration` to give up on an object that never becomes ready. It measures with the clock of the context, so a test can move the time.
 
@@ -183,7 +183,7 @@ A webhook request also tells who sent the request, with `r.User()`, and what the
 | `r.HasSpecChanged()` | Whether the spec changed since the last reconcile |
 | `r.IsReady()` | Whether the stored `Ready` is true |
 | `r.Condition(type)` | A stored condition |
-| `r.ReadyDuration(reason)` | How long `Ready` has been false for a reason |
+| `r.ReadyDuration(reason)` | How long `Ready` has been false, when its reason matches |
 | `r.Exec(pod, container, command...)` | Runs a command in a pod |
 | `r.User()` | Who sent the request, in a webhook |
 | `r.Operation()` | Create, update or delete, in a webhook |

@@ -227,7 +227,7 @@ func (r *Request) Condition(condType string) *metav1.Condition {
 	return meta.FindStatusCondition(*conditions, condType)
 }
 
-// ReadyDuration returns how long the Ready condition has been False with reason, or zero.
+// ReadyDuration returns how long Ready has been False since its last transition, when its current reason is reason, or zero.
 func (r *Request) ReadyDuration(reason string) time.Duration {
 	cond := r.Condition(readyType)
 	if cond == nil ||

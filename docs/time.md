@@ -70,7 +70,7 @@ Use `time.Now()` to measure how long a piece of code runs, because that needs th
 <a name="measuring-how-long-an-object-has-waited"></a>
 ## Measuring how long an object has waited
 
-`r.ReadyDuration(reason)` returns how long the `Ready` condition has been false with that reason. It returns zero when `Ready` is true, or false for another reason. It reads the clock of the application, so a test can move it. The example in the introduction uses it.
+`r.ReadyDuration(reason)` returns how long the `Ready` condition has been false, counted from its `lastTransitionTime`, when its current reason is `reason`. A change of reason while `Ready` stays false does not restart the count. It returns zero when `Ready` is true, or false for another reason. It reads the clock of the application, so a test can move it. The example in the introduction uses it.
 
 `r.Condition(type)` returns a whole condition. Its `LastTransitionTime` says when the status last changed.
 
