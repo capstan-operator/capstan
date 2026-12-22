@@ -121,7 +121,7 @@ func probeLocalSource(ctx context.Context, port int, label string) (*devSource, 
 	source := &devSource{port: port, label: label, client: newExplainClient("http://127.0.0.1:" + strconv.Itoa(port))}
 	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(probe, http.MethodGet, source.client.base+"/healthz", nil)
+	req, err := http.NewRequestWithContext(probe, http.MethodGet, source.client.base+subjectsPath, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -129,10 +129,19 @@ func probeLocalSource(ctx context.Context, port int, label string) (*devSource, 
 	if err != nil {
 		return nil, fmt.Errorf("nothing answers on localhost:%d, the operator is not running", port)
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("localhost:%d answered %s, it is not the operator", port, resp.Status)
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusOK || answersNotLeader(resp) {
+		return source, nil
 	}
 
-	return source, nil
+	return nil, fmt.Errorf("localhost:%d answered %s, it is not the operator", port, resp.Status)
+}
+
+func answersNotLeader(resp *http.Response) bool {
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		return false
+	}
+	var reply ExplainError
+
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&reply) == nil && reply.Error == errNotLeader
 }

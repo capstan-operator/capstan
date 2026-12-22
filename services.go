@@ -29,12 +29,15 @@ func (a *App) Logger() *slog.Logger { return slog.Default() }
 func (a *App) HTTP() *httpclient.Client { return a.app.HTTP() }
 
 // BuildServices adapts a typed constructor for Options.Services.
-// The application keeps a pointer to the value that build returns.
+// The application keeps a pointer to the value that build returns, or the pointer itself when S is a pointer type.
 //
 //	Services: operator.BuildServices(services.New),
 func BuildServices[S any](build func(env *Env, app *App) S) func(env *Env, app *App) any {
 	return func(env *Env, app *App) any {
 		s := build(env, app)
+		if reflect.TypeFor[S]().Kind() == reflect.Pointer {
+			return s
+		}
 
 		return &s
 	}

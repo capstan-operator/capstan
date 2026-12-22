@@ -149,7 +149,7 @@ func TestOnlyTheRegisteredSubjectsCanBeExplained(t *testing.T) {
 
 func devSetup(t *testing.T, store *traceStore, elected bool) (clusterSetup, *httptest.Server) {
 	t.Helper()
-	h := &healthServer{store: store, elected: func() bool { return elected }, leader: func(context.Context) string { return "lights-b" }, now: time.Now}
+	h := &healthServer{part: servesDebug, store: store, elected: func() bool { return elected }, leader: func(context.Context) string { return "lights-b" }, now: time.Now}
 	server := httptest.NewServer(h.handler())
 	t.Cleanup(server.Close)
 	dir := t.TempDir()
