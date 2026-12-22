@@ -13,7 +13,7 @@ import (
 func tailOf(r *operator.Request, cache *fixture.Cache) *operator.Result {
 	out, err := r.Logs(cache.Name+"-0", operator.LogContainer("cache"), operator.LogTail(20), operator.LogSince(time.Minute), operator.LogPrevious())
 	if err != nil {
-		return operator.NotReadyf("LogsFailed", "%v", err)
+		return operator.NotReady("LogsFailed", "%v", err)
 	}
 	cache.Status.Seen = strings.TrimSpace(out)
 

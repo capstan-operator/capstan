@@ -130,7 +130,7 @@ func TestItSetsTheStatusMessageAndIsReady(t *testing.T) {
 	outcome := operatortest.Reconcile(t, database.Reconcile, subject)
 
 	ready := outcome.Result.Readiness()
-	if subject.Status.Message != "world" || ready == nil || !ready.Ready {
+	if subject.Status.Message != "world" || ready == nil || ready.Status != "True" {
 		t.Errorf("Status.Message = %q, Readiness() = %+v, want world and ready", subject.Status.Message, ready)
 	}
 }

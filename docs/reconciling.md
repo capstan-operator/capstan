@@ -62,7 +62,7 @@ The function does three things. It reads the spec of the subject and the objects
 // controllers/team/reconcile.go
 func Reconcile(r *operator.Request, team *v1alpha1.Team) *operator.Result {
 	if ns := r.Owned[corev1.Namespace](); ns != nil && ns.Status.Phase == corev1.NamespaceTerminating {
-		return operator.NotReadyf("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
+		return operator.NotReady("NamespaceTerminating", "namespace %s is being deleted", ns.Name)
 	}
 
 	objects := []client.Object{namespace(team), roleBinding(team), resourceQuota(team), networkPolicy(team)}
@@ -259,7 +259,7 @@ return operator.Apply(namespace(team), roleBinding(team), resourceQuota(team), n
 
 `operator.Apply()` with no objects deletes every owned object.
 
-A result that is not ready never prunes. If you return `operator.Apply(...).NotReady(...)` or `.NotReadyf(...)`, nothing is deleted. A result with no `Apply`, such as `operator.NotReady(...)`, changes nothing but the status.
+A result that is not ready never prunes. If you return `operator.Apply(...).NotReady(...)`, nothing is deleted. A result with no `Apply`, such as `operator.NotReady(...)`, changes nothing but the status.
 
 <a name="keeping-objects-you-stop-applying"></a>
 ### Keeping objects you stop applying

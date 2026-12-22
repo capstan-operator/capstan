@@ -36,7 +36,7 @@ func TestAStatusErrorInsideAWrappingErrorKeepsTheWrappingAndDropsTheBody(t *test
 
 	for name, got := range map[string]string{
 		"NotReady":      NotReady("R", err).Readiness().Message,
-		"format":        NotReadyf("R", "failed: %v", err).Readiness().Message,
+		"format":        NotReady("R", "failed: %v", err).Readiness().Message,
 		"ConditionErr":  NotReadyError("R", "%v", err).Error(),
 		"WrappedNoText": (&ConditionError{err: err}).Error(),
 	} {
