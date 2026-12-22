@@ -87,6 +87,21 @@ func TestAFieldV1CannotHoldIsKeptInAnAnnotationOfTheV1Object(t *testing.T) {
 	})
 }
 
+func TestANullLostFieldsAnnotationDoesNotStopTheDownConversion(t *testing.T) {
+	heavy := &v2.Widget{Spec: v2.WidgetSpec{Dimensions: v2.Dimensions{Size: "7"}, Weight: 40}}
+	heavy.Name = "w"
+	heavy.Annotations = map[string]string{operator.LostFieldsAnnotation(widgetsOptions(), heavy): "null"}
+
+	got, err := operator.ConvertTo(widgetsOptions(), heavy, v1.GroupVersion)
+
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(got.GetAnnotations()[operator.LostFieldsAnnotation(widgetsOptions(), got)], `"spec.weight":40`) {
+		t.Fatalf("annotations = %v", got.GetAnnotations())
+	}
+}
+
 func TestTheNewestVersionIsTheStoredOne(t *testing.T) {
 	cluster := widgets(t)
 	cluster.Create(widget("w"))

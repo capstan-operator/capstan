@@ -205,6 +205,9 @@ func keptFields(obj client.Object, key string) (map[string]json.RawMessage, erro
 	if err := json.Unmarshal([]byte(text), &kept); err != nil {
 		return nil, fmt.Errorf("annotation %s: %w", key, err)
 	}
+	if kept == nil {
+		kept = map[string]json.RawMessage{}
+	}
 
 	return kept, nil
 }

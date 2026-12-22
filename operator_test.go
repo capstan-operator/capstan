@@ -115,6 +115,22 @@ func TestServicesOfAValueTypeReturnsACopyOfTheBuiltServices(t *testing.T) {
 	}
 }
 
+func TestAConstructorThatReturnsAPointerBuildsServicesFoundByThePointerType(t *testing.T) {
+	t.Setenv("ADDR", ":9091")
+	opts := operator.Options{
+		Services: operator.BuildServices(func(env *operator.Env, _ *operator.App) *settings {
+			return &settings{Addr: env.String("ADDR", ":80")}
+		}),
+		Commands: []operator.Command{reading{}},
+	}
+
+	code, stdout, stderr := execute(t, opts, "addr")
+
+	if code != 0 || strings.TrimSpace(stdout) != ":9091" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
 func TestServicesOfPanicsWhenNoServicesOfThatTypeWereBuilt(t *testing.T) {
 	ctx := operator.NewContext(t.Context())
 
