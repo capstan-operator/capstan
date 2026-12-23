@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/cluster"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -380,6 +381,46 @@ func TestAFinalizerDeleteSpanDoesNotExportAValueTheRequestRedacts(t *testing.T) 
 	_, _ = rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
 
 	description := spanNamed(t, exporter, "delete ConfigMap").Status.Description
+	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
+		t.Fatalf("description = %q", description)
+	}
+}
+
+type memberClusterOf struct {
+	cluster.Cluster
+	c client.Client
+}
+
+func (m memberClusterOf) GetClient() client.Client    { return m.c }
+func (m memberClusterOf) GetAPIReader() client.Reader { return m.c }
+
+func TestAMemberReleaseSpanDoesNotExportAValueTheSubjectRedacts(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	keys := memberKeysOf("caches")
+	now := metav1.Now()
+	subject := &corev1.Secret{
+		Name: "creds", Namespace: "default", UID: "uid-creds", DeletionTimestamp: &now,
+		Finalizers:  []string{"caches/members"},
+		Annotations: map[string]string{keys.members: "eu-1"},
+		Data:        map[string][]byte{"token": []byte("s3cret-token")},
+	}
+	stray := &corev1.ConfigMap{Name: "out", Namespace: "default", Labels: map[string]string{keys.uid: "uid-creds", keys.member: "eu-1"}}
+	local := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(subject).WithRESTMapper(namespacedCoreMapper()).Build()
+	remote := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(stray).WithRESTMapper(namespacedCoreMapper()).WithInterceptorFuncs(interceptor.Funcs{
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
+			return errors.New("the member rejected s3cret-token")
+		},
+	}).Build()
+	registry := &memberRegistry{keys: keys, synced: make(chan struct{}), timeout: time.Second, members: map[string]*member{
+		"eu-1": {name: "eu-1", discovery: &switchableDiscovery{}, cluster: memberClusterOf{c: remote}},
+	}}
+	close(registry.synced)
+	binding := (&Router{bindings: &[]*Binding{}}).Reconcile(func(*Request, *corev1.Secret) *Result { return nil }).Members().OwnsInMembers[corev1.ConfigMap]()
+	rec := &reconciler{binding: binding, client: local, cache: local, api: local, tracker: newReadTracker(), fieldManager: "test", members: registry, memberFinalizer: "caches/members"}
+
+	_, _ = rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
+
+	description := spanNamed(t, exporter, "prune ConfigMap").Status.Description
 	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
 		t.Fatalf("description = %q", description)
 	}

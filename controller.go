@@ -57,6 +57,7 @@ type reconciler struct {
 	backoffOnce  sync.Once
 	misuseLogged sync.Map
 
+	kinds           *kindSet
 	members         *memberRegistry
 	memberFinalizer string
 	gvk             schema.GroupVersionKind
@@ -70,7 +71,7 @@ func watchOrWarm(mgr manager.Manager, c *builder.Builder, tracker *readTracker, 
 	return c, mgr.Add(warmInformer(mgr, obj))
 }
 
-func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManager, group string, members *memberRegistry) error {
+func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManager, group string, kinds *kindSet, members *memberRegistry) error {
 	subject := b.newSubject()
 	gvk, err := apiutil.GVKForObject(subject, mgr.GetScheme())
 	if err != nil {
@@ -111,6 +112,7 @@ func (b *Binding) register(ctx context.Context, mgr manager.Manager, fieldManage
 	fieldManager = cmp.Or(fieldManager, strings.ToLower(gvk.Kind))
 	rec := &reconciler{
 		binding:      b,
+		kinds:        kinds,
 		tracker:      tracker,
 		client:       mgr.GetClient(),
 		cache:        mgr.GetCache(),
@@ -962,7 +964,7 @@ func (r *reconciler) remove(ctx context.Context, objs []client.Object, tr *trace
 }
 
 func (r *reconciler) patchStatus(ctx context.Context, red *redactor, before, subject client.Object) error {
-	if builtinKind(subject) {
+	if !r.kinds.isCustom(subject) {
 		return nil
 	}
 	setSelector(subject)
@@ -989,7 +991,7 @@ func (r *reconciler) patchSubjectStatus(ctx context.Context, before, subject cli
 }
 
 func (r *reconciler) writeStatus(ctx context.Context, red *redactor, before, subject client.Object, state verdict) error {
-	if builtinKind(subject) {
+	if !r.kinds.isCustom(subject) {
 		return nil
 	}
 	setObservedGeneration(subject)
