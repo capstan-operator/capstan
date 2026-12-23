@@ -202,7 +202,7 @@ func (s *kindSet) listsOf(objs []runtime.Object) (map[string]runtime.Object, err
 }
 
 func (s *kindSet) isCustom(obj client.Object) bool {
-	return s.owned[reflect.TypeOf(obj)]
+	return s != nil && s.owned[reflect.TypeOf(obj)]
 }
 
 func (s *kindSet) describe(obj client.Object) string {

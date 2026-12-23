@@ -128,7 +128,7 @@ func registerBindings(ctx context.Context, mgr manager.Manager, store *certStore
 		controllers = gatedManager{Manager: mgr, gate: gate}
 	}
 	for _, b := range *router.bindings {
-		if err := b.register(ctx, controllers, opts.Name, opts.Group, members); err != nil {
+		if err := b.register(ctx, controllers, opts.Name, opts.Group, opts.mustKinds(), members); err != nil {
 			return err
 		}
 	}

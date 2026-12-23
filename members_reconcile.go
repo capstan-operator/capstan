@@ -507,6 +507,7 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 		return reconcile.Result{}, err
 	}
 	ctx = withRedactor(ctx)
+	redactorOf(ctx).noteObjects(obj)
 	var stuck, left []string
 	reason := memberUnknown
 	for _, name := range r.recordedMembers(obj) {

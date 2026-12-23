@@ -96,6 +96,7 @@ func eventRules() []rbacv1.PolicyRule {
 type scopedAccess struct {
 	namespaced, cluster, leader access
 	scheme                      *runtime.Scheme
+	kinds                       *kindSet
 }
 
 func (s scopedAccess) of(obj client.Object) access {
@@ -138,7 +139,7 @@ func resourceOfKind(gvk schema.GroupVersionKind) (group, resource string) {
 }
 
 func accessOf(opts Options) (scopedAccess, error) {
-	s := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}, scheme: opts.Scheme()}
+	s := scopedAccess{namespaced: access{}, cluster: access{}, leader: access{}, scheme: opts.Scheme(), kinds: opts.mustKinds()}
 	s.namespaced.allowEvents()
 	s.leader.allow("coordination.k8s.io", "leases", ownedVerbs...)
 
@@ -178,7 +179,7 @@ func (s scopedAccess) allowBinding(b *Binding) error {
 	}
 	a := s.of(subject)
 	a.allow(group, resource, subjectVerbs...)
-	if !builtinKind(subject) {
+	if s.kinds.isCustom(subject) {
 		a.allow(group, resource+"/status", statusVerbs...)
 	}
 	a.allow(group, resource+"/finalizers", "update")
@@ -264,15 +265,6 @@ var builtinClusterKinds = map[string]bool{
 	"storage/VolumeAttachment":                               true,
 	"storage/VolumeAttributesClass":                          true,
 	"storagemigration/StorageVersionMigration":               true,
-}
-
-func builtinKind(obj client.Object) bool {
-	t := reflect.TypeOf(obj)
-	for t != nil && t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-
-	return t != nil && strings.HasPrefix(t.PkgPath(), builtinAPIPrefix)
 }
 
 func builtinClusterScoped(t reflect.Type) bool {
