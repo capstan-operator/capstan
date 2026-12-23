@@ -77,9 +77,7 @@ func addedFieldRows() []addedFieldRow {
 		for depth := 1; depth <= 3; depth++ {
 			for baseAt := 0; baseAt <= depth; baseAt++ {
 				for addAt := 1; addAt <= depth; addAt++ {
-					if kind != "map" || addAt == 1 {
-						rows = append(rows, addedFieldRow{kind, depth, baseAt, addAt})
-					}
+					rows = append(rows, addedFieldRow{kind, depth, baseAt, addAt})
 				}
 			}
 		}
@@ -128,5 +126,36 @@ func TestChangingADefaultAtAnyDepthIsStillABreakingChange(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func mapOfStructs(props map[string]apiextensionsv1.JSONSchemaProps) apiextensionsv1.JSONSchemaProps {
+	value := apiextensionsv1.JSONSchemaProps{Type: "object", Properties: props}
+
+	return apiextensionsv1.JSONSchemaProps{Type: "object", Properties: map[string]apiextensionsv1.JSONSchemaProps{"members": wrapMap(value)}}
+}
+
+func TestAddingAnOptionalFieldWithoutDefaultInsideAMapValueIsNotABreakingChange(t *testing.T) {
+	released := mapOfStructs(map[string]apiextensionsv1.JSONSchemaProps{"note": {Type: "string"}})
+	current := mapOfStructs(map[string]apiextensionsv1.JSONSchemaProps{"note": {Type: "string"}, "tier": {Type: "string"}})
+
+	if got := guardProblems(t, released, current); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+}
+
+func TestBreakingChangesInsideAMapValueAreStillReported(t *testing.T) {
+	base := map[string]apiextensionsv1.JSONSchemaProps{"note": {Type: "string"}, "tier": defaulted(`"gold"`)}
+	cases := map[string]map[string]apiextensionsv1.JSONSchemaProps{
+		"removed field":   {"note": {Type: "string"}},
+		"type change":     {"note": {Type: "integer"}, "tier": defaulted(`"gold"`)},
+		"default changed": {"note": {Type: "string"}, "tier": defaulted(`"silver"`)},
+	}
+	for name, props := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := guardProblems(t, mapOfStructs(base), mapOfStructs(props)); len(got) == 0 {
+				t.Fatal("breaking change not reported")
+			}
+		})
 	}
 }
