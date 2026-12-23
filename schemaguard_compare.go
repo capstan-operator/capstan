@@ -62,7 +62,17 @@ func (s *structure) Compare(a, b *apiextensionsv1.JSONSchemaProps) validations.C
 	a.XIntOrString, b.XIntOrString = false, false
 	a.XListMapKeys, b.XListMapKeys = nil, nil
 
+	dropSharedValueSchemas(a, b)
+
 	return validations.HandleErrors(s.Name(), s.enforcement, errs...)
+}
+
+// crdify compares a map value schema again at its own path, so the parent leaves it out.
+func dropSharedValueSchemas(a, b *apiextensionsv1.JSONSchemaProps) {
+	if a.AdditionalProperties == nil || b.AdditionalProperties == nil || a.AdditionalProperties.Schema == nil || b.AdditionalProperties.Schema == nil {
+		return
+	}
+	a.AdditionalProperties.Schema, b.AdditionalProperties.Schema = nil, nil
 }
 
 func validationsAdded(old, current apiextensionsv1.ValidationRules) error {
