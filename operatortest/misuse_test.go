@@ -2,6 +2,7 @@ package operatortest_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -73,5 +74,31 @@ func TestAClusterRunFailsWhenAReconcileCallsNotReadyWithANilError(t *testing.T) 
 
 	if !slices.Equal(ct.Errors(), []string{nilError}) {
 		t.Fatalf("errors = %q, want one %q", ct.Errors(), nilError)
+	}
+}
+
+func TestReconcileFailsTheResultWhenExistsReadsAnUnknownMember(t *testing.T) {
+	outcome := operatortest.Reconcile(t, func(r *operator.Request, _ *corev1.ConfigMap) *operator.Result {
+		r.Member("nowhere").Exists[corev1.ConfigMap]("settings")
+
+		return operator.Apply().Ready("Counted", "ok")
+	}, subject())
+
+	if err := outcome.Result.Err(); err == nil || !strings.Contains(err.Error(), "member nowhere") {
+		t.Fatalf("Err() = %v, want the failed read of member nowhere", err)
+	}
+}
+
+func TestAssertNotReadyFailsOnAnUnknownReadiness(t *testing.T) {
+	ft := tbtest.New(t)
+
+	ft.Run(func() {
+		operatortest.Reconcile(ft, func(*operator.Request, *corev1.ConfigMap) *operator.Result {
+			return operator.Unknown("Waiting", "not yet")
+		}, subject()).AssertNotReady("Waiting")
+	})
+
+	if !ft.Failed() {
+		t.Fatal("AssertNotReady passed on Ready=Unknown")
 	}
 }

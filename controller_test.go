@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -270,5 +272,48 @@ func TestAMemberReadErrorBecomesAReadyConditionAndKeepsTheEventsOfTheResult(t *t
 	}
 	if events := result.Events(); len(events) != 1 || events[0].Reason != "Planned" {
 		t.Fatalf("events = %v", events)
+	}
+}
+
+func TestABuiltInSubjectIsNotGrantedItsStatusSubresource(t *testing.T) {
+	opts := Options{Name: "caches", Controllers: func(c *Router, _ *Config) {
+		c.Reconcile(func(*Request, *appsv1.Deployment) *Result { return nil })
+	}}
+
+	rules, err := Rules(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, rule := range rules {
+		if slices.Contains(rule.Resources, "deployments/status") {
+			t.Fatalf("rule %+v grants deployments/status", rule)
+		}
+	}
+}
+
+func TestABuiltInSubjectKeepsItsObservedGenerationAfterTheReconcile(t *testing.T) {
+	subject := &appsv1.Deployment{Name: "web", Namespace: "default", Generation: 2, Status: appsv1.DeploymentStatus{ObservedGeneration: 1}}
+	mapper := namespacedCoreMapper().(*meta.DefaultRESTMapper)
+	mapper.Add(appsv1.SchemeGroupVersion.WithKind("Deployment"), meta.RESTScopeNamespace)
+	c := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithStatusSubresource(subject).WithObjects(subject).WithRESTMapper(mapper).Build()
+	binding := (&Router{bindings: &[]*Binding{}}).Reconcile(func(*Request, *appsv1.Deployment) *Result {
+		return Apply(&corev1.ConfigMap{Name: "out", Namespace: "default"})
+	})
+	rec := &reconciler{binding: binding, client: c, cache: c, api: c, tracker: newReadTracker(), fieldManager: "test"}
+	req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)}
+
+	for range 2 {
+		if _, err := rec.Reconcile(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stored := &appsv1.Deployment{}
+	if err := c.Get(t.Context(), req.NamespacedName, stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status.ObservedGeneration != 1 {
+		t.Fatalf("observedGeneration = %d, want 1", stored.Status.ObservedGeneration)
 	}
 }

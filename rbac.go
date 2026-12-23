@@ -178,7 +178,9 @@ func (s scopedAccess) allowBinding(b *Binding) error {
 	}
 	a := s.of(subject)
 	a.allow(group, resource, subjectVerbs...)
-	a.allow(group, resource+"/status", statusVerbs...)
+	if !builtinKind(subject) {
+		a.allow(group, resource+"/status", statusVerbs...)
+	}
 	a.allow(group, resource+"/finalizers", "update")
 
 	if err := s.allowObjects(owned, ownedVerbs...); err != nil {
@@ -262,6 +264,15 @@ var builtinClusterKinds = map[string]bool{
 	"storage/VolumeAttachment":                               true,
 	"storage/VolumeAttributesClass":                          true,
 	"storagemigration/StorageVersionMigration":               true,
+}
+
+func builtinKind(obj client.Object) bool {
+	t := reflect.TypeOf(obj)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	return t != nil && strings.HasPrefix(t.PkgPath(), builtinAPIPrefix)
 }
 
 func builtinClusterScoped(t reflect.Type) bool {

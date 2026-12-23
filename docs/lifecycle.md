@@ -220,7 +220,7 @@ When the result applied objects, the framework checks each one with `kstatus` an
 
 A `NotReady` or `Ready` on the result replaces the computed condition. The framework also copies `metadata.generation` into `Status.ObservedGeneration`.
 
-The framework writes the status only when it differs from the one it read. Your handler changes `b.Status` in memory, and the framework saves it. There is no `UpdateStatus()` call.
+The framework writes the status only on your own resources. A built-in kind as subject, such as a `Deployment`, keeps the status that Kubernetes writes, and the operator gets no `/status` permission for it. The framework writes the status only when it differs from the one it read. Your handler changes `b.Status` in memory, and the framework saves it. There is no `UpdateStatus()` call.
 
 The framework hides the Secret values that the reconcile read before it writes a condition or an event.
 

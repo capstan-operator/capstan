@@ -1,12 +1,15 @@
 package operator
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -168,6 +171,33 @@ func TestARefusedAdmissionDropsTheBodyOfAnHTTPClientErrorAndRedactsSecrets(t *te
 		got += " " + c.Message
 	}
 	if strings.Contains(got, "body") || strings.Contains(got, "s3cret-token") || !strings.Contains(got, "returned 403 Forbidden") {
+		t.Fatalf("response = %q", got)
+	}
+}
+
+func TestAnUpdateRefusalThatQuotesTheOldSecretValueIsRedacted(t *testing.T) {
+	router := &Router{webhooks: &[]*Webhook{}}
+	w := router.Validate(func(_ *Request, _, old *corev1.Secret) error {
+		return Invalid("data.k", "%s cannot change", old.Data["k"])
+	})
+	h := &admissionHandler{
+		group:  &webhookGroup{phase: validatingPhase, handlers: []*Webhook{w}},
+		reader: &reconciler{binding: &Binding{}},
+		budget: time.Second,
+	}
+	newRaw, _ := json.Marshal(&corev1.Secret{Name: "creds", Namespace: "ns", Data: map[string][]byte{"k": []byte("new-value")}})
+	oldRaw, _ := json.Marshal(&corev1.Secret{Name: "creds", Namespace: "ns", Data: map[string][]byte{"k": []byte("old-value")}})
+	req := admission.Request{
+		Operation: admissionv1.Update}
+	req.Object.Raw, req.OldObject.Raw = newRaw, oldRaw
+
+	resp := h.Handle(t.Context(), req)
+
+	got := resp.Result.Message
+	for _, c := range resp.Result.Details.Causes {
+		got += " " + c.Message
+	}
+	if resp.Allowed || strings.Contains(got, "old-value") || !strings.Contains(got, "[redacted]") {
 		t.Fatalf("response = %q", got)
 	}
 }

@@ -419,14 +419,14 @@ func TestABuiltInWebhookOnTheWatchedNamespaceThatIsTheOperatorNamespaceMatchesNo
 	}
 }
 
-func TestAWebhookOnAClusterScopedKindWithOnlyANamespaceLabelFailsTheBuild(t *testing.T) {
+func TestAWebhookOnAClusterScopedKindWithANamespaceLabelFailsTheBuildEvenWithAnObjectLabel(t *testing.T) {
 	opts := webhookOptionsFor(func(c *Router) {
-		c.Validate(func(_ *Request, _, _ *corev1.Node) error { return nil }).WhereNamespaceLabel("team", "a")
+		c.Validate(func(_ *Request, _, _ *corev1.Node) error { return nil }).WhereLabel("pool", "a").WhereNamespaceLabel("team", "a")
 	})
 
 	_, _, err := WebhookConfigurations(opts, "caches", "ops")
 
-	if err == nil || !strings.Contains(err.Error(), "cannot use WhereNamespaceLabel alone") {
+	if err == nil || !strings.Contains(err.Error(), "cannot use WhereNamespaceLabel") {
 		t.Fatalf("err = %v", err)
 	}
 }

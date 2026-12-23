@@ -279,8 +279,8 @@ func webhookGroups(opts Options) ([]*webhookGroup, error) {
 		}
 
 		scoped := clusterScoped(subject)
-		if scoped && gvk.Kind != "Namespace" && len(w.namespaceLabels) > 0 && len(w.objectLabels) == 0 {
-			errs = append(errs, fmt.Errorf("%s %s handler on the cluster-scoped %s cannot use WhereNamespaceLabel alone, a cluster-scoped object has no namespace, so the webhook would run on every object: add WhereLabel", w.phase, gvk.Kind, gvk.Kind))
+		if scoped && (gvk.Group != "" || gvk.Kind != "Namespace") && len(w.namespaceLabels) > 0 {
+			errs = append(errs, fmt.Errorf("%s %s handler on the cluster-scoped %s cannot use WhereNamespaceLabel, a cluster-scoped object has no namespace, so Kubernetes ignores it: use WhereLabel", w.phase, gvk.Kind, gvk.Kind))
 			continue
 		}
 

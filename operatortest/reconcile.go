@@ -110,6 +110,7 @@ func Reconcile[T client.Object](t testing.TB, fn func(*operator.Request, T) *ope
 	if result == nil {
 		result = operator.Fail(nil)
 	}
+	request.ApplyPendingError(result)
 	if misuse := result.Misuse(); misuse != "" {
 		t.Fatalf("%s", misuse)
 	}
@@ -150,8 +151,12 @@ func (o *Outcome) assertReadiness(ready bool, reason string) {
 
 		return
 	}
-	if gotReady := got.Status == metav1.ConditionTrue; gotReady != ready || got.Reason != reason {
-		o.t.Fatalf("the result sets ready=%t with reason %q and message %q, want ready=%t with reason %q", gotReady, got.Reason, got.Message, ready, reason)
+	want := metav1.ConditionFalse
+	if ready {
+		want = metav1.ConditionTrue
+	}
+	if got.Status != want || got.Reason != reason {
+		o.t.Fatalf("the result sets Ready=%s with reason %q and message %q, want Ready=%s with reason %q", got.Status, got.Reason, got.Message, want, reason)
 	}
 }
 
