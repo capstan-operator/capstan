@@ -2,6 +2,7 @@
 package crd
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -449,16 +450,40 @@ func MarshalJSON(defs []*apiextensionsv1.CustomResourceDefinition) ([]byte, erro
 // UnmarshalJSON reads the list that MarshalJSON wrote.
 func UnmarshalJSON(data []byte) ([]*apiextensionsv1.CustomResourceDefinition, error) {
 	var list []map[string]any
-	if err := json.Unmarshal(data, &list); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&list); err != nil {
 		return nil, err
 	}
 	defs := make([]*apiextensionsv1.CustomResourceDefinition, len(list))
 	for i, obj := range list {
 		defs[i] = &apiextensionsv1.CustomResourceDefinition{}
-		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj, defs[i]); err != nil {
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(exactNumbers(obj).(map[string]any), defs[i]); err != nil {
 			return nil, err
 		}
 	}
 
 	return defs, nil
+}
+
+func exactNumbers(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, item := range v {
+			v[k] = exactNumbers(item)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = exactNumbers(item)
+		}
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return n
+		}
+		if f, err := v.Float64(); err == nil {
+			return f
+		}
+	}
+
+	return v
 }

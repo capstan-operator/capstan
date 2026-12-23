@@ -388,3 +388,15 @@ func TestDefaultedFieldAddedTwoLevelsDeepInAReleasedStructIsNotABreakingChange(t
 		t.Fatalf("problems = %v, err = %v", got, err)
 	}
 }
+
+func TestAReleasedIntegerDefaultAboveTwoToThe53IsNotAChange(t *testing.T) {
+	big := apiextensionsv1.JSONSchemaProps{Type: "integer", Default: &apiextensionsv1.JSON{Raw: []byte("9007199254740993")}}
+	spec := apiextensionsv1.JSONSchemaProps{Type: "object", Properties: map[string]apiextensionsv1.JSONSchemaProps{"retentionDays": big}}
+	root := releasedRoot(t, settingsDefinition(spec))
+
+	got, err := breakingChanges(root, []*apiextensionsv1.CustomResourceDefinition{settingsDefinition(spec)})
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("problems = %v, err = %v", got, err)
+	}
+}
