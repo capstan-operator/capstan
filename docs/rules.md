@@ -11,6 +11,7 @@
 - [Deprecating a field](#deprecating-a-field)
 - [When a rule is wrong](#when-a-rule-is-wrong)
 - [Available rules](#available-rules)
+    - [Versions](#versions)
 - [Testing rules](#testing-rules)
 
 <a name="introduction"></a>
@@ -207,12 +208,38 @@ A pointer that does not point into the spec makes `schema.Field` panic with the 
 | `schema.Max(n)` | number, string, slice | Refuses a value above `n`, a string longer than `n`, or more than `n` items |
 | `schema.In(values...)` | any field | Refuses a value that is not in the list |
 | `schema.Pattern(re)` | string | Refuses a string that does not match the regular expression |
+| `schema.Semver()` | string | Refuses a string that is not a semantic version. Narrow it with `RequireVPrefix()`, `NoPrerelease()`, `NoBuild()` and `Prerelease(re)` |
 | `schema.Immutable()` | any field | Refuses an update that changes the field |
 | `schema.Deprecated(message)` | any field | Puts the message first in the description |
 | `schema.CEL(rule, message)` | the whole object | Refuses an object for which the expression is false |
 | `schema.Each(&slice, fn)` | slice of structs | Applies the rules of `fn` to each item |
 
 `schema.Min` and `schema.Max` on a string or a slice need a whole number that is zero or more.
+
+A field has one pattern: `schema.Pattern` and `schema.Semver` cannot share a field.
+
+<a name="versions"></a>
+### Versions
+
+`schema.Semver()` accepts a semantic version 2.0.0 with an optional leading `v`: `1.30.2`, `v1.30.2`, `v1.30.2-k3s1` or `v2.0.0-rc.1+b5`. It refuses leading zeros, `1.2` and `1.2.3.4`. Chain methods narrow it, and the API server gets one combined `pattern`.
+
+```go
+// api/v1alpha1/cluster.go
+schema.Field(&s.Version, schema.Semver())
+schema.Field(&s.KubernetesVersion, schema.Semver().RequireVPrefix().NoPrerelease().NoBuild())
+schema.Field(&s.K3sVersion, schema.Semver().RequireVPrefix().Prerelease(`k3s[0-9]+`).NoBuild())
+```
+
+| Method | Effect |
+|---|---|
+| `RequireVPrefix()` | The leading `v` is mandatory |
+| `NoPrerelease()` | Refuses `-rc.1` |
+| `NoBuild()` | Refuses `+b5` |
+| `Prerelease(re)` | Needs a pre-release part and replaces its identifiers by `re` |
+
+`capstan build` fails when `Semver` is on a field that is not a string, when `NoPrerelease` and `Prerelease` meet on one field, when the regular expression of `Prerelease` does not compile, and when a field has a second pattern rule (`Pattern` and `Semver` in any mix).
+
+For any other version shape, use `schema.Pattern`.
 
 <a name="testing-rules"></a>
 ## Testing rules

@@ -31,6 +31,8 @@ func (f FieldRules) Constraints() Constraints {
 			c.In = canonicalValues(f.Type, r.values)
 		case patternRule:
 			c.Pattern = r.re
+		case SemverRule:
+			c.Pattern = r.pattern()
 		case defaultRule:
 			c.Default, c.HasDefault = canonicalDefault(f.Type, r.value), true
 		case requiredRule:

@@ -154,6 +154,14 @@ What to do: move the default from the reconcile to `Rules()`, then run `capstan 
 
 ## v0.1.20
 
+### Two pattern rules on one field are a build error
+
+**Search for:** a `schema.Field` with two `schema.Pattern` rules.
+
+Before, the second `schema.Pattern` replaced the first without a message. Now `capstan build` and the tests fail with `pattern declared twice`. `schema.Semver()` counts as a pattern rule.
+
+What to do: join the two expressions into one `schema.Pattern`. For a version field, use `schema.Semver()` instead.
+
 ### `Patch` uses one field manager per subject
 
 **Search for:** `.Patch(` in a controller, on an object that more than one subject patches.
