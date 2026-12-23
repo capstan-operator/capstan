@@ -190,3 +190,64 @@ func (o *stated) DeepCopyObject() runtime.Object { return o }
 func (stated) Columns() []crd.Column {
 	return []crd.Column{crd.ReadyReason("Status"), crd.ReadyMessage("Detail"), {Name: "Version", JSONPath: ".spec.version"}}
 }
+
+type required3 struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              required3Spec `json:"spec"`
+}
+
+func (o *required3) DeepCopyObject() runtime.Object { return o }
+
+type required3Spec struct {
+	Disk required3Disk `json:"disk,omitzero"`
+}
+
+type required3Disk struct {
+	Tier required3Tier `json:"tier,omitzero"`
+}
+
+type required3Tier struct {
+	Name string `json:"name,omitempty"`
+	Code string `json:"code,omitempty"`
+}
+
+func (s *required3Spec) Rules() ruleschema.Rules {
+	return ruleschema.For(s, ruleschema.Field(&s.Disk.Tier.Code, ruleschema.Required()))
+}
+
+func (s *required3Tier) Rules() ruleschema.Rules {
+	return ruleschema.For(s, ruleschema.Field(&s.Name, ruleschema.Default("gold")))
+}
+
+type conflict3 struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              conflict3Spec `json:"spec"`
+}
+
+func (o *conflict3) DeepCopyObject() runtime.Object { return o }
+
+type conflict3Spec struct {
+	Disk required3Disk `json:"disk,omitzero"`
+}
+
+func (s *conflict3Spec) Rules() ruleschema.Rules {
+	return ruleschema.For(s, ruleschema.Field(&s.Disk, ruleschema.Default(map[string]any{})))
+}
+
+type durationEnum struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata"`
+	Spec              durationEnumSpec `json:"spec"`
+}
+
+func (o *durationEnum) DeepCopyObject() runtime.Object { return o }
+
+type durationEnumSpec struct {
+	Every metav1.Duration `json:"every,omitzero"`
+}
+
+func (s *durationEnumSpec) Rules() ruleschema.Rules {
+	return ruleschema.For(s, ruleschema.Field(&s.Every, ruleschema.In("1h", "2h"), ruleschema.Default("1h")))
+}

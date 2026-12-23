@@ -575,3 +575,38 @@ func TestAnOuterInReplacesTheEnumOfTheInnerRules(t *testing.T) {
 		t.Fatalf("tier enum = %v", tier.Enum)
 	}
 }
+
+func TestAnOuterRequiredTwoLevelsDownLeavesNoDefaultThatMissesARequiredField(t *testing.T) {
+	def, err := crd.For(group, &required3{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	disk := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties["disk"]
+	tier := disk.Properties["tier"]
+
+	if !slices.Contains(tier.Required, "code") || tier.Default != nil || disk.Default != nil {
+		t.Fatalf("tier required = %v, tier default = %v, disk default = %v", tier.Required, tier.Default, disk.Default)
+	}
+}
+
+func TestADefaultOnAnObjectWhoseGrandchildHasADefaultIsRefused(t *testing.T) {
+	_, err := crd.For(group, &conflict3{})
+
+	if err == nil || !strings.Contains(err.Error(), "has a default and its fields have defaults") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestADurationEnumAndItsDefaultAreInTheSameForm(t *testing.T) {
+	def, err := crd.For(group, &durationEnum{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	every := def.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties["every"]
+
+	if len(every.Enum) != 2 || string(every.Enum[0].Raw) != `"1h0m0s"` || string(every.Enum[1].Raw) != `"2h0m0s"` || string(every.Default.Raw) != `"1h0m0s"` {
+		t.Fatalf("enum = %s, default = %s", every.Enum, every.Default.Raw)
+	}
+}

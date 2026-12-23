@@ -125,9 +125,6 @@ func (b *builder) structOf(t reflect.Type) (props, error) {
 	if t == conditionType {
 		constrainCondition(&out)
 	}
-	if err := crdprops.Walk(&out, nil, defaultParent); err != nil {
-		return props{}, err
-	}
 
 	return out, nil
 }
