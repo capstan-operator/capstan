@@ -28,7 +28,7 @@ func (f FieldRules) Constraints() Constraints {
 		case maxRule:
 			c.Max = &r.n
 		case inRule:
-			c.In = r.values
+			c.In = canonicalValues(f.Type, r.values)
 		case patternRule:
 			c.Pattern = r.re
 		case defaultRule:
@@ -43,6 +43,15 @@ func (f FieldRules) Constraints() Constraints {
 	}
 
 	return c
+}
+
+func canonicalValues(t reflect.Type, values []any) []any {
+	out := make([]any, len(values))
+	for i, v := range values {
+		out[i] = canonicalDefault(t, v)
+	}
+
+	return out
 }
 
 func canonicalDefault(t reflect.Type, value any) any {

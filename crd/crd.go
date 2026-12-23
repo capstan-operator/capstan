@@ -124,6 +124,9 @@ func For(gv schema.GroupVersion, obj runtime.Object, with ...Option) (*apiextens
 	if root.Description == "" {
 		root.Description = b.docs.typeDoc(t)
 	}
+	if err := crdprops.Walk(&root, nil, defaultParent); err != nil {
+		return nil, fmt.Errorf("%s: %w", t.Name(), err)
+	}
 
 	kind := t.Name()
 	plural := Resource(kind)
@@ -391,7 +394,7 @@ func makeImmutable(parent *props, name string, field *props, path string) error 
 
 func hasChildDefault(p props) bool {
 	for _, child := range p.Properties {
-		if child.Default != nil {
+		if child.Default != nil || hasChildDefault(child) {
 			return true
 		}
 	}

@@ -344,3 +344,14 @@ func TestADurationDefaultIsWrittenInTheFormGoMarshalsSoARoundTripChangesNothing(
 		t.Fatalf("Default = %v, want 1h0m0s", got)
 	}
 }
+
+func TestADurationInListIsWrittenInTheFormGoMarshalsSoItMatchesTheDefault(t *testing.T) {
+	s := &spec{}
+	rules := schema.For(s, schema.Field(&s.Wait, schema.In("1h", "2h"), schema.Default("1h")))
+
+	c := rules.Fields()[0].Constraints()
+
+	if len(c.In) != 2 || c.In[0] != "1h0m0s" || c.In[1] != "2h0m0s" || c.Default != "1h0m0s" {
+		t.Fatalf("In = %v, Default = %v", c.In, c.Default)
+	}
+}

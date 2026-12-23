@@ -113,7 +113,14 @@ func pruneObjectDefault(raw json.RawMessage, values map[string]json.RawMessage, 
 			continue
 		}
 		if c, ok := current.Properties[name]; ok {
-			values[name] = pruneDefault(value, &c, releasedChild(before, name))
+			released := releasedChild(before, name)
+			pruned := pruneDefault(value, &c, released)
+			if string(pruned) == "{}" && releasedFields(released) && released.Default == nil {
+				delete(values, name)
+
+				continue
+			}
+			values[name] = pruned
 		} else if v := crdprops.ValueSchema(current); v != nil {
 			values[name] = pruneDefault(value, v, crdprops.ValueSchema(before))
 		}
