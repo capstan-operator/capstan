@@ -44,7 +44,7 @@ func (r *memberRegistry) healthInterval() time.Duration {
 func (r *memberRegistry) watchHealth(ctx context.Context) {
 	ticker := time.NewTicker(r.healthInterval())
 	defer ticker.Stop()
-	up := map[string]bool{}
+	up := map[*member]bool{}
 	catching := &catchUps{}
 	for {
 		select {
@@ -62,19 +62,21 @@ func (r *memberRegistry) watchHealth(ctx context.Context) {
 	}
 }
 
-func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool, []*member) {
+func (r *memberRegistry) probeAll(ctx context.Context, up map[*member]bool) (bool, []*member) {
 	r.mu.RLock()
 	connected := map[string]*member{}
+	live := map[*member]bool{}
 	for name, m := range r.members {
 		if m.err == nil {
 			connected[name] = m
+			live[m] = true
 		}
 	}
 	r.mu.RUnlock()
 
-	for name := range up {
-		if connected[name] == nil {
-			delete(up, name)
+	for m := range up {
+		if !live[m] {
+			delete(up, m)
 		}
 	}
 
@@ -94,15 +96,16 @@ func (r *memberRegistry) probeAll(ctx context.Context, up map[string]bool) (bool
 	wentDown := false
 	var recovered []*member
 	for name, ok := range reachable {
-		was, known := up[name]
+		m := connected[name]
+		was, known := up[m]
 		if !known {
 			was = true
 		}
-		up[name] = ok
+		up[m] = ok
 		if was != ok {
-			connected[name].catching.Store(true)
+			m.catching.Store(true)
 			if ok {
-				recovered = append(recovered, connected[name])
+				recovered = append(recovered, m)
 			} else {
 				wentDown = true
 			}
@@ -171,7 +174,7 @@ func (r *memberRegistry) cachesAgree(ctx context.Context, m *member, p *memberPl
 	}
 	mapping, err := m.cluster.GetRESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version)
 	if err != nil {
-		return true
+		return meta.IsNoMatchError(err)
 	}
 	opts := []client.ListOption{}
 	if p.filtered() {
@@ -188,7 +191,7 @@ func (r *memberRegistry) cachesAgree(ctx context.Context, m *member, p *memberPl
 		}
 		live, err := r.versionsIn(ctx, m.cluster.GetAPIReader(), gvk, p, scoped)
 		if apierrors.IsForbidden(err) || meta.IsNoMatchError(err) {
-			return true
+			continue
 		}
 		if err != nil {
 			return false

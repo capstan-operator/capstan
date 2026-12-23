@@ -117,3 +117,42 @@ func TestACatchUpOfAReplacedMemberConnectionStartsWhileTheOldOneStillRuns(t *tes
 		t.Fatal("the new connection is still catching up")
 	}
 }
+
+func TestAHealthyReplacementOfADownMemberStartsNoCatchUp(t *testing.T) {
+	registry := newMemberRegistry(nil, nil, "ns", "acme")
+	disc := &switchableDiscovery{}
+	old := &member{name: "eu-1", discovery: disc}
+	registry.members["eu-1"] = old
+	up := map[*member]bool{}
+	disc.down.Store(true)
+	registry.probeAll(t.Context(), up)
+
+	fresh := &member{name: "eu-1", discovery: &switchableDiscovery{}}
+	registry.members["eu-1"] = fresh
+	wentDown, recovered := registry.probeAll(t.Context(), up)
+
+	if wentDown || len(recovered) != 0 || fresh.catching.Load() {
+		t.Fatalf("wentDown = %v, recovered = %d, catching = %v", wentDown, len(recovered), fresh.catching.Load())
+	}
+	if len(up) != 1 {
+		t.Fatalf("tracked connections = %d, want 1", len(up))
+	}
+}
+
+func TestAReplacementThatIsDownAtOnceCountsAsAFlip(t *testing.T) {
+	registry := newMemberRegistry(nil, nil, "ns", "acme")
+	downOld := &switchableDiscovery{}
+	downOld.down.Store(true)
+	registry.members["eu-1"] = &member{name: "eu-1", discovery: downOld}
+	up := map[*member]bool{}
+	registry.probeAll(t.Context(), up)
+
+	down := &switchableDiscovery{}
+	down.down.Store(true)
+	registry.members["eu-1"] = &member{name: "eu-1", discovery: down}
+	wentDown, _ := registry.probeAll(t.Context(), up)
+
+	if !wentDown {
+		t.Fatal("a replacement that is down was not seen as a flip")
+	}
+}

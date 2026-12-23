@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -166,4 +167,45 @@ func drain(t *testing.T, events chan event.TypedGenericEvent[client.Object]) {
 
 func settings() *corev1.ConfigMap {
 	return &corev1.ConfigMap{Name: "settings", Namespace: "ns", Labels: map[string]string{"acme/subject-uid": "u1"}}
+}
+
+func inNamespace(opts []client.ListOption) string {
+	o := &client.ListOptions{}
+	o.ApplyOptions(opts)
+
+	return o.Namespace
+}
+
+func TestAForbiddenNamespaceDoesNotHideAStaleCacheInTheNextOne(t *testing.T) {
+	registry := catchUpRegistry(t, &corev1.ConfigMap{})
+	registry.watch = []string{"first", "ns"}
+	live := readerOf(t, settings())
+	api := listOnly{list: func(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+		if inNamespace(opts) == "first" {
+			return apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "", nil)
+		}
+
+		return live.list(ctx, list, opts...)
+	}}
+	m := &member{name: "eu-1", cluster: fakeMemberCluster{api: api, cached: readerOf(t), mapper: mapperFor(t)}}
+
+	if registry.cachesAgree(t.Context(), m, registry.plans()[0]) {
+		t.Fatal("the caches agreed while the second namespace was stale")
+	}
+}
+
+func TestAMappingErrorOtherThanNoMatchIsNotACaughtUpCache(t *testing.T) {
+	registry := catchUpRegistry(t, &corev1.ConfigMap{})
+	data := readerOf(t, settings())
+	m := &member{name: "eu-1", cluster: fakeMemberCluster{api: data, cached: data, mapper: failingMapper{}}}
+
+	if registry.cachesAgree(t.Context(), m, registry.plans()[0]) {
+		t.Fatal("the caches agreed on a mapping error")
+	}
+}
+
+type failingMapper struct{ meta.RESTMapper }
+
+func (failingMapper) RESTMapping(schema.GroupKind, ...string) (*meta.RESTMapping, error) {
+	return nil, errors.New("discovery unreachable")
 }
