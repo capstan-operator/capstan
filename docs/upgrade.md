@@ -162,6 +162,14 @@ Each subject now server-side applies with its own field manager, `<name>/<group>
 
 What to do: nothing, unless a subject stopped sending a key before this upgrade. Remove such a key by hand once, with `kubectl edit` or a patch.
 
+### The framework no longer writes the status of a built-in subject
+
+**Search for:** `c.Reconcile(` with a function whose subject is a built-in kind, such as `*appsv1.Deployment`.
+
+Before, the framework wrote `observedGeneration`, `Ready` and the selector on the status of any subject. For a built-in kind this raced with Kubernetes: a rollout could look finished too early. Now it writes the status only on resources of your own group, and `capstan build` no longer grants `<resource>/status` for a built-in subject.
+
+What to do: nothing, unless you read `Ready` on a built-in subject. Put that condition on a resource of your own, and apply the RBAC again.
+
 ### `Result.CompleteTo` takes the scope of the subject
 
 **Search for:** `.CompleteTo(` in a test helper.

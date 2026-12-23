@@ -381,6 +381,20 @@ func (r *Request) firstErr() error {
 	return r.err
 }
 
+// ApplyPendingError turns the first failed read of Exists into a Fail on the result, unless the result already carries an error.
+// The framework calls it before it applies a result, and operatortest.Reconcile does the same.
+func (r *Request) ApplyPendingError(result *Result) {
+	if result.err != nil {
+		return
+	}
+	if err := r.firstErr(); err != nil {
+		failed := Fail(err)
+		failed.events = append(slices.Clone(result.events), failed.events...)
+		failed.misuses = result.misuses
+		*result = *failed
+	}
+}
+
 // Reading sets the objects that List, Get, ListKind and GetKind can see, for a request built by hand.
 func (r *Request) Reading(objs ...client.Object) *Request {
 	r.read = func(_ context.Context, sample client.Object, selector map[string]string, namespace string) ([]client.Object, error) {

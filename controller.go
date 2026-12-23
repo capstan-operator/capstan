@@ -325,14 +325,7 @@ func (r *reconciler) awaitMembers(ctx context.Context) error {
 }
 
 func (r *reconciler) validateResult(request *Request, obj client.Object, result *Result) error {
-	if result.err == nil {
-		if err := request.firstErr(); err != nil {
-			failed := Fail(err)
-			failed.events = append(slices.Clone(result.events), failed.events...)
-			failed.misuses = result.misuses
-			*result = *failed
-		}
-	}
+	request.ApplyPendingError(result)
 	if result.err != nil {
 		return request.redactor.error(result.err)
 	}
@@ -543,6 +536,7 @@ func (r *reconciler) runFinalizer(ctx context.Context, req reconcile.Request, ob
 	}
 	defer attempt.reads.finish()
 	result := orEmpty(r.binding.finalize(attempt.request, obj))
+	ctx = attempt.request.ctx
 	if len(slices.Concat(result.applied, result.detached, result.patched, result.memberObjects())) > 0 {
 		result.misuses = append(result.misuses, "Finalize ignores Apply, Patch and To: return Delete and Release")
 	}
@@ -968,6 +962,9 @@ func (r *reconciler) remove(ctx context.Context, objs []client.Object, tr *trace
 }
 
 func (r *reconciler) patchStatus(ctx context.Context, red *redactor, before, subject client.Object) error {
+	if builtinKind(subject) {
+		return nil
+	}
 	setSelector(subject)
 	redactConditions(red, subject)
 	if equality.Semantic.DeepEqual(statusOf(before), statusOf(subject)) {
@@ -992,6 +989,9 @@ func (r *reconciler) patchSubjectStatus(ctx context.Context, before, subject cli
 }
 
 func (r *reconciler) writeStatus(ctx context.Context, red *redactor, before, subject client.Object, state verdict) error {
+	if builtinKind(subject) {
+		return nil
+	}
 	setObservedGeneration(subject)
 	setSelector(subject)
 	if conditions := ConditionsOf(subject); conditions != nil {

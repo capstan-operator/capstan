@@ -506,6 +506,7 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 	if err := r.members.waitSynced(ctx); err != nil {
 		return reconcile.Result{}, err
 	}
+	ctx = withRedactor(ctx)
 	var stuck, left []string
 	reason := memberUnknown
 	for _, name := range r.recordedMembers(obj) {
@@ -530,7 +531,7 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 			return reconcile.Result{}, err
 		}
 		before := obj.DeepCopyObject().(client.Object)
-		red := redactorOf(withRedactor(ctx))
+		red := redactorOf(ctx)
 		state := verdict{metav1.ConditionFalse, reason, strings.Join(stuck, "; ")}
 		tr.ready(state, state, false)
 		if err := r.writeStatus(ctx, red, before, obj, state); err != nil {

@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	oteltrace "go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -357,6 +358,28 @@ func TestAnApplySpanOfTheReconcileDoesNotExportAValueTheRequestRedacts(t *testin
 	_, _ = rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
 
 	description := spanNamed(t, exporter, "apply ConfigMap").Status.Description
+	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
+		t.Fatalf("description = %q", description)
+	}
+}
+
+func TestAFinalizerDeleteSpanDoesNotExportAValueTheRequestRedacts(t *testing.T) {
+	ctx, exporter := tracedContext(t)
+	now := metav1.Now()
+	subject := &corev1.Secret{Name: "creds", Namespace: "default", Finalizers: []string{testFinalizer}, DeletionTimestamp: &now, Data: map[string][]byte{"token": []byte("s3cret-token")}}
+	child := &corev1.ConfigMap{Name: "out", Namespace: "default"}
+	c := fake.NewClientBuilder().WithScheme(Options{}.Scheme()).WithObjects(subject, child).WithRESTMapper(namespacedCoreMapper()).WithInterceptorFuncs(interceptor.Funcs{
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
+			return errors.New("the server rejected s3cret-token")
+		},
+	}).Build()
+	binding := (&Router{bindings: &[]*Binding{}}).Reconcile(func(*Request, *corev1.Secret) *Result { return nil }).
+		Finalize(func(*Request, *corev1.Secret) *Result { return Delete(child) })
+	rec := &reconciler{binding: binding, client: c, cache: c, api: c, tracker: newReadTracker(), fieldManager: "test", finalizer: testFinalizer}
+
+	_, _ = rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(subject)})
+
+	description := spanNamed(t, exporter, "delete ConfigMap").Status.Description
 	if strings.Contains(description, "s3cret-token") || !strings.Contains(description, "[redacted]") {
 		t.Fatalf("description = %q", description)
 	}

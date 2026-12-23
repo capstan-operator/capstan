@@ -104,6 +104,9 @@ func (h *admissionHandler) decide(ctx context.Context, req admission.Request) ad
 	request.user = req.UserInfo
 	request.operation = req.Operation
 	request.dryRun = req.DryRun != nil && *req.DryRun
+	if old != nil {
+		request.redactor.noteObjects(old)
+	}
 	defer h.recordEvents(ctx, request, obj)
 	if h.group.phase == mutatingPhase {
 		return h.mutate(request, req, obj)
