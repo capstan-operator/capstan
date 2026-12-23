@@ -85,6 +85,10 @@ func (r *Rules) addField(spec reflect.Value, decl fieldDecl) {
 			r.errs = append(r.errs, fmt.Errorf("%s: %s is not a field rule", path, rule))
 			continue
 		}
+		if declaresPattern(fr) && hasPattern(f.Rules) {
+			r.errs = append(r.errs, fmt.Errorf("%s: pattern declared twice: %s", path, fr))
+			continue
+		}
 		if err := fr.check(typ); err != nil {
 			r.errs = append(r.errs, fmt.Errorf("%s: %w", path, err))
 			continue
@@ -165,4 +169,8 @@ func Each[E any](ptr *[]E, rules func(*E) Rules) Rule {
 	}
 
 	return eachDecl{ptr: ptr, item: rules(new(E))}
+}
+
+func hasPattern(rules []Rule) bool {
+	return slices.ContainsFunc(rules, declaresPattern)
 }
