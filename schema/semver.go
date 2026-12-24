@@ -20,6 +20,7 @@ type SemverRule struct {
 	noPrerelease bool
 	noBuild      bool
 	prerelease   string
+	build        string
 }
 
 // Semver requires a string to be a semantic version 2.0.0, with an optional leading v.
@@ -53,6 +54,13 @@ func (r SemverRule) Prerelease(re string) SemverRule {
 	return r
 }
 
+// Build requires a build part and replaces the identifiers allowed after the plus by the regular expression.
+func (r SemverRule) Build(re string) SemverRule {
+	r.build = re
+
+	return r
+}
+
 func (SemverRule) rule() {}
 
 func (r SemverRule) String() string {
@@ -70,6 +78,10 @@ func (r SemverRule) String() string {
 		out += fmt.Sprintf(".Prerelease(%q)", r.prerelease)
 	}
 
+	if r.build != "" {
+		out += fmt.Sprintf(".Build(%q)", r.build)
+	}
+
 	return out
 }
 
@@ -80,16 +92,30 @@ func (r SemverRule) check(t reflect.Type) error {
 	if r.noPrerelease && r.prerelease != "" {
 		return fmt.Errorf("%s: NoPrerelease and Prerelease exclude each other", r)
 	}
-	if strings.HasPrefix(r.prerelease, "^") || strings.HasSuffix(r.prerelease, "$") {
-		return fmt.Errorf("%s takes the part after the dash, without ^ or $", r)
+	if r.noBuild && r.build != "" {
+		return fmt.Errorf("%s: NoBuild and Build exclude each other", r)
 	}
-	if r.prerelease != "" {
-		if _, err := regexp.Compile(r.prerelease); err != nil {
-			return fmt.Errorf("%s is not a valid regular expression: %w", r, err)
-		}
+	if err := r.checkPart(r.prerelease, "dash"); err != nil {
+		return err
+	}
+	if err := r.checkPart(r.build, "plus"); err != nil {
+		return err
 	}
 	if _, err := regexp.Compile(r.pattern()); err != nil {
 		return fmt.Errorf("%s does not make a valid pattern: %w", r, err)
+	}
+
+	return nil
+}
+
+func (r SemverRule) checkPart(re, after string) error {
+	if strings.HasPrefix(re, "^") || strings.HasSuffix(re, "$") {
+		return fmt.Errorf("%s takes the part after the %s, without ^ or $", r, after)
+	}
+	if re != "" {
+		if _, err := regexp.Compile(re); err != nil {
+			return fmt.Errorf("%s is not a valid regular expression: %w", r, err)
+		}
 	}
 
 	return nil
@@ -111,7 +137,11 @@ func (r SemverRule) pattern() string {
 	default:
 		b.WriteString("(?:-" + semverPrerelease + ")?")
 	}
-	if !r.noBuild {
+	switch {
+	case r.noBuild:
+	case r.build != "":
+		b.WriteString(`\+(?:` + r.build + ")")
+	default:
 		b.WriteString(`(?:\+` + semverBuild + `)?`)
 	}
 	b.WriteString("$")
