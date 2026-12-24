@@ -208,7 +208,7 @@ A pointer that does not point into the spec makes `schema.Field` panic with the 
 | `schema.Max(n)` | number, string, slice | Refuses a value above `n`, a string longer than `n`, or more than `n` items |
 | `schema.In(values...)` | any field | Refuses a value that is not in the list |
 | `schema.Pattern(re)` | string | Refuses a string that does not match the regular expression |
-| `schema.Semver()` | string | Refuses a string that is not a semantic version. Narrow it with `RequireVPrefix()`, `NoPrerelease()`, `NoBuild()` and `Prerelease(re)` |
+| `schema.Semver()` | string | Refuses a string that is not a semantic version. Narrow it with `RequireVPrefix()`, `NoPrerelease()`, `NoBuild()`, `Prerelease(re)` and `Build(re)` |
 | `schema.Immutable()` | any field | Refuses an update that changes the field |
 | `schema.Deprecated(message)` | any field | Puts the message first in the description |
 | `schema.CEL(rule, message)` | the whole object | Refuses an object for which the expression is false |
@@ -228,6 +228,7 @@ A field has one pattern: `schema.Pattern` and `schema.Semver` cannot share a fie
 schema.Field(&s.Version, schema.Semver())
 schema.Field(&s.KubernetesVersion, schema.Semver().RequireVPrefix().NoPrerelease().NoBuild())
 schema.Field(&s.K3sVersion, schema.Semver().RequireVPrefix().Prerelease(`k3s[0-9]+`).NoBuild())
+schema.Field(&s.K0sVersion, schema.Semver().RequireVPrefix().NoPrerelease().Build(`k0s\.[0-9]+`))
 ```
 
 | Method | Effect |
@@ -236,8 +237,9 @@ schema.Field(&s.K3sVersion, schema.Semver().RequireVPrefix().Prerelease(`k3s[0-9
 | `NoPrerelease()` | Refuses `-rc.1` |
 | `NoBuild()` | Refuses `+b5` |
 | `Prerelease(re)` | Needs a pre-release part and replaces its identifiers by `re` |
+| `Build(re)` | Needs a build part and replaces its identifiers by `re` |
 
-`capstan build` fails when `Semver` is on a field that is not a string, when `NoPrerelease` and `Prerelease` meet on one field, when the regular expression of `Prerelease` does not compile, and when a field has a second pattern rule (`Pattern` and `Semver` in any mix).
+`capstan build` fails when `Semver` is on a field that is not a string, when `NoPrerelease` and `Prerelease` meet on one field, when `NoBuild` and `Build` meet on one field, when the regular expression of `Prerelease` or `Build` does not compile, and when a field has a second pattern rule (`Pattern` and `Semver` in any mix).
 
 For any other version shape, use `schema.Pattern`.
 

@@ -66,6 +66,21 @@ var semverVariants = map[string]struct {
 			{"v1.30.2-k3s1.1", false}, {"v1.30.2-xk3s1", false}, {"v1.30.2-", false},
 		},
 	},
+	"RequireVPrefix NoPrerelease Build": {
+		rule: func() schema.Rule { return schema.Semver().RequireVPrefix().NoPrerelease().Build(`k0s\.[0-9]+`) },
+		cases: []versionCase{
+			{"v1.30.2+k0s.0", true}, {"v1.34.3+k0s.12", true},
+			{"v1.30.2", false}, {"v1.30.2+foo", false}, {"v1.30.2+k0s.", false}, {"v1.30.2-rc.1+k0s.0", false}, {"1.30.2+k0s.0", false},
+			{"v1.30.2+k0s.0.1", false}, {"v1.30.2+xk0s.0", false},
+		},
+	},
+	"Build with a prerelease allowed": {
+		rule: func() schema.Rule { return schema.Semver().Build(`k0s\.[0-9]+`) },
+		cases: []versionCase{
+			{"1.30.2+k0s.0", true}, {"v1.30.2-rc.1+k0s.0", true},
+			{"1.30.2", false}, {"1.30.2-rc.1", false}, {"1.30.2-rc.1+foo", false},
+		},
+	},
 	"Prerelease with an alternation": {
 		rule: func() schema.Rule { return schema.Semver().Prerelease(`alpha|beta`) },
 		cases: []versionCase{
@@ -131,6 +146,15 @@ func TestSemverBuildErrors(t *testing.T) {
 		},
 		"prerelease with its own anchors": {
 			[]schema.Rule{schema.Semver().Prerelease(`^k3s[0-9]+$`)}, "takes the part after the dash, without ^ or $",
+		},
+		"no build together with a build": {
+			[]schema.Rule{schema.Semver().NoBuild().Build(`k0s`)}, "NoBuild and Build exclude each other",
+		},
+		"build that does not compile": {
+			[]schema.Rule{schema.Semver().Build(`(k0s`)}, "Build(\"(k0s\") is not a valid regular expression",
+		},
+		"build with its own anchors": {
+			[]schema.Rule{schema.Semver().Build(`^k0s\.[0-9]+$`)}, "takes the part after the plus, without ^ or $",
 		},
 		"pattern twice": {
 			[]schema.Rule{schema.Pattern("^a"), schema.Pattern("b$")}, "name: pattern declared twice: Pattern(\"b$\")",
