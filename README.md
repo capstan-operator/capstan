@@ -15,6 +15,16 @@ Requires Go 1.27 or later.
 go install github.com/capstan-operator/capstan/cmd/capstan@latest
 ```
 
+## Develop
+
+Install [mise](https://mise.jdx.dev/), then run:
+
+```sh
+mise install
+```
+
+This installs Go, golangci-lint and pre-commit, and sets up the git hooks. Commits run the format, vet, tidy and lint checks. Pushes run the tests.
+
 ## License
 
 MIT. See [LICENSE.md](LICENSE.md). Mirrored packages carry their upstream notice in [LICENSE.laravel.md](LICENSE.laravel.md).
