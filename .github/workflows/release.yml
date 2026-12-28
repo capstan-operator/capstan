@@ -17,9 +17,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          go-version-file: go.mod
+          install_args: go golangci-lint
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_NO_HOOKS: "1"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
 
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -30,18 +42,29 @@ jobs:
       - name: Fix
         run: scripts/go-fix-owned.sh
 
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16.0
+      - name: Lint
+        run: golangci-lint run
 
   test-packages:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          go-version-file: go.mod
+          install_args: go
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_NO_HOOKS: "1"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
 
       - name: Test
         run: go test -race -timeout 20m $(go list ./... | grep -v '/operatortest$')
@@ -55,9 +78,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          go-version-file: go.mod
+          install_args: go
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_NO_HOOKS: "1"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
 
       - name: Test shard ${{ matrix.shard }}
         env:
@@ -80,11 +115,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        id: go
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          go-version-file: go.mod
-          cache: false
+          install_args: go
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_NO_HOOKS: "1"
 
       - id: gocache
         run: |
@@ -97,9 +133,9 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          key: goreleaser-${{ runner.os }}-go-${{ hashFiles('mise.toml', 'go.sum') }}
           restore-keys: |
-            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-
+            goreleaser-${{ runner.os }}-go-
 
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
@@ -114,7 +150,7 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          key: goreleaser-${{ runner.os }}-go-${{ hashFiles('mise.toml', 'go.sum') }}
 
   publish:
     if: github.ref_type == 'tag'
@@ -128,11 +164,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        id: go
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          go-version-file: go.mod
-          cache: false
+          install_args: go
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_NO_HOOKS: "1"
 
       - id: gocache
         run: |
@@ -144,9 +181,9 @@ jobs:
           path: |
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
-          key: goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          key: goreleaser-${{ runner.os }}-go-${{ hashFiles('mise.toml', 'go.sum') }}
           restore-keys: |
-            goreleaser-${{ runner.os }}-go-${{ steps.go.outputs.go-version }}-
+            goreleaser-${{ runner.os }}-go-
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
