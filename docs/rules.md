@@ -239,7 +239,7 @@ schema.Field(&s.K0sVersion, schema.Semver().RequireVPrefix().NoPrerelease().Buil
 | `Prerelease(re)` | Needs a pre-release part and replaces its identifiers by `re` |
 | `Build(re)` | Needs a build part and replaces its identifiers by `re` |
 
-`capstan build` fails when `Semver` is on a field that is not a string, when `NoPrerelease` and `Prerelease` meet on one field, when `NoBuild` and `Build` meet on one field, when the regular expression of `Prerelease` or `Build` does not compile, and when a field has a second pattern rule (`Pattern` and `Semver` in any mix).
+`capstan build` fails when `Semver` is on a field that is not a string, when `NoPrerelease` and `Prerelease` meet on one field, when `NoBuild` and `Build` meet on one field, when the regular expression of `Prerelease` or `Build` is empty, does not compile, or holds `^` or `$` anywhere (write `\$` for a literal dollar), and when a field has a second pattern rule (`Pattern` and `Semver` in any mix).
 
 For any other version shape, use `schema.Pattern`.
 

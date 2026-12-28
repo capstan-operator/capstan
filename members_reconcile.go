@@ -524,26 +524,26 @@ func (r *reconciler) releaseMembers(ctx context.Context, req reconcile.Request, 
 			continue
 		}
 		if err := r.sweep(ctx, obj, m, nil, tr); err != nil {
-			return reconcile.Result{}, err
+			return reconcile.Result{}, redactorOf(ctx).error(err)
 		}
 	}
 	if len(stuck) > 0 {
 		if err := r.setMemberState(ctx, obj, obj.DeepCopyObject().(client.Object), left, len(stuck)); err != nil {
-			return reconcile.Result{}, err
+			return reconcile.Result{}, redactorOf(ctx).error(err)
 		}
 		before := obj.DeepCopyObject().(client.Object)
 		red := redactorOf(ctx)
 		state := verdict{metav1.ConditionFalse, reason, strings.Join(stuck, "; ")}
 		tr.ready(state, state, false)
 		if err := r.writeStatus(ctx, red, before, obj, state); err != nil {
-			return reconcile.Result{}, err
+			return reconcile.Result{}, redactorOf(ctx).error(err)
 		}
 
 		return reconcile.Result{RequeueAfter: r.limiter().When(req)}, nil
 	}
 	before := obj.DeepCopyObject().(client.Object)
 	if err := r.setMemberState(ctx, obj, before, nil, 0); err != nil {
-		return reconcile.Result{}, err
+		return reconcile.Result{}, redactorOf(ctx).error(err)
 	}
 	r.limiter().Forget(req)
 	r.tracker.drop(req.NamespacedName)
