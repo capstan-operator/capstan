@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/spf13/afero"
@@ -23,14 +24,59 @@ type Options struct {
 	OnDownload func(version string)
 	StoreDir   string
 	client     remote.Client
+	fetch      func(context.Context, Options, versions.Spec) (string, error)
+	wait       func(context.Context, time.Duration) error
 }
+
+const fetchAttempts = 3
+
+var retryDelays = [fetchAttempts - 1]time.Duration{time.Second, 3 * time.Second}
 
 func Assets(ctx context.Context, opts Options) (string, error) {
 	if dir := os.Getenv("KUBEBUILDER_ASSETS"); dir != "" {
 		return dir, nil
 	}
 
-	return fetch(ctx, opts, kubernetesVersion())
+	return fetchWithRetry(ctx, opts, kubernetesVersion())
+}
+
+func fetchWithRetry(ctx context.Context, opts Options, version versions.Spec) (string, error) {
+	run, wait := opts.fetch, opts.wait
+	if run == nil {
+		run = fetch
+	}
+	if wait == nil {
+		wait = sleep
+	}
+
+	var err error
+	for attempt := range fetchAttempts {
+		var dir string
+		if dir, err = run(ctx, opts, version); err == nil {
+			return dir, nil
+		}
+		if ctx.Err() != nil {
+			return "", errors.Join(ctx.Err(), err)
+		}
+		if attempt < fetchAttempts-1 {
+			if waitErr := wait(ctx, retryDelays[attempt]); waitErr != nil {
+				return "", errors.Join(waitErr, err)
+			}
+		}
+	}
+
+	return "", fmt.Errorf("envtest binaries unavailable after %d attempts: %w", fetchAttempts, err)
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func fetch(ctx context.Context, opts Options, version versions.Spec) (dir string, err error) {
