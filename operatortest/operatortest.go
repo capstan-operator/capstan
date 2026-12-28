@@ -30,6 +30,9 @@ const defaultTimeout = 10 * time.Second
 var (
 	columnBars   = strings.NewReplacer("┆", "│")
 	pollInterval = 50 * time.Millisecond
+
+	dryRunPollInterval     = 100 * time.Millisecond
+	admissionSettleTimeout = 5 * time.Second
 )
 
 // Option configures a Cluster made by New.
@@ -401,7 +404,23 @@ func (c *Cluster) AssertCreateRejected(obj client.Object, text string) {
 	c.t.Helper()
 	c.boot()
 	c.inTestNamespace(obj)
+	c.waitForDryRunRejection(obj)
 	c.assertRejected(fmt.Sprintf("create %T %s", obj, obj.GetName()), c.client.Create(c.t.Context(), obj), text)
+}
+
+func (c *Cluster) waitForDryRunRejection(obj client.Object) {
+	deadline := time.Now().Add(admissionSettleTimeout)
+	for time.Now().Before(deadline) {
+		probe, ok := obj.DeepCopyObject().(client.Object)
+		if !ok || c.client.Create(c.t.Context(), probe, client.DryRunAll) != nil {
+			return
+		}
+		select {
+		case <-c.stopped:
+			return
+		case <-time.After(dryRunPollInterval):
+		}
+	}
 }
 
 // AssertUpdateRejected fails the test unless the API server refuses to store the change to the object of kind T with an error containing text.
