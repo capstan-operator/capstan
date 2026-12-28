@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"regexp/syntax"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +23,8 @@ type SemverRule struct {
 	noBuild      bool
 	prerelease   string
 	build        string
+	prereleaseOn bool
+	buildOn      bool
 }
 
 // Semver requires a string to be a semantic version 2.0.0, with an optional leading v.
@@ -49,14 +53,14 @@ func (r SemverRule) NoBuild() SemverRule {
 
 // Prerelease requires a pre-release part and replaces the identifiers allowed after the dash by the regular expression.
 func (r SemverRule) Prerelease(re string) SemverRule {
-	r.prerelease = re
+	r.prerelease, r.prereleaseOn = re, true
 
 	return r
 }
 
 // Build requires a build part and replaces the identifiers allowed after the plus by the regular expression.
 func (r SemverRule) Build(re string) SemverRule {
-	r.build = re
+	r.build, r.buildOn = re, true
 
 	return r
 }
@@ -74,11 +78,11 @@ func (r SemverRule) String() string {
 	if r.noBuild {
 		out += ".NoBuild()"
 	}
-	if r.prerelease != "" {
+	if r.prereleaseOn {
 		out += fmt.Sprintf(".Prerelease(%q)", r.prerelease)
 	}
 
-	if r.build != "" {
+	if r.buildOn {
 		out += fmt.Sprintf(".Build(%q)", r.build)
 	}
 
@@ -89,16 +93,16 @@ func (r SemverRule) check(t reflect.Type) error {
 	if base(t).Kind() != reflect.String {
 		return fmt.Errorf("%s needs a string, field is %s", r, t)
 	}
-	if r.noPrerelease && r.prerelease != "" {
+	if r.noPrerelease && r.prereleaseOn {
 		return fmt.Errorf("%s: NoPrerelease and Prerelease exclude each other", r)
 	}
-	if r.noBuild && r.build != "" {
+	if r.noBuild && r.buildOn {
 		return fmt.Errorf("%s: NoBuild and Build exclude each other", r)
 	}
-	if err := r.checkPart(r.prerelease, "dash"); err != nil {
+	if err := r.checkPart("Prerelease", r.prerelease, r.prereleaseOn, "dash"); err != nil {
 		return err
 	}
-	if err := r.checkPart(r.build, "plus"); err != nil {
+	if err := r.checkPart("Build", r.build, r.buildOn, "plus"); err != nil {
 		return err
 	}
 	if _, err := regexp.Compile(r.pattern()); err != nil {
@@ -108,17 +112,31 @@ func (r SemverRule) check(t reflect.Type) error {
 	return nil
 }
 
-func (r SemverRule) checkPart(re, after string) error {
-	if strings.HasPrefix(re, "^") || strings.HasSuffix(re, "$") {
-		return fmt.Errorf("%s takes the part after the %s, without ^ or $", r, after)
+func (r SemverRule) checkPart(method, re string, set bool, after string) error {
+	if !set {
+		return nil
 	}
-	if re != "" {
-		if _, err := regexp.Compile(re); err != nil {
-			return fmt.Errorf("%s is not a valid regular expression: %w", r, err)
-		}
+	if re == "" {
+		return fmt.Errorf("%s: %s needs a pattern", r, method)
+	}
+	tree, err := syntax.Parse(re, syntax.Perl)
+	if err != nil {
+		return fmt.Errorf("%s is not a valid regular expression: %w", r, err)
+	}
+	if hasAnchor(tree) {
+		return fmt.Errorf("%s takes the part after the %s, without ^ or $", r, after)
 	}
 
 	return nil
+}
+
+func hasAnchor(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine:
+		return true
+	}
+
+	return slices.ContainsFunc(re.Sub, hasAnchor)
 }
 
 func (r SemverRule) pattern() string {

@@ -147,6 +147,18 @@ func TestSemverBuildErrors(t *testing.T) {
 		"prerelease with its own anchors": {
 			[]schema.Rule{schema.Semver().Prerelease(`^k3s[0-9]+$`)}, "takes the part after the dash, without ^ or $",
 		},
+		"prerelease with an anchor in the middle": {
+			[]schema.Rule{schema.Semver().Prerelease(`rc|^beta`)}, "takes the part after the dash, without ^ or $",
+		},
+		"build with an end anchor in the middle": {
+			[]schema.Rule{schema.Semver().Build(`k0s$|b5`)}, "takes the part after the plus, without ^ or $",
+		},
+		"empty prerelease": {
+			[]schema.Rule{schema.Semver().Prerelease(``)}, "Prerelease needs a pattern",
+		},
+		"empty build": {
+			[]schema.Rule{schema.Semver().Build(``)}, "Build needs a pattern",
+		},
 		"no build together with a build": {
 			[]schema.Rule{schema.Semver().NoBuild().Build(`k0s`)}, "NoBuild and Build exclude each other",
 		},
@@ -190,6 +202,16 @@ func TestOnePatternPerFieldStaysValidAcrossFields(t *testing.T) {
 		schema.Field(&s.Name, schema.Pattern("^a")),
 		schema.Field(&s.Region, schema.Semver()),
 	).Validate()
+
+	if err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+}
+
+func TestSemverAcceptsAnEscapedDollarInAPart(t *testing.T) {
+	s := &spec{}
+
+	err := schema.For(s, schema.Field(&s.Name, schema.Semver().Prerelease(`x\$`))).Validate()
 
 	if err != nil {
 		t.Fatalf("Validate() = %v", err)
